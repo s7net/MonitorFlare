@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Banner, Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
+import { Banner, Button, Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
 import { CheckCircleIcon, InfoIcon, PulseIcon, WarningCircleIcon, WarningIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api } from '../api';
 import type { HealthCheck, Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
 import { StatusBadge, ThemeToggle, UptimeBars, formatTime, timeAgo } from '../components/common';
-import { phrases, t } from '../i18n';
+import { lang, phrases, switchLang, t } from '../i18n';
 
 const REFRESH_MS = 20_000;
 
@@ -43,7 +43,12 @@ export function PublicHeader({ settings }: { settings: PublicSettings | null }) 
           )}
           <Text variant="heading" as="span">{settings?.brandName || t('Status')}</Text>
         </a>
-        <ThemeToggle />
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={switchLang} aria-label={lang === 'fa' ? 'Switch to English' : 'تغییر زبان به فارسی'}>
+            {lang === 'fa' ? 'English' : 'فارسی'}
+          </Button>
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );

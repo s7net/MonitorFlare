@@ -1,8 +1,27 @@
 import { boot } from './api';
 
 // Public pages only (status and service). The admin panel stays in English.
-export const lang: 'en' | 'fa' = boot.lang === 'fa' ? 'fa' : 'en';
+// Default is the admin's setting; a visitor's own choice (header button) overrides it.
+const isPublic = boot.view === 'status' || boot.view === 'service';
+const saved = isPublic ? localStorage.getItem('lang') : null;
+export const lang: 'en' | 'fa' = !isPublic ? 'en' : saved === 'fa' || saved === 'en' ? saved : boot.lang === 'fa' ? 'fa' : 'en';
 export const locale = lang === 'fa' ? 'fa-IR' : undefined;
+
+if (isPublic) {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
+  if (lang === 'fa' && !document.querySelector('link[href*="vazirmatn"]')) {
+    const font = document.createElement('link');
+    font.rel = 'stylesheet';
+    font.href = 'https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/Vazirmatn-font-face.css';
+    document.head.appendChild(font);
+  }
+}
+
+export function switchLang() {
+  localStorage.setItem('lang', lang === 'fa' ? 'en' : 'fa');
+  location.reload();
+}
 
 const FA: Record<string, string> = {
   Status: 'وضعیت',

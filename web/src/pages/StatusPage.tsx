@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Banner, Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
-import { CheckCircleIcon, InfoIcon, PulseIcon, WarningCircleIcon, WarningIcon, WrenchIcon } from '@phosphor-icons/react';
+import { BellIcon, CheckCircleIcon, InfoIcon, PulseIcon, WarningCircleIcon, WarningIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import { Alerts, Connection, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
@@ -59,6 +59,10 @@ export function PublicHeader({ settings }: { settings: PublicSettings | null }) 
           <Text variant="heading" as="span" truncate>{settings?.brandName || 'Status'}</Text>
         </a>
         <div className="flex shrink-0 items-center gap-1">
+          <a href="/incidents" aria-label="Incidents & alerts" title="Incidents & alerts"
+            className={`grid size-9 place-items-center rounded-lg transition-colors hover:bg-kumo-fill ${incidentPage ? 'text-kumo-brand' : 'text-kumo-subtle hover:text-kumo-default'}`}>
+            <BellIcon size={18} />
+          </a>
           <ThemeToggle />
         </div>
       </div>
@@ -191,10 +195,6 @@ export function StatusPage() {
             <Alerts services={services} hidden />
           </>
         )}
-        <nav aria-label="Status pages" className="flex justify-center gap-6 text-sm text-kumo-subtle">
-          {boot.view !== 'uptime' && <a href="/uptime" className="hover:underline">Uptime</a>}
-          {!incidentPage && <a href="/incidents" className="hover:underline">Incidents &amp; alerts</a>}
-        </nav>
       </main>
     </div>
   );

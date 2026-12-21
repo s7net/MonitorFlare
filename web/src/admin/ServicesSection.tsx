@@ -16,7 +16,7 @@ import {
 } from '@cloudflare/kumo';
 import { DownloadSimpleIcon, FlaskIcon, PlusIcon, PulseIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
-import type { CheckType, Service, SslStatus } from '../types';
+import type { CheckType, Service, Settings, SslStatus } from '../types';
 import { StatusBadge, timeAgo } from '../components/common';
 import { ConfirmButton, PageHeader, toInt, useToast } from './ui';
 import { TestResult, type CheckResult } from './TesterSection';
@@ -87,11 +87,15 @@ const toForm = (s: Service): Form => ({
 });
 
 function ServiceDialog({
+  groups,
+  baseUrl,
   open,
   service,
   onClose,
   onSaved,
 }: {
+  groups: string[];
+  baseUrl: string;
   open: boolean;
   service: Service | null;
   onClose: () => void;
@@ -130,8 +134,8 @@ function ServiceDialog({
 
   const payload = () => ({
     name: form.name.trim(),
-    groupName: form.groupName.trim(),
-    url: form.url.trim() || `${location.origin}/api/heartbeat/placeholder`,
+    groupName: form.groupName,
+    url: form.url.trim() || `${baseUrl}/api/heartbeat/placeholder`,
     method: isDns ? (form.method in DNS_RECORDS ? form.method : 'A') : form.method in METHODS ? form.method : 'GET',
     expectedStatus: toInt(form.expectedStatus, 200),
     timeout: toInt(form.timeout, 10000),
@@ -178,7 +182,7 @@ function ServiceDialog({
     }
   };
 
-  const heartbeatUrl = service?.heartbeatToken ? `${location.origin}/api/heartbeat/${service.heartbeatToken}` : '';
+  const heartbeatUrl = service?.heartbeatToken ? `${baseUrl}/api/heartbeat/${service.heartbeatToken}` : '';
 
   return (
     <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
@@ -190,13 +194,12 @@ function ServiceDialog({
             {error && <Banner variant="error" size="sm" description={error} />}
             <div className="grid items-start gap-4 md:grid-cols-2">
               <Input label="Name" required value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Payments API" />
-              <Input
+              <Select
                 label="Group"
-                required={false}
-                value={form.groupName}
-                onChange={(e) => set('groupName', e.target.value)}
-                placeholder="Core APIs"
-                description="Services with the same group are shown together."
+                value={form.groupName ? 'group:' + form.groupName : 'none'}
+                onValueChange={(v) => set('groupName', v?.startsWith('group:') ? v.slice(6) : '')}
+                items={{ none: 'No group', ...Object.fromEntries(groups.map(g => ['group:' + g, g])) }}
+                description={groups.length ? undefined : 'Create groups in Monitoring → Groups.'}
               />
               <Select
                 label="Check engine"
@@ -324,7 +327,7 @@ function ServiceDialog({
                     <div className="flex flex-wrap items-center gap-3">
                       <img src={`/badge/${service.id}.svg`} alt="" className="h-5" />
                       <div className="min-w-0 flex-1 [contain:inline-size]">
-                        <ClipboardText text={`[![${service.name}](${location.origin}/badge/${service.id}.svg)](${location.origin}/monitoring/${service.id})`} />
+                        <ClipboardText text={`[![${service.name}](${baseUrl}/badge/${service.id}.svg)](${baseUrl}/monitoring/${service.id})`} />
                       </div>
                     </div>
                   </div>
@@ -373,7 +376,7 @@ function SslLine({ status, onCheck }: { status?: SslStatus; onCheck: () => Promi
   );
 }
 
-export function ServicesSection() {
+export function ServicesSection({ settings }: { settings: Settings }) {
   const toast = useToast();
   const [services, setServices] = useState<Service[] | null>(null);
   const [ssl, setSsl] = useState<Record<string, SslStatus>>({});
@@ -508,7 +511,10 @@ export function ServicesSection() {
         </LayerCard>
       )}
 
-      <ServiceDialog open={open} service={editing} onClose={() => setOpen(false)} onSaved={load} />
+      <ServiceDialog
+        baseUrl={settings.baseUrl || location.origin}
+        groups={[...new Set([...(settings.serviceGroups ?? []), ...(services ?? []).flatMap(s => s.groupName ? [s.groupName] : [])])].sort()}
+        open={open} service={editing} onClose={() => setOpen(false)} onSaved={load} />
     </>
   );
 }

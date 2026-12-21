@@ -79,6 +79,8 @@ export interface Settings extends PublicSettings {
   totpEnabled?: boolean;
   cfApiToken?: string;
   cfAccountId?: string;
+  baseUrl?: string;
+  serviceGroups?: string[];
   cfWorkerName?: string;
   corsProxyUrl?: string;
   reminderMinutes?: number;

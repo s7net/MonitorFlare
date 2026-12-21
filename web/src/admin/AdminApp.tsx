@@ -6,6 +6,7 @@ import {
   CloudArrowDownIcon,
   DatabaseIcon,
   FlaskIcon,
+  FoldersIcon,
   MegaphoneIcon,
   PaintBrushIcon,
   PulseIcon,
@@ -18,6 +19,7 @@ import { api, boot, errorMessage } from '../api';
 import type { Settings } from '../types';
 import { ThemeToggle } from '../components/common';
 import { useToast } from './ui';
+import { GroupsSection } from './GroupsSection';
 import { ServicesSection } from './ServicesSection';
 import { TesterSection } from './TesterSection';
 import { NotificationsSection } from './NotificationsSection';
@@ -44,7 +46,8 @@ type SectionDef = {
 };
 
 const SECTIONS: SectionDef[] = [
-  { id: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: () => <ServicesSection /> },
+  { id: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: (p) => <ServicesSection settings={p.settings} /> },
+  { id: 'groups', label: 'Groups', icon: FoldersIcon, group: 'Monitoring', render: (p) => <GroupsSection {...p} /> },
   { id: 'incidents', label: 'Incidents', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
   { id: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
   { id: 'tester', label: 'Test a check', icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
@@ -135,7 +138,7 @@ export function AdminApp() {
         {/* Kumo's footer is one 48px row, so it holds a single item; sign-out lives in the header. */}
         <Sidebar.Footer>
           <Sidebar.Menu>
-            <Sidebar.MenuButton icon={ArrowSquareOutIcon} tooltip="View status page" href="/" target="_blank">
+            <Sidebar.MenuButton icon={ArrowSquareOutIcon} tooltip="View status page" href={settings?.baseUrl || "/"} target="_blank">
               View status page
             </Sidebar.MenuButton>
           </Sidebar.Menu>

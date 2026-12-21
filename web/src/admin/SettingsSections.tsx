@@ -6,6 +6,8 @@ import type { SettingsProps } from './AdminApp';
 import { PageHeader, Section } from './ui';
 
 export function AppearanceSection({ settings, save }: SettingsProps) {
+  const [domain, setDomain] = useState(settings.baseUrl || location.origin);
+  const publicUrl = settings.baseUrl || location.origin;
   const [brandName, setBrandName] = useState(settings.brandName || '');
   const [brandLogoUrl, setBrandLogoUrl] = useState(settings.brandLogoUrl || '');
   const [previewUrl, setPreviewUrl] = useState(brandLogoUrl);
@@ -63,6 +65,19 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
     <>
       <PageHeader title="Status page" description="Branding and custom code for the public status page." />
       <div className="grid gap-8">
+        <form onSubmit={submit('domain', { baseUrl: domain.trim() })}>
+          <Section title="Public domain"
+            description="Connect the domain to your Worker in Cloudflare first. This address is used for alerts, heartbeat URLs, badges and RSS."
+            footer={<Button type="submit" variant="primary" loading={busy === 'domain'}>Save domain</Button>}>
+            <Input label="Status page domain" required value={domain} onChange={e => setDomain(e.target.value)}
+              placeholder="status.example.com" description="Enter a domain or HTTPS URL without a path. Changing this does not rename your Worker." />
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" size="sm" onClick={() => setDomain(location.origin)}>Use current domain</Button>
+              <a href="#updates" className="text-sm underline">Worker name and update settings</a>
+            </div>
+          </Section>
+        </form>
+
         <form onSubmit={submit('brand', { brandName: brandName.trim(), brandLogoUrl: brandLogoUrl.trim(), brandColor, faviconUrl: faviconUrl.trim() })}>
           <Section
             title="Branding"
@@ -164,12 +179,12 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
         >
           <div className="grid gap-1.5">
             <Text bold size="sm">Overall status badge</Text>
-            <ClipboardText text={`${location.origin}/badge.svg`} />
+            <ClipboardText text={`${publicUrl}/badge.svg`} />
             <img src="/badge.svg" alt="Status badge preview" className="h-5 self-start" />
           </div>
           <div className="grid gap-1.5">
             <Text bold size="sm">Markdown</Text>
-            <ClipboardText text={`[![Status](${location.origin}/badge.svg)](${location.origin}/)`} />
+            <ClipboardText text={`[![Status](${publicUrl}/badge.svg)](${publicUrl}/)`} />
           </div>
           <Text variant="secondary" size="sm">
             Each service has its own badge too; copy it from the service's edit dialog. Add{' '}
@@ -177,7 +192,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
           </Text>
           <div className="grid gap-1.5">
             <Text bold size="sm">Incidents RSS feed</Text>
-            <ClipboardText text={`${location.origin}/incidents.rss`} />
+            <ClipboardText text={`${publicUrl}/incidents.rss`} />
           </div>
         </Section>
 

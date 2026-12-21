@@ -3,6 +3,13 @@ import type { Database } from '@/shared/database';
 import { settings } from '@/shared/database/schema';
 import type { SystemSettings } from '@/shared/types';
 
+function parseGroups(raw?: string): string[] {
+  try {
+    const groups = JSON.parse(raw || '[]');
+    return Array.isArray(groups) ? groups.filter(g => typeof g === 'string' && g.trim()) : [];
+  } catch { return []; }
+}
+
 function parseAppearance(raw?: string): SystemSettings['serviceAppearance'] {
   try { return JSON.parse(raw || '{}') ?? {}; } catch { return {}; }
 }
@@ -71,6 +78,7 @@ export class SettingsRepository {
         adminUsername: map.get('admin_username') || DEFAULT_SETTINGS.adminUsername,
         adminPasswordHash: map.get('admin_password_hash') || '',
         adminPanelPath: map.get('admin_panel_path') || DEFAULT_SETTINGS.adminPanelPath,
+        serviceGroups: parseGroups(map.get('service_groups')),
         baseUrl: map.get('base_url') || DEFAULT_SETTINGS.baseUrl,
         cfApiToken: map.get('cf_api_token') || '',
         cfAccountId: map.get('cf_account_id') || '',
@@ -106,6 +114,7 @@ export class SettingsRepository {
       adminUsername: 'admin_username',
       adminPasswordHash: 'admin_password_hash',
       adminPanelPath: 'admin_panel_path',
+      serviceGroups: 'service_groups',
       baseUrl: 'base_url',
       cfApiToken: 'cf_api_token',
       cfAccountId: 'cf_account_id',
@@ -118,7 +127,7 @@ export class SettingsRepository {
     for (const [prop, val] of Object.entries(newSettings)) {
       if (val !== undefined && keyMap[prop]) {
         const dbKey = keyMap[prop];
-        const stringVal = prop === 'serviceAppearance' ? JSON.stringify(val) : String(val);
+        const stringVal = prop === 'serviceAppearance' || prop === 'serviceGroups' ? JSON.stringify(val) : String(val);
         
         await this.db
           .insert(settings)

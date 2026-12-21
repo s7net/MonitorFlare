@@ -47,7 +47,7 @@ export function UpdatesSection({ settings, save }: SettingsProps) {
             <SensitiveInput label="API token" value={cfApiToken} onChange={(e) => setToken(e.target.value)} />
             <div className="grid items-start gap-4 md:grid-cols-2">
               <Input label="Account ID" required={false} value={cfAccountId} onChange={(e) => setAccount(e.target.value)} placeholder="Detected automatically" />
-              <Input label="Worker name" required={false} value={cfWorkerName} onChange={(e) => setWorker(e.target.value)} placeholder="Detected from the hostname" />
+              <Input label="Worker name" required={false} value={cfWorkerName} onChange={(e) => setWorker(e.target.value)} placeholder="my-status-worker" description="Use the actual Worker script name, even on a custom domain." />
             </div>
             <Input
               label="CORS proxy URL"

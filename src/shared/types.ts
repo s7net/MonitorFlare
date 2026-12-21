@@ -137,6 +137,7 @@ export interface SystemSettings {
   adminPasswordHash?: string;
   adminPanelPath?: string;
   baseUrl?: string;
+  serviceGroups?: string[];
   cfApiToken?: string;
   cfAccountId?: string;
   cfWorkerName?: string;

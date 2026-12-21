@@ -68,7 +68,7 @@ export const uiRoutes = new Elysia({ aot: false })
     const db = createDatabase((store as unknown as Env).DB);
     const settings = await new SettingsRepository(db).getAllSettings();
     const incidents = await new IncidentsRepository(db).getAllIncidents();
-    return new Response(incidentsRss(settings.brandName || 'Status', new URL(request.url).origin, incidents), {
+    return new Response(incidentsRss(settings.brandName || 'Status', settings.baseUrl || new URL(request.url).origin, incidents), {
       headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
     });
   })

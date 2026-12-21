@@ -217,9 +217,14 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
     return () => { active = false; clearInterval(timer); };
   }, [days]);
   const groups = new Map<string, Service[]>();
+  const named = new Set(services.map(s => s.groupName));
+  let ungrouped = 'Services';
+  for (let i = 1; named.has(ungrouped); i++) {
+    ungrouped = i === 1 ? 'Ungrouped' : 'Ungrouped ' + i;
+  }
   for (const s of services) {
     if (filter !== 'all' && (s.lastStatus || 'pending') !== filter) continue;
-    const group = s.groupName || 'Services';
+    const group = s.groupName || ungrouped;
     if (![s.name, group, s.displayUrl].join(' ').toLowerCase().includes(search.trim().toLowerCase())) continue;
     groups.set(group, [...(groups.get(group) || []), s]);
   }

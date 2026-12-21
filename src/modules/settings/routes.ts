@@ -22,10 +22,30 @@ function withoutSecrets<T extends object>(settings: T) {
   return copy as Omit<T, (typeof HIDDEN)[number]>;
 }
 
+function normalizeDomain(value: unknown): string {
+  if (typeof value !== 'string') throw new Error();
+  const raw = value.trim().replace(/^https:\/\//i, '').replace(/\/$/, '');
+  if (!raw || /[\s/?#@:\\%]/.test(raw)) throw new Error();
+  const url = new URL('https://' + raw);
+  if (!url.hostname.includes('.') || url.hostname.length > 253 ||
+      url.hostname.split('.').some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) throw new Error();
+  return url.origin;
+}
+
 function writable(body: unknown) {
   const copy: any = { ...((body as object) || {}) };
   for (const key of PROTECTED) delete copy[key];
+  delete copy.serviceGroups;
+  if ('baseUrl' in copy) copy.baseUrl = normalizeDomain(copy.baseUrl);
   return copy;
+}
+
+async function saveSettings(repo: SettingsRepository, body: unknown) {
+  let patch;
+  try { patch = writable(body); }
+  catch { return ResponseHelper.error('Enter a domain such as status.example.com without a path or port.', 400); }
+  const updated = await repo.updateSettings(patch);
+  return { success: true, settings: withoutSecrets(updated) };
 }
 
 // The release check downloads the whole bundle (~2 MB), so keep the answer for a minute.
@@ -109,15 +129,35 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
-    const updated = await settingsRepo.updateSettings(writable(body));
-    return { success: true, settings: withoutSecrets(updated) };
+    return saveSettings(settingsRepo, body);
   })
   .post('/admin/settings', async ({ headers, body, settingsRepo, authService }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
-    const updated = await settingsRepo.updateSettings(writable(body));
-    return { success: true, settings: withoutSecrets(updated) };
+    return saveSettings(settingsRepo, body);
+  })
+
+  .put('/admin/groups', async ({ headers, body, settingsRepo, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { previous, name } = (body ?? {}) as { previous?: string; name?: string | null };
+    if ((previous !== undefined && (typeof previous !== 'string' || !previous)) ||
+        (name === null ? !previous : typeof name !== 'string' || !name.trim() || name.trim().length > 80)) {
+      return ResponseHelper.error('Enter a group name of up to 80 characters.', 400);
+    }
+    const next = name?.trim() ?? null;
+    const settings = await settingsRepo.getAllSettings();
+    const existing = await env.DB.prepare("SELECT DISTINCT group_name FROM services WHERE group_name IS NOT NULL AND group_name != ''").all<{ group_name: string }>();
+    const groups = new Set([...(settings.serviceGroups ?? []), ...existing.results.map(r => r.group_name)]);
+    if (previous && !groups.delete(previous)) return ResponseHelper.error('Group no longer exists.', 409);
+    if (next && [...groups].some(g => g.trim().toLowerCase() === next.toLowerCase())) {
+      return ResponseHelper.error('That group already exists.', 409);
+    }
+    if (next) groups.add(next);
+    const writes = [env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('service_groups', ?)").bind(JSON.stringify([...groups]))];
+    if (previous) writes.push(env.DB.prepare('UPDATE services SET group_name = ? WHERE group_name = ?').bind(next, previous));
+    await env.DB.batch(writes);
+    return { success: true };
   })
 
   // Admin: Export backup JSON
@@ -154,6 +194,10 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
 
     // 1. Restore settings
     if (data.settings) {
+      if (data.settings.baseUrl) {
+        try { data.settings.baseUrl = normalizeDomain(data.settings.baseUrl); }
+        catch { return ResponseHelper.error('Invalid public domain in backup.', 400); }
+      }
       await settingsRepo.updateSettings(data.settings);
     }
 

@@ -86,6 +86,35 @@ try {
     serviceAppearance, cfApiToken: 'fake', cfAccountId: 'local', cfWorkerName: 'test',
   }) });
   assert.deepEqual((await json('/settings')).serviceAppearance, serviceAppearance);
+  const put = (path, data) => json(path, { method: 'PUT', headers, body: JSON.stringify(data) });
+  const group = (name, previous) => put('/admin/groups', { name, previous });
+  const admin = () => json('/admin/settings', { headers });
+  assert.equal((await fetch('/api/admin/groups', { method: 'PUT' })).status, 401);
+  await db.prepare("UPDATE services SET group_name='Legacy' WHERE id='s'").run();
+  await group('Core');
+  assert.deepEqual((await admin()).serviceGroups.sort(), ['Core', 'Legacy']);
+  await assert.rejects(group(' core '));
+  await assert.rejects(group('Core', 'Legacy'));
+  const { service } = await json('/services', { method: 'POST', headers, body: JSON.stringify({
+    name: 'Heartbeat', groupName: 'Core', url: 'https://example.com/ping', checkType: 'heartbeat', heartbeatInterval: 300,
+  }) });
+  const groupOf = async id => (await json('/services?summary=1')).find(s => s.id === id).groupName;
+  assert.equal(await groupOf(service.id), 'Core');
+  await group('Jobs', 'Core');
+  assert.equal(await groupOf(service.id), 'Jobs');
+  await group(null, 'Jobs');
+  assert.equal(await groupOf(service.id), null);
+  assert.equal(await groupOf('s'), 'Legacy');
+  await group(null, 'Legacy');
+  assert.equal((await json('/services/s/checks')).length, 5);
+  await put('/admin/settings', { baseUrl: 'Status.Example.com/' });
+  assert.equal((await admin()).baseUrl, 'https://status.example.com');
+  assert.equal((await admin()).cfWorkerName, 'test');
+  assert.ok((await (await fetch('/incidents.rss')).text()).includes('https://status.example.com/'));
+  for (const baseUrl of ['https://example.com/path', 'http://example.com', 'https://admin@example.com']) {
+    await assert.rejects(put('/admin/settings', { baseUrl }));
+  }
+  assert.equal((await admin()).baseUrl, 'https://status.example.com');
   const version = () => json('/admin/version?refresh=1', { headers });
   const update = () => json('/admin/system-update', { method: 'POST', headers: { cookie: headers.cookie } });
   assert.equal((await version()).upToDate, true);

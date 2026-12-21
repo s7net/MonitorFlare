@@ -10,7 +10,8 @@ import type { Env } from '@/shared/types';
 
 export const createApp = (env: Env) =>
   new Elysia({ aot: false, name: 'monitorflare' })
-    .state('DB', env.DB)
+    // Object form: state('DB', obj) silently skips objects with no enumerable keys, which the current D1 binding is.
+    .state({ DB: env.DB })
     .state('ADMIN_PASSWORD', env.ADMIN_PASSWORD || '')
     .state('ADMIN_PASSWORD_HASH', env.ADMIN_PASSWORD_HASH || '')
     .state('SESSION_SECRET', env.SESSION_SECRET || '')

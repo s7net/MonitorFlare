@@ -90,7 +90,7 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
     return range + ' · ' + (b ? percent(100 * b.healthy / b.total) + ' · Failed checks ' + num(b.total - b.healthy) : 'No data');
   }
   const [statusText, statusTone] = STATUS_TEXT[s.lastStatus ?? 'pending'] ?? STATUS_TEXT.pending;
-  return <div className="mf-row grid min-w-0 gap-3 py-4 ps-4 pe-3">
+  return <div className="mf-row grid min-w-0 gap-2 rounded-lg py-4 ps-4 pe-3">
     <div className="flex min-w-0 items-center justify-between gap-3">
       <a href={`/monitoring/${s.id}`} className="group flex min-w-0 items-center gap-2 no-underline">
         <RowIcon status={s.lastStatus} />
@@ -117,7 +117,7 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
       })}
     </div>}
     {selected !== null && history && <p role="status" className="mf-fade font-mono text-xs text-kumo-subtle">{detail(selected)}</p>}
-    <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+    <div className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : '-mt-2 grid-rows-[0fr] opacity-0'}`}>
       <div className="min-h-0 overflow-hidden" aria-hidden={!open}>
         <dl className="flex flex-wrap gap-x-6 gap-y-1 pt-1 font-mono text-xs text-kumo-subtle">
           {total > 0 && <div className="flex gap-1.5"><dt>Uptime</dt><dd className="text-kumo-default">{percent(healthy * 100 / total)}</dd></div>}
@@ -162,7 +162,7 @@ function spanLabel(seconds: number) {
   return hours < 48 ? `${hours} hours ago` : `${Math.round(hours / 24)} days ago`;
 }
 
-function Group({ name, list, history, days, children, nested }: { nested: React.ReactNode; name: string; list: Service[]; history?: History; days: number; children: React.ReactNode }) {
+function Group({ subgroup, name, list, history, days, children, nested }: { subgroup: boolean; nested: React.ReactNode; name: string; list: Service[]; history?: History; days: number; children: React.ReactNode }) {
   const key = 'mf-group:' + name;
   const [open, setOpen] = useState(() => localStorage.getItem(key) !== 'closed');
   const toggle = () => {
@@ -172,27 +172,26 @@ function Group({ name, list, history, days, children, nested }: { nested: React.
   const [label, tone] = groupState(list);
   return <section className="mf-fade">
     <button type="button" onClick={toggle} aria-expanded={open}
-      className={`mf-group-heading flex ${open ? 'min-h-14 border-y-2' : 'min-h-[76px] border-t-2'} w-full cursor-pointer items-center justify-between gap-3 border-kumo-line py-3 px-4 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current`}>
+      className={`mf-group-heading flex ${subgroup ? 'min-h-11 rounded-lg bg-kumo-fill/50 text-sm font-medium' : 'min-h-16 border-t text-base font-semibold'} w-full cursor-pointer items-center justify-between gap-3 border-kumo-line py-3 px-4 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current`}>
       <span className="flex min-w-0 items-center gap-2">
         <CaretDownIcon size={16} className={`shrink-0 text-kumo-subtle transition-transform duration-300 ease-out ${open ? '' : '-rotate-90'}`} />
-        <span className="truncate text-base font-medium">{name}</span>
+        <span className="truncate">{name}</span>
       </span>
-      {open && <span className="flex shrink-0 items-center gap-2">
-        <span className={`font-mono text-xs ${tone || 'text-kumo-subtle'}`}>{label}</span>
-        <span className="-me-2 grid size-8 place-items-center"><PlusIcon size={14} className="text-kumo-subtle" aria-hidden /></span>
-      </span>}
+      {open && (!subgroup || tone) && (
+        <span className={`shrink-0 text-xs font-normal ${tone || 'text-kumo-subtle'}`}>{label}</span>
+      )}
     </button>
     <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
       <div className="min-h-0 overflow-hidden" aria-hidden={!open} {...({ inert: open ? undefined : '' } as object)}>
         {children && <>
-        <div className="ms-3 divide-y divide-kumo-line border-b border-kumo-line sm:ms-5">{children}</div>
-        <div dir="ltr" className="ms-5 flex justify-between py-3 ps-4 pe-3 font-mono text-xs text-kumo-subtle">
+        <div className="divide-y divide-kumo-line">{children}</div>
+        <div dir="ltr" className="flex justify-between pb-5 ps-4 pe-3 font-mono text-xs text-kumo-subtle">
           <span className="max-sm:hidden">{days === 1 ? '24 hours ago' : `${days} days ago`}</span>
           <span className="sm:hidden">{history ? spanLabel(MOBILE_BARS * history.width) : ''}</span>
           <span>Now</span>
         </div>
         </>}
-        {nested && <div className="ms-2 border-s border-kumo-line ps-1 sm:ms-4 sm:ps-2">{nested}</div>}
+        {nested && <div className="space-y-2 pb-3 sm:ms-4">{nested}</div>}
       </div>
     </div>
   </section>;
@@ -246,7 +245,7 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
     const names = children.get(parent);
     if (!names) return null;
     return [...names].map(group => (
-      <Group key={group} name={group} list={totals.get(group)!} history={history} days={days} nested={renderGroups(group)}>
+      <Group subgroup={!!parent} key={group} name={group} list={totals.get(group)!} history={history} days={days} nested={renderGroups(group)}>
         {groups.get(group)?.map(s => <Row key={s.id + ':' + days} s={s} settings={settings} history={history} compact={compact} />)}
       </Group>
     ));

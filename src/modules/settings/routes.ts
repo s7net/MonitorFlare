@@ -38,6 +38,8 @@ function writable(body: unknown) {
   const copy: any = { ...((body as object) || {}) };
   for (const key of PROTECTED) delete copy[key];
   delete copy.serviceGroups;
+  delete copy.groupParents;
+  delete copy.serviceOrder;
   if ('baseUrl' in copy) copy.baseUrl = normalizeDomain(copy.baseUrl);
   return copy;
 }
@@ -141,6 +143,24 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
     return saveSettings(settingsRepo, body, env);
   })
 
+  .put('/admin/service-order', async ({ headers, body, settingsRepo, authService, monitoringRepo }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { group, order } = (body ?? {}) as { group?: string; order?: string[] };
+    if (typeof group !== 'string' || !Array.isArray(order) || !order.length) {
+      return ResponseHelper.error('Select a group and its services.', 400);
+    }
+    const services = await monitoringRepo.getAllServices();
+    const members = new Set(services.filter(s => (s.groupName || '') === group).map(s => s.id));
+    if (members.size !== order.length || new Set(order).size !== order.length || !order.every(id => members.has(id))) {
+      return ResponseHelper.error('Group membership changed. Reload and try again.', 409);
+    }
+    const settings = await settingsRepo.getAllSettings();
+    const live = new Set(services.map(s => s.id));
+    const other = (settings.serviceOrder ?? []).filter(id => live.has(id) && !members.has(id));
+    await settingsRepo.updateSettings({ serviceOrder: [...other, ...order] });
+    return { success: true };
+  })
+
   .put('/admin/groups', async ({ headers, body, settingsRepo, authService, env }) => {
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
     const settings = await settingsRepo.getAllSettings();
@@ -168,7 +188,32 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
     }
     if (previous) ordered.splice(ordered.indexOf(previous), 1, ...(next ? [next] : []));
     else if (next) ordered.push(next);
-    const writes = [env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('service_groups', ?)").bind(JSON.stringify(ordered))];
+    const parents = new Map(Object.entries(settings.groupParents ?? {}));
+    const { parent } = (body ?? {}) as { parent?: string };
+    const oldParent = previous ? parents.get(previous) || '' : '';
+    const target = parent === undefined ? oldParent : parent;
+    if (typeof target !== 'string' || (target && !groups.has(target))) {
+      return ResponseHelper.error('Invalid parent group.', 400);
+    }
+    const seen = new Set([previous, next]);
+    for (let ancestor = target; ancestor; ancestor = parents.get(ancestor) || '') {
+      if (seen.has(ancestor)) return ResponseHelper.error('A group cannot be placed inside itself or a descendant.', 400);
+      seen.add(ancestor);
+    }
+    if (previous) {
+      parents.delete(previous);
+      for (const [child, owner] of parents) {
+        if (owner !== previous) continue;
+        const replacement = next || oldParent;
+        if (replacement) parents.set(child, replacement);
+        else parents.delete(child);
+      }
+    }
+    if (next && target) parents.set(next, target);
+    const writes = [
+      env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('service_groups', ?)").bind(JSON.stringify(ordered)),
+      env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('group_parents', ?)").bind(JSON.stringify(Object.fromEntries(parents))),
+    ];
     if (previous) writes.push(env.DB.prepare('UPDATE services SET group_name = ? WHERE group_name = ?').bind(next, previous));
     await env.DB.batch(writes);
     return { success: true };
@@ -220,9 +265,13 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       for (const s of data.services) {
         const existing = await monitoringRepo.getServiceById(s.id);
         if (existing) {
-          await monitoringRepo.updateService(s.id, s);
+          await monitoringRepo.updateService(s.id, { ...s, lastStatus: undefined, lastCheckedAt: undefined });
+          if (typeof s.paused === 'boolean' && s.paused !== existing.paused) {
+            await monitoringRepo.setPaused({ ...existing, checkType: s.checkType ?? existing.checkType }, s.paused);
+          }
         } else {
-          await monitoringRepo.createService(s);
+          const created = await monitoringRepo.createService(s);
+          if (s.paused === true) await monitoringRepo.setPaused(created, true);
         }
       }
     }

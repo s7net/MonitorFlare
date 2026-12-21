@@ -16,7 +16,7 @@ export function Connection({ updated, failed }: { updated: Date | null; failed: 
   }, []);
   const offline = failed || !updated || now - +updated > 45000;
   return <div className="flex flex-wrap items-center gap-2 text-xs text-kumo-subtle">
-    <span className={`size-2 rounded-full ${offline ? 'bg-kumo-warning' : 'bg-kumo-success motion-safe:animate-pulse'}`} />
+    {offline && <span className="size-2 rounded-full bg-kumo-warning" />}
     {offline ? 'Connection lost' : 'Live'} {updated && <>· Updated {timeAgo(updated)}</>}
   </div>;
 }
@@ -162,7 +162,7 @@ function spanLabel(seconds: number) {
   return hours < 48 ? `${hours} hours ago` : `${Math.round(hours / 24)} days ago`;
 }
 
-function Group({ name, list, history, days, children }: { name: string; list: Service[]; history?: History; days: number; children: React.ReactNode }) {
+function Group({ name, list, history, days, children, nested }: { nested: React.ReactNode; name: string; list: Service[]; history?: History; days: number; children: React.ReactNode }) {
   const key = 'mf-group:' + name;
   const [open, setOpen] = useState(() => localStorage.getItem(key) !== 'closed');
   const toggle = () => {
@@ -172,24 +172,27 @@ function Group({ name, list, history, days, children }: { name: string; list: Se
   const [label, tone] = groupState(list);
   return <section className="mf-fade">
     <button type="button" onClick={toggle} aria-expanded={open}
-      className="mf-group-heading flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-y-2 border-kumo-line py-3 ps-3 pe-3 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current">
+      className={`mf-group-heading flex ${open ? 'min-h-14 border-y-2' : 'min-h-[76px] border-t-2'} w-full cursor-pointer items-center justify-between gap-3 border-kumo-line py-3 px-4 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current`}>
       <span className="flex min-w-0 items-center gap-2">
         <CaretDownIcon size={16} className={`shrink-0 text-kumo-subtle transition-transform duration-300 ease-out ${open ? '' : '-rotate-90'}`} />
         <span className="truncate text-base font-medium">{name}</span>
       </span>
-      <span className="flex shrink-0 items-center gap-2">
+      {open && <span className="flex shrink-0 items-center gap-2">
         <span className={`font-mono text-xs ${tone || 'text-kumo-subtle'}`}>{label}</span>
         <span className="-me-2 grid size-8 place-items-center"><PlusIcon size={14} className="text-kumo-subtle" aria-hidden /></span>
-      </span>
+      </span>}
     </button>
     <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
       <div className="min-h-0 overflow-hidden" aria-hidden={!open} {...({ inert: open ? undefined : '' } as object)}>
-        <div className="ms-5 divide-y divide-kumo-line border-b border-kumo-line">{children}</div>
+        {children && <>
+        <div className="ms-3 divide-y divide-kumo-line border-b border-kumo-line sm:ms-5">{children}</div>
         <div dir="ltr" className="ms-5 flex justify-between py-3 ps-4 pe-3 font-mono text-xs text-kumo-subtle">
           <span className="max-sm:hidden">{days === 1 ? '24 hours ago' : `${days} days ago`}</span>
           <span className="sm:hidden">{history ? spanLabel(MOBILE_BARS * history.width) : ''}</span>
           <span>Now</span>
         </div>
+        </>}
+        {nested && <div className="ms-2 border-s border-kumo-line ps-1 sm:ms-4 sm:ps-2">{nested}</div>}
       </div>
     </div>
   </section>;
@@ -217,7 +220,9 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
     return () => { active = false; clearInterval(timer); };
   }, [days]);
   const groups = new Map<string, Service[]>();
-  const named = new Set(services.map(s => s.groupName));
+  const children = new Map<string, Set<string>>();
+  const totals = new Map<string, Service[]>();
+  const named = new Set(services.flatMap(s => s.groupPath ?? [s.groupName]));
   let ungrouped = 'Services';
   for (let i = 1; named.has(ungrouped); i++) {
     ungrouped = i === 1 ? 'Ungrouped' : 'Ungrouped ' + i;
@@ -225,8 +230,26 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
   for (const s of services) {
     if (filter !== 'all' && (s.lastStatus || 'pending') !== filter) continue;
     const group = s.groupName || ungrouped;
-    if (![s.name, group, s.displayUrl].join(' ').toLowerCase().includes(search.trim().toLowerCase())) continue;
+    const path = s.groupPath?.length ? s.groupPath : [group];
+    if (![s.name, ...path, s.displayUrl].join(' ').toLowerCase().includes(search.trim().toLowerCase())) continue;
+    let parent = '';
+    for (const name of path) {
+      if (!children.has(parent)) children.set(parent, new Set());
+      children.get(parent)!.add(name);
+      if (!totals.has(name)) totals.set(name, []);
+      totals.get(name)!.push(s);
+      parent = name;
+    }
     groups.set(group, [...(groups.get(group) || []), s]);
+  }
+  function renderGroups(parent: string): React.ReactNode {
+    const names = children.get(parent);
+    if (!names) return null;
+    return [...names].map(group => (
+      <Group key={group} name={group} list={totals.get(group)!} history={history} days={days} nested={renderGroups(group)}>
+        {groups.get(group)?.map(s => <Row key={s.id + ':' + days} s={s} settings={settings} history={history} compact={compact} />)}
+      </Group>
+    ));
   }
   return <div className="grid min-w-0 gap-6">
     {!compact && <>
@@ -249,11 +272,7 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
     </>}
     {failed && <p role="alert">Refresh failed</p>}
     {!groups.size && <p>No matching services</p>}
-    {[...groups].map(([group, list]) => (
-      <Group key={group} name={group} list={list} history={history} days={days}>
-        {list.map(s => <Row key={s.id + ':' + days} s={s} settings={settings} history={history} compact={compact} />)}
-      </Group>
-    ))}
+    <div className="min-w-0">{renderGroups('')}</div>
     {!compact && <div className="flex flex-wrap gap-4 text-xs text-kumo-subtle">
       {['Operational', 'Minor issues', 'Partial outage', 'Down', 'No data'].map((label, i) =>
         <span key={label} className="flex items-center gap-1.5"><span className={'size-2.5 rounded-sm ' +

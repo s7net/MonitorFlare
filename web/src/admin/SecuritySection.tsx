@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Badge, Banner, Button, ClipboardText, Input, LayerDialog, SensitiveInput, Text } from '@cloudflare/kumo';
 import { ShieldCheckIcon } from '@phosphor-icons/react';
 import { api, errorMessage, setAuthCookie } from '../api';
+import { Passkeys } from './Passkeys';
 import type { SettingsProps } from './AdminApp';
 import { PageHeader, Section, useToast } from './ui';
 
@@ -130,17 +131,18 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
       <PageHeader title="Security" description="Protect the admin panel." />
       <div className="grid gap-8">
       <PasswordSection />
+      <Passkeys totp={enabled} />
       <Section
-        title="Two-factor authentication"
+        title="Authenticator app"
         description="Ask for a code from an authenticator app (Google Authenticator, 1Password, Authy) at sign-in."
         footer={
           enabled ? (
             <Button variant="secondary-destructive" onClick={() => { setCode(''); setError(''); setDisableOpen(true); }}>
-              Turn off two-factor
+              Turn off authenticator
             </Button>
           ) : (
             <Button variant="primary" icon={<ShieldCheckIcon />} loading={busy && !setup} onClick={startSetup}>
-              Set up two-factor
+              Set up authenticator
             </Button>
           )
         }
@@ -154,13 +156,13 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
 
       <LayerDialog.Root open={!!setup} onOpenChange={(o) => !o && !busy && setSetup(null)}>
         <LayerDialog.Content size="sm">
-          <LayerDialog.Title>Set up two-factor authentication</LayerDialog.Title>
+          <LayerDialog.Title>Set up authenticator</LayerDialog.Title>
           <LayerDialog.Description>Scan the code with your authenticator app, then enter the code it shows.</LayerDialog.Description>
           <LayerDialog.Body>
             <form
               id="totp-enable"
               className="grid gap-4"
-              onSubmit={submit('/api/admin/2fa/enable', { secret: setup?.secret, code }, 'Two-factor authentication is on', () => setSetup(null))}
+              onSubmit={submit('/api/admin/2fa/enable', { secret: setup?.secret, code }, 'Authenticator app is on', () => setSetup(null))}
             >
               {error && <Banner variant="error" size="sm" description={error} />}
               {setup && (
@@ -183,13 +185,13 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
 
       <LayerDialog.Root open={disableOpen} onOpenChange={(o) => !busy && setDisableOpen(o)}>
         <LayerDialog.Content size="sm">
-          <LayerDialog.Title>Turn off two-factor authentication?</LayerDialog.Title>
+          <LayerDialog.Title>Turn off authenticator?</LayerDialog.Title>
           <LayerDialog.Description>Enter a current code from your authenticator app to confirm.</LayerDialog.Description>
           <LayerDialog.Body>
             <form
               id="totp-disable"
               className="grid gap-4"
-              onSubmit={submit('/api/admin/2fa/disable', { code }, 'Two-factor authentication is off', () => setDisableOpen(false))}
+              onSubmit={submit('/api/admin/2fa/disable', { code }, 'Authenticator app is off', () => setDisableOpen(false))}
             >
               {error && <Banner variant="error" size="sm" description={error} />}
               <CodeInput value={code} onChange={setCode} />

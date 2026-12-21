@@ -15,12 +15,14 @@ export interface Service {
   headers?: Record<string, string> | string | null;
   keyword?: string | null;
   groupName?: string | null;
+  groupPath?: string[];
   sslCheck?: boolean;
   heartbeatToken?: string | null;
   heartbeatInterval?: number | null;
   maxRetries?: number;
   consecutiveFails?: number;
   lastCheckedAt?: string | null;
+  paused?: boolean;
   lastStatus?: 'healthy' | 'unhealthy' | 'maintenance' | null;
   uptime?: number;
   latency?: number | null;
@@ -82,6 +84,7 @@ export interface Settings extends PublicSettings {
   cfAccountId?: string;
   baseUrl?: string;
   serviceGroups?: string[];
+  groupParents?: Record<string, string>;
   cfWorkerName?: string;
   corsProxyUrl?: string;
   reminderMinutes?: number;

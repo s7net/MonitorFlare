@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, ne, or } from 'drizzle-orm';
 import type { Database } from '@/shared/database';
 import { services } from '@/shared/database/schema';
 import type { CreateServiceDTO, Service } from '@/shared/types';
@@ -55,7 +55,8 @@ export class MonitoringRepository {
       maxRetries: row.maxRetries || row.max_retries || 1,
       consecutiveFails: row.consecutiveFails || row.consecutive_fails || 0,
       lastCheckedAt: row.lastCheckedAt || row.last_checked_at ? new Date(row.lastCheckedAt || row.last_checked_at) : null,
-      lastStatus: row.lastStatus || row.last_status || null,
+      paused: (row.lastStatus ?? row.last_status) === 'paused',
+      lastStatus: (row.lastStatus ?? row.last_status) === 'paused' ? null : row.lastStatus || row.last_status || null,
       createdAt: new Date(row.createdAt || row.created_at),
     };
   }
@@ -96,7 +97,7 @@ export class MonitoringRepository {
       checkType: data.checkType || 'direct',
       globalpingType: data.globalpingType || 'http',
       checkRegions: regionsJson,
-      showUrl: data.showUrl !== undefined ? Boolean(data.showUrl) : true,
+      showUrl: data.showUrl === true,
       headers: headersJson,
       keyword: data.keyword || null,
       groupName: data.groupName || null,
@@ -137,7 +138,15 @@ export class MonitoringRepository {
     return rows.map(r => this.mapRowToService(r));
   }
 
-  async updateService(id: string, data: Partial<CreateServiceDTO> & { lastCheckedAt?: Date; lastStatus?: string; consecutiveFails?: number }): Promise<void> {
+  async setPaused(service: Service, paused: boolean) {
+    await this.db.update(services).set({
+      lastStatus: paused ? 'paused' : null,
+      consecutiveFails: 0,
+      ...(!paused && service.checkType === 'heartbeat' ? { lastCheckedAt: new Date() } : {}),
+    }).where(eq(services.id, service.id));
+  }
+
+  async updateService(id: string, data: Partial<CreateServiceDTO> & { lastCheckedAt?: Date; lastStatus?: string; consecutiveFails?: number }): Promise<boolean> {
     const updateData: Record<string, any> = {};
 
     if (data.name !== undefined) updateData.name = data.name;
@@ -190,8 +199,14 @@ export class MonitoringRepository {
     }
 
     if (Object.keys(updateData).length > 0) {
-      await this.db.update(services).set(updateData).where(eq(services.id, id));
+      // A check that started before Pause must never re-enable monitoring.
+      const active = or(isNull(services.lastStatus), ne(services.lastStatus, 'paused'));
+      const updated = await this.db.update(services).set(updateData)
+        .where(and(eq(services.id, id), data.lastStatus !== undefined ? active : undefined))
+        .returning({ id: services.id });
+      return updated.length > 0;
     }
+    return false;
   }
 
   async deleteService(id: string): Promise<void> {

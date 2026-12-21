@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Button, Input, Loader } from '@cloudflare/kumo';
+import { Button, Input, Loader, Select } from '@cloudflare/kumo';
 import { ArrowDownIcon, ArrowUpIcon } from '@phosphor-icons/react';
+import { groupTree } from '../../../src/shared/groups';
 import { api, errorMessage } from '../api';
 import type { Service } from '../types';
 import type { SettingsProps } from './AdminApp';
@@ -10,12 +11,13 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
   const toast = useToast();
   const [services, setServices] = useState<Service[]>();
   const [editing, setEditing] = useState<string>();
+  const [parent, setParent] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    api<Service[]>('/api/services?summary=1').then(setServices).catch(() => setFailed(true));
+    api<Service[]>('/api/services').then(setServices).catch(() => setFailed(true));
   }, []);
 
   const counts = new Map((settings.serviceGroups ?? []).map(group => [group, 0]));
@@ -23,9 +25,16 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
     if (groupName) counts.set(groupName, (counts.get(groupName) ?? 0) + 1);
   }
 
-  async function move(index: number, offset: -1 | 1) {
+  const tree = groupTree(counts.keys(), settings.groupParents);
+  const owner = (group: string) => tree.paths.get(group)?.at(-2) ?? '';
+  const siblings = (group: string) => tree.children.get(owner(group)) ?? [];
+  const parents = tree.order.filter(g => !editing || !tree.paths.get(g)?.includes(editing));
+
+  async function move(group: string, offset: -1 | 1) {
     const order = [...counts.keys()];
-    const target = index + offset;
+    const index = order.indexOf(group);
+    const peers = siblings(group);
+    const target = order.indexOf(peers[peers.indexOf(group) + offset]);
     if (busy || target < 0 || target >= order.length) return;
     [order[index], order[target]] = [order[target], order[index]];
     setBusy(true);
@@ -41,17 +50,18 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
 
   function start(group?: string) {
     setEditing(group);
+    setParent(group ? owner(group) : '');
     setName(group ?? '');
   }
 
   async function change(previous: string | undefined, next: string | null) {
     setBusy(true);
     try {
-      await api('/api/admin/groups', { method: 'PUT', json: { previous, name: next } });
+      await api('/api/admin/groups', { method: 'PUT', json: { previous, name: next, parent: next ? parent : undefined } });
       await reload();
       if (previous) setServices(list => list?.map(s => s.groupName === previous ? { ...s, groupName: next } : s));
       start();
-      toast.success(!next ? 'Group removed' : previous ? 'Group renamed' : 'Group created');
+      toast.success(!next ? 'Group removed' : previous ? 'Group updated' : 'Group created');
     } catch (err) {
       toast.error('Could not save group', errorMessage(err));
     } finally {
@@ -63,12 +73,15 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
     <PageHeader title="Groups" description="Create groups here, then select one when adding or editing a service." />
     <div className="grid gap-8">
       <form onSubmit={e => { e.preventDefault(); void change(editing, name.trim()); }}>
-        <Section title={editing ? 'Rename group' : 'New group'} footer={<>
+        <Section title={editing ? 'Edit group' : 'New group'} footer={<>
           {editing && <Button type="button" disabled={busy} onClick={() => start()}>Cancel</Button>}
-          <Button type="submit" variant="primary" loading={busy} disabled={!name.trim() || name.trim() === editing}>
-            {editing ? 'Save name' : 'Create group'}
+          <Button type="submit" variant="primary" loading={busy} disabled={!name.trim() || (name.trim() === editing && parent === owner(editing))}>
+            {editing ? 'Save group' : 'Create group'}
           </Button>
         </>}>
+          <Select label="Parent group" value={parent ? 'group:' + parent : 'none'}
+            items={{ none: 'Top level', ...Object.fromEntries(parents.map(g => ['group:' + g, tree.paths.get(g)!.join(' / ')])) }}
+            onValueChange={v => setParent(v?.startsWith('group:') ? v.slice(6) : '')} />
           <Input required label="Group name" maxLength={80} placeholder="Core APIs" value={name}
             onChange={e => setName(e.target.value)} />
         </Section>
@@ -76,24 +89,28 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
       <Section title="Service groups" description="Use the arrows to change the display order. Changes save automatically. Empty groups stay hidden on the status page.">
         {failed ? <p role="alert">Could not load service counts. Reload the page.</p> : !services ? <Loader /> :
           !counts.size ? <p>No groups yet.</p> :
-          [...counts].map(([group, count], index) => (
-            <div key={group} className="flex flex-wrap items-center justify-between gap-3">
+          tree.order.map(group => {
+            const count = counts.get(group) ?? 0;
+            const peers = siblings(group);
+            const index = peers.indexOf(group);
+            return (
+            <div key={group} style={{ paddingInlineStart: Math.min(5, tree.paths.get(group)!.length - 1) * 16 }} className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="break-all font-medium">{group}</div>
+                <div className="break-all font-medium">{owner(group) && <span className="text-kumo-subtle">↳ </span>}{group}</div>
                 <span className="text-sm text-kumo-subtle">{count} {count === 1 ? 'service' : 'services'}</span>
               </div>
               <div className="flex gap-2">
                 <Button size="sm" shape="square" icon={<ArrowUpIcon />} aria-label={`Move ${group} up`}
-                  disabled={busy || index === 0} onClick={() => move(index, -1)} />
+                  disabled={busy || index === 0} onClick={() => move(group, -1)} />
                 <Button size="sm" shape="square" icon={<ArrowDownIcon />} aria-label={`Move ${group} down`}
-                  disabled={busy || index === counts.size - 1} onClick={() => move(index, 1)} />
-                <Button size="sm" disabled={busy} onClick={() => start(group)}>Rename</Button>
+                  disabled={busy || index === peers.length - 1} onClick={() => move(group, 1)} />
+                <Button size="sm" disabled={busy} onClick={() => start(group)}>Edit</Button>
                 <ConfirmButton disabled={busy} title={`Delete ${group}?`} confirmLabel="Delete group"
-                  description="Services will move to the ungrouped list. Monitoring and history will be kept."
+                  description="Direct services will become ungrouped. Subgroups move up one level. Monitoring and history are kept."
                   onConfirm={() => change(group, null)}>Delete</ConfirmButton>
               </div>
             </div>
-          ))}
+          );})}
       </Section>
     </div>
   </>;

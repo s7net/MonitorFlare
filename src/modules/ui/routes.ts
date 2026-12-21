@@ -54,12 +54,12 @@ export const uiRoutes = new Elysia({ aot: false })
   // Status badges: /badge.svg (all services) and /badge/<service id>.svg
   .get('/badge.svg', async ({ store, query }) => {
     const services = await new MonitoringRepository(createDatabase((store as unknown as Env).DB)).getAllServices();
-    return svgResponse(badgeSvg(String(query.label || 'status').slice(0, 40), badgeState(services)));
+    return svgResponse(badgeSvg(String(query.label || 'status').slice(0, 40), badgeState(services.filter(s => !s.paused))));
   })
   .get('/badge/:file', async ({ store, params, query }) => {
     const id = params.file.replace(/\.svg$/, '');
     const service = await new MonitoringRepository(createDatabase((store as unknown as Env).DB)).getServiceById(id);
-    if (!service) return new Response('Not found', { status: 404 });
+    if (!service || service.paused) return new Response('Not found', { status: 404 });
     return svgResponse(badgeSvg(String(query.label || service.name).slice(0, 40), badgeState([service])));
   })
 

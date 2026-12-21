@@ -5,8 +5,9 @@ import { SettingsRepository } from '../settings/repository';
 import { TOTP } from '@/shared/totp';
 import type { Env } from '@/shared/types';
 
-// In-memory temp storage for pre-auth 2FA tokens (expires in 5 minutes)
-const preAuthTokens = new Map<string, { username: string; expiresAt: number }>();
+import { beginLogin, beginRegistration, finishRegistration, listPasskeys, removePasskey, verifySecondStep } from './passkeys';
+import type { RegistrationResponseJSON } from '@simplewebauthn/server';
+import { ResponseHelper } from '@/shared/response';
 
 export const authRoutes = new Elysia({ prefix: '/api' })
   .derive(async ({ store }) => {
@@ -23,7 +24,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     return { authService, settingsRepository, env };
   })
 
-  .post('/auth/login', async ({ body, headers, authService, settingsRepository, env }) => {
+  .post('/auth/login', async ({ request, body, headers, authService, settingsRepository, env }) => {
     const ip = headers['cf-connecting-ip'] || headers['x-forwarded-for'] || '127.0.0.1';
 
     if (authService.isRateLimited(ip)) {
@@ -42,24 +43,9 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     const isPassValid = await authService.verifyPassword(password);
 
     if (isUserValid && isPassValid) {
+      const secondStep = await beginLogin(env.DB, new URL(request.url), username, await settingsRepository.getAllSettings());
+      if (secondStep) return secondStep;
       authService.clearFailedAttempts(ip);
-
-      const sysSettings = await settingsRepository.getAllSettings();
-      if (sysSettings.totpEnabled && sysSettings.totpSecret) {
-        // 2FA Enabled: Issue a temporary pre-auth token
-        const preAuthToken = crypto.randomUUID();
-        preAuthTokens.set(preAuthToken, {
-          username,
-          expiresAt: Date.now() + 5 * 60 * 1000,
-        });
-
-        return {
-          success: true,
-          requires2FA: true,
-          preAuthToken,
-        };
-      }
-
       const token = await authService.createToken(username);
       return { success: true, token };
     }
@@ -71,48 +57,47 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     );
   })
 
-  .post('/auth/verify-2fa', async ({ body, authService, settingsRepository }) => {
-    const { preAuthToken, code } = (body || {}) as { preAuthToken?: string; code?: string };
-
-    if (!preAuthToken || !code) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'Missing pre-auth token or 2FA code' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      );
+  .post('/auth/verify-2fa', async ({ request, body, headers, authService, settingsRepository, env }) => {
+    const ip = headers['cf-connecting-ip'] || headers['x-forwarded-for'] || '127.0.0.1';
+    if (authService.isRateLimited(ip)) return ResponseHelper.error('Too many failed attempts. Try again later.', 429);
+    const valid = await verifySecondStep(env.DB, new URL(request.url), authService.adminUsername,
+      await settingsRepository.getAllSettings(), (body || {}) as Parameters<typeof verifySecondStep>[4]);
+    if (!valid) {
+      authService.recordFailedAttempt(ip);
+      return ResponseHelper.error('Verification failed or expired. Sign in again.', 401);
     }
+    authService.clearFailedAttempts(ip);
+    return { success: true, token: await authService.createToken(authService.adminUsername) };
+  })
 
-    const pending = preAuthTokens.get(preAuthToken);
-    if (!pending || pending.expiresAt < Date.now()) {
-      preAuthTokens.delete(preAuthToken || '');
-      return new Response(
-        JSON.stringify({ success: false, error: '2FA session expired. Please log in again.' }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
+  .get('/admin/passkeys', async ({ headers, authService, env, set }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    set.headers['Cache-Control'] = 'no-store';
+    return listPasskeys(env.DB);
+  })
 
-    const sysSettings = await settingsRepository.getAllSettings();
-    if (!sysSettings.totpSecret) {
-      return new Response(
-        JSON.stringify({ success: false, error: '2FA configuration error' }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
+  .post('/admin/passkeys/options', async ({ headers, request, body, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { password, name } = (body || {}) as { password: string; name: string };
+    if (!password || !(await authService.verifyPassword(password))) return ResponseHelper.error('Current password is incorrect.', 403);
+    return beginRegistration(env.DB, new URL(request.url), authService.adminUsername, name);
+  })
 
-    const isValidCode = await TOTP.verifyTOTP(sysSettings.totpSecret, code);
-    if (!isValidCode) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'Invalid 6-digit Authenticator code' }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
+  .post('/admin/passkeys/register', async ({ headers, request, body, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { token, response } = (body || {}) as { token: string; response: RegistrationResponseJSON };
+    return finishRegistration(env.DB, new URL(request.url), authService.adminUsername, token, response);
+  })
 
-    preAuthTokens.delete(preAuthToken);
-    const token = await authService.createToken(pending.username);
-    return { success: true, token };
+  .post('/admin/passkeys/remove', async ({ headers, body, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { password, id } = (body || {}) as { password: string; id: string };
+    if (!password || !(await authService.verifyPassword(password))) return ResponseHelper.error('Current password is incorrect.', 403);
+    return removePasskey(env.DB, id);
   })
 
   // Admin: change password. Needs the current one; signs out other sessions and returns a new token.
-  .post('/admin/password', async ({ headers, body, authService, settingsRepository }) => {
+  .post('/admin/password', async ({ env, headers, body, authService, settingsRepository }) => {
     if (!(await authService.verifyCookie(headers.cookie))) {
       return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
     }
@@ -125,6 +110,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     if (newPassword === currentPassword) return fail('The new password must be different');
 
     await settingsRepository.updateSettings({ adminPasswordHash: await authService.hashPassword(newPassword) });
+    await env.DB.prepare("DELETE FROM settings WHERE key GLOB 'second-step:*'").run();
     await authService.rotateSessionSecret();
     return { success: true, token: await authService.createToken(authService.adminUsername) };
   })
@@ -182,6 +168,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     const { code } = (body || {}) as { code?: string };
     const sysSettings = await settingsRepository.getAllSettings();
 
+    if (sysSettings.totpEnabled && (!sysSettings.totpSecret || !code)) return ResponseHelper.error('Authenticator code required.', 400);
     if (sysSettings.totpSecret && code) {
       const isValid = await TOTP.verifyTOTP(sysSettings.totpSecret, code);
       if (!isValid) {

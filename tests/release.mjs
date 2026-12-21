@@ -85,6 +85,14 @@ try {
   const headers = { 'Content-Type': 'application/json' };
   const login = await json('/auth/login', { method: 'POST', headers, body: JSON.stringify({ username: 'admin', password: 'local-test-only' }) });
   headers.cookie = 'auth=' + login.token;
+  const post = (path, data) => json(path, { method: 'POST', headers, body: JSON.stringify(data) });
+  assert.equal((await fetch('/api/admin/passkeys')).status, 401);
+  await assert.rejects(post('/admin/passkeys/options', { name: 'Test', password: 'wrong' }));
+  const registration = await post('/admin/passkeys/options', { name: 'Test', password: 'local-test-only' });
+  assert.equal(registration.options.rp.id, 'localhost');
+  assert.equal(registration.options.authenticatorSelection.userVerification, 'required');
+  await assert.rejects(post('/admin/passkeys/register', { token: registration.token, response: {} }));
+  assert.deepEqual(await json('/admin/passkeys', { headers }), []);
   const serviceAppearance = { s: { country: 'DE', logo: 'https://example.com/logo.png' } };
   await json('/admin/settings', { method: 'PUT', headers, body: JSON.stringify({
     serviceAppearance, cfApiToken: 'fake', cfAccountId: 'local', cfWorkerName: 'test',
@@ -110,6 +118,19 @@ try {
   const { service } = await json('/services', { method: 'POST', headers, body: JSON.stringify({
     name: 'Heartbeat', groupName: 'Core', url: 'https://example.com/ping', checkType: 'heartbeat', heartbeatInterval: 300,
   }) });
+  assert.equal(service.showUrl, false);
+  const pause = paused => put('/admin/monitoring/' + service.id, { paused });
+  const historyCount = async () => (await json('/services/' + service.id + '/checks')).length;
+  const beforePause = await historyCount();
+  await pause(true);
+  assert.equal((await json('/services', { headers })).find(s => s.id === service.id).paused, true);
+  assert.ok(!(await json('/services?summary=1')).some(s => s.id === service.id));
+  assert.equal((await json('/heartbeat/' + service.heartbeatToken)).paused, true);
+  assert.equal(await historyCount(), beforePause);
+  await pause(false);
+  assert.equal((await json('/services', { headers })).find(s => s.id === service.id).paused, false);
+  assert.equal((await json('/services?summary=1')).find(s => s.id === service.id).displayUrl, undefined);
+  assert.equal((await json('/services?summary=1')).find(s => s.id === 's').displayUrl, 'https://example.com');
   const groupOf = async id => (await json('/services?summary=1')).find(s => s.id === id).groupName;
   assert.equal(await groupOf(service.id), 'Core');
   const reorder = order => put('/admin/groups', { order });
@@ -124,6 +145,27 @@ try {
   await group('Jobs', 'Core');
   assert.deepEqual((await admin()).serviceGroups, ['Jobs', 'Legacy']);
   assert.equal(await groupOf(service.id), 'Jobs');
+  const moveGroup = (name, parent, previous) => put('/admin/groups', { name, parent, previous });
+  await moveGroup('Parent', '');
+  await moveGroup('Branch', 'Parent');
+  await moveGroup('Jobs', 'Branch', 'Jobs');
+  await assert.rejects(moveGroup('Parent', 'Jobs', 'Parent'));
+  await assert.rejects(moveGroup('Branch', 'Missing', 'Branch'));
+  await group('Region', 'Branch');
+  const pathOf = async id => (await json('/services?summary=1')).find(s => s.id === id).groupPath;
+  assert.deepEqual(await pathOf(service.id), ['Parent', 'Region', 'Jobs']);
+  await db.prepare("INSERT INTO services(id,name,url,group_name,created_at) VALUES ('b','Replica','https://example.com','Jobs',unixepoch())").run();
+  const orderJobs = order => put('/admin/service-order', { group: 'Jobs', order });
+  await assert.rejects(orderJobs(['s', service.id]));
+  await assert.rejects(orderJobs(['b', 'b']));
+  await orderJobs(['b', service.id]);
+  for (const path of ['/services', '/services?summary=1']) {
+    assert.deepEqual((await json(path, { headers })).filter(s => s.groupName === 'Jobs').map(s => s.id), ['b', service.id]);
+  }
+  await group(null, 'Region');
+  assert.deepEqual(await pathOf(service.id), ['Parent', 'Jobs']);
+  await group(null, 'Parent');
+  assert.deepEqual(await pathOf(service.id), ['Jobs']);
   await group(null, 'Jobs');
   assert.equal(await groupOf(service.id), null);
   assert.equal(await groupOf('s'), 'Legacy');

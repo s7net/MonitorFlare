@@ -2,7 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { Banner, Button, Input, LayerCard, Text } from '@cloudflare/kumo';
 import { LockKeyIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage, setAuthCookie } from '../api';
+import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { ThemeToggle } from '../components/common';
+
+interface Step {
+  preAuthToken: string;
+  totp: boolean;
+  options?: PublicKeyCredentialRequestOptionsJSON;
+}
 
 function setSession(token: string) {
   setAuthCookie(token);
@@ -13,32 +20,45 @@ export function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [preAuthToken, setPreAuthToken] = useState<string | null>(null);
+  const [step, setStep] = useState<Step | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  function reset() {
+    setStep(null);
+    setCode('');
+    setPassword('');
+    setError('');
+  }
+
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError('');
+    let sent = false;
     try {
-      if (preAuthToken) {
-        const res = await api<{ token: string }>('/api/auth/verify-2fa', { method: 'POST', json: { preAuthToken, code } });
+      if (step) {
+        const response = !e && step.options ? await startAuthentication({ optionsJSON: step.options }) : undefined;
+        sent = true;
+        const res = await api<{ token: string }>('/api/auth/verify-2fa', {
+          method: 'POST', json: { preAuthToken: step.preAuthToken, ...(response ? { response } : { code }) },
+        });
         setSession(res.token);
       } else {
-        const res = await api<{ token?: string; requires2FA?: boolean; preAuthToken?: string }>('/api/auth/login', {
-          method: 'POST',
-          json: { username, password },
+        const res = await api<Step | { token: string }>('/api/auth/login', {
+          method: 'POST', json: { username, password },
         });
-        if (res.requires2FA && res.preAuthToken) setPreAuthToken(res.preAuthToken);
-        else if (res.token) setSession(res.token);
+        if ('token' in res) setSession(res.token);
+        else { setPassword(''); setStep(res); }
       }
     } catch (err) {
-      setError(errorMessage(err));
+      if (sent) reset();
+      setError(err instanceof Error && err.name === 'NotAllowedError' ? 'Passkey request cancelled or timed out.' : errorMessage(err));
     } finally {
       setBusy(false);
     }
-  };
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-kumo-canvas">
@@ -50,17 +70,22 @@ export function LoginPage() {
           <div className="grid gap-1.5 text-center">
             <LockKeyIcon size={32} className="mx-auto text-kumo-brand" />
             <Text variant="heading" size="lg" as="h1">
-              {preAuthToken ? 'Two-factor authentication' : 'Sign in to MonitorFlare'}
+              {step ? 'Two-factor authentication' : 'Sign in to MonitorFlare'}
             </Text>
             <Text variant="secondary">
-              {preAuthToken ? 'Enter the 6-digit code from your authenticator app.' : 'Use the admin credentials from your installation.'}
+              {!step ? 'Use the admin credentials from your installation.' : step.options
+                ? step.totp ? 'Use a passkey or enter your authenticator code.' : 'Use your passkey to finish signing in.'
+                : 'Enter the 6-digit code from your authenticator app.'}
             </Text>
           </div>
 
           <LayerCard>
             <LayerCard.Primary className="grid gap-4 px-5 py-4">
               {error && <Banner variant="error" size="sm" icon={<WarningCircleIcon weight="fill" />} description={error} />}
-              {preAuthToken ? (
+              {step?.options && (
+                <Button type="button" variant="primary" loading={busy} onClick={() => submit()}>Use passkey</Button>
+              )}
+              {step ? step.totp && (
                 <Input
                   label="Authentication code"
                   inputMode="numeric"
@@ -82,11 +107,11 @@ export function LoginPage() {
                   />
                 </>
               )}
-              <Button type="submit" variant="primary" loading={busy} disabled={preAuthToken ? code.length !== 6 : !username || !password}>
-                {preAuthToken ? 'Verify' : 'Sign in'}
-              </Button>
-              {preAuthToken && (
-                <Button variant="ghost" onClick={() => { setPreAuthToken(null); setCode(''); }}>
+              {(!step || step.totp) && <Button type="submit" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={step ? code.length !== 6 : !username || !password}>
+                {step ? 'Verify code' : 'Sign in'}
+              </Button>}
+              {step && (
+                <Button type="button" variant="ghost" disabled={busy} onClick={reset}>
                   Back to sign in
                 </Button>
               )}

@@ -16,6 +16,7 @@ export class HealthChecker {
   ) {}
 
   async checkService(service: Service, baseUrl: string): Promise<void> {
+    if (service.paused) return;
     // During maintenance: no check, no history (uptime is unaffected) and no alerts. Afterwards the
     // previous status is 'maintenance', so a service still down gets a fresh down alert.
     if (activeWindowFor(this.maintenance, service.id)) {
@@ -125,7 +126,15 @@ export class HealthChecker {
     const isEffectivelyUnhealthy = !isHealthy && consecutiveFails >= maxRetries;
     const currentStatus: 'healthy' | 'unhealthy' = isEffectivelyUnhealthy ? 'unhealthy' : 'healthy';
 
-    // 1. Record health check log
+    // Update service last checked state & consecutive failures count
+    const active = await this.monitoringRepository.updateService(service.id, {
+      lastCheckedAt: service.checkType === 'heartbeat' && service.lastCheckedAt ? service.lastCheckedAt : new Date(),
+      lastStatus: currentStatus,
+      consecutiveFails: consecutiveFails,
+    });
+
+    if (!active) return;
+    // Record health check log
     await this.healthRepository.createHealthCheck(
       service.id,
       isHealthy ? 'healthy' : 'unhealthy',
@@ -135,14 +144,7 @@ export class HealthChecker {
       region
     );
 
-    // 2. Update service last checked state & consecutive failures count
-    await this.monitoringRepository.updateService(service.id, {
-      lastCheckedAt: service.checkType === 'heartbeat' && service.lastCheckedAt ? service.lastCheckedAt : new Date(),
-      lastStatus: currentStatus,
-      consecutiveFails: consecutiveFails,
-    });
-
-    // 3. Detect status transitions and trigger alerts
+    // Detect status transitions and trigger alerts
     const previousStatus = service.lastStatus;
 
     if (currentStatus === 'unhealthy' && previousStatus !== 'unhealthy') {

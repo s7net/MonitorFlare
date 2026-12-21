@@ -33,7 +33,7 @@ export class HealthScheduler {
     const maintenance = await listWindows(this.env.DB);
     const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance);
 
-    const services = await monitoringRepo.getAllServices();
+    const services = (await monitoringRepo.getAllServices()).filter(s => !s.paused);
     console.log(`[CRON] Checking ${services.length} service(s)...`);
 
     await Promise.all(

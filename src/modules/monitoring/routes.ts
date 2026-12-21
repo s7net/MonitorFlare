@@ -12,6 +12,7 @@ import { NotificationRepository } from '../notifications/repository';
 import { NotificationService } from '../notifications/service';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
+import { groupTree } from '@/shared/groups';
 import { uptimeHistory } from './history';
 
 /** What visitors may see of a service: never its headers, keyword or heartbeat token. */
@@ -37,15 +38,19 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     const service = new MonitoringService(repository);
     const healthRepository = new HealthRepository(db);
     const authService = new AuthService(env);
+    let groupParents: Record<string, string> = {};
     let groupOrder: string[] = [];
+    let serviceOrder: string[] = [];
     try {
       const settingsRepo = new (await import('../settings/repository')).SettingsRepository(db);
       const settings = await settingsRepo.getAllSettings();
+      groupParents = settings.groupParents ?? {};
       groupOrder = settings.serviceGroups ?? [];
+      serviceOrder = settings.serviceOrder ?? [];
       if (settings.adminUsername) authService.adminUsername = settings.adminUsername;
       if (settings.adminPasswordHash) authService.adminPasswordHash = settings.adminPasswordHash;
     } catch {}
-    return { monitoringRepository: repository, monitoringService: service, healthRepository, authService, groupOrder };
+    return { monitoringRepository: repository, monitoringService: service, healthRepository, authService, groupOrder, groupParents, serviceOrder };
   })
 
   .all('/heartbeat/:token', async ({ params, monitoringRepository, healthRepository }) => {
@@ -54,6 +59,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
       if (!token) return ResponseHelper.error('Heartbeat token required', 400);
 
       const service = await monitoringRepository.getServiceByHeartbeatToken(token);
+      if (service?.paused) return { success: true, paused: true };
       if (!service) return ResponseHelper.error('Invalid heartbeat token', 404);
 
       const now = new Date();
@@ -247,15 +253,18 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     return uptimeHistory((store as unknown as Env).DB, days);
   })
 
-  .get('/services', async ({ headers, monitoringService, healthRepository, authService, query, store, groupOrder }) => {
+  .get('/services', async ({ headers, monitoringService, healthRepository, authService, query, store, groupOrder, groupParents, serviceOrder }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
-    const services = await monitoringService.getAllServices();
+    const services = (await monitoringService.getAllServices()).filter(s => !s.paused || (isAdmin && !query.summary));
 
-    if (groupOrder.length) {
-      const positions = new Map(groupOrder.map((name, i) => [name, i]));
-      const rank = (s: ServiceRecord) => positions.get(s.groupName ?? '') ?? groupOrder.length;
-      services.sort((a, b) => rank(a) - rank(b));
-    }
+    // Keep legacy groups in first-seen order and place ungrouped services last.
+    const groups = [...new Set([...groupOrder, ...services.flatMap(s => s.groupName ? [s.groupName] : [])])];
+    const tree = groupTree(groups, groupParents);
+    const positions = new Map(tree.order.map((name, i) => [name, i]));
+    const groupRank = (s: ServiceRecord) => positions.get(s.groupName ?? '') ?? groups.length;
+    const ranks = new Map(serviceOrder.map((id, i) => [id, i]));
+    const rank = (s: ServiceRecord) => ranks.get(s.id) ?? ranks.size;
+    services.sort((a, b) => groupRank(a) - groupRank(b) || rank(a) - rank(b));
 
     if (query.summary === '1') {
       // SQLite takes bare columns from the row containing the single MAX.
@@ -267,6 +276,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
       return services.map(s => {
         const check = latest.get(s.id);
         return {
+          groupPath: tree.paths.get(s.groupName || ''),
           id: s.id, name: s.name, groupName: s.groupName, checkType: s.checkType,
           displayUrl: s.showUrl ? s.url : undefined,
           lastStatus: s.lastStatus === 'maintenance' ? 'maintenance' : check?.status ?? s.lastStatus,
@@ -299,7 +309,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     const isAdmin = await authService.verifyCookie(headers.cookie);
     try {
       const service = await monitoringService.getServiceById(params.id);
-      if (!service) {
+      if (!service || (service.paused && !isAdmin)) {
         return ResponseHelper.error('Service not found', 404);
       }
       return isAdmin ? service : publicService(service);
@@ -340,12 +350,22 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
+  .put('/admin/monitoring/:id', async ({ headers, params, body, authService, monitoringRepository }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const paused = (body as { paused?: boolean })?.paused;
+    if (typeof paused !== 'boolean') return ResponseHelper.error('Expected paused flag', 400);
+    const service = await monitoringRepository.getServiceById(params.id);
+    if (!service) return ResponseHelper.error('Service not found', 404);
+    if (service.paused !== paused) await monitoringRepository.setPaused(service, paused);
+    return { success: true, paused };
+  })
+
   .put('/services/:id', async ({ headers, params, body, monitoringService, healthRepository, authService, store }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
     try {
-      const updateData = { ...(body as any), consecutiveFails: 0 };
+      const updateData = { ...(body as any), lastStatus: undefined, lastCheckedAt: undefined, consecutiveFails: 0 };
       await monitoringService.updateService(params.id, updateData);
 
       // Run immediate initial check right after updating!
@@ -405,7 +425,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     const env = store as unknown as Env;
     const services = await monitoringService.getAllServices();
     const service = services.find((s) => s.id === params.id);
-    if (!service) return ResponseHelper.error('Service not found', 404);
+    if (!service || service.paused) return ResponseHelper.error('Service not found', 404);
     if (!service.sslCheck || !/^https:\/\//i.test(service.url)) {
       return ResponseHelper.error('Turn on the SSL check for an https:// URL first', 400);
     }

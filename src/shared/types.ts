@@ -33,6 +33,7 @@ export interface Service {
   maxRetries?: number;
   consecutiveFails?: number;
   lastCheckedAt?: Date | null;
+  paused?: boolean;
   lastStatus?: 'healthy' | 'unhealthy' | 'maintenance' | null;
   createdAt: Date;
 }
@@ -139,6 +140,8 @@ export interface SystemSettings {
   adminPanelPath?: string;
   baseUrl?: string;
   serviceGroups?: string[];
+  groupParents?: Record<string, string>;
+  serviceOrder?: string[];
   cfApiToken?: string;
   cfAccountId?: string;
   cfWorkerName?: string;

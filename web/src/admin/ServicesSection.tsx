@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
-  Badge,
   Banner,
   Button,
   Checkbox,
@@ -14,7 +13,8 @@ import {
   Table,
   Text,
 } from '@cloudflare/kumo';
-import { DownloadSimpleIcon, FlaskIcon, PlusIcon, PulseIcon } from '@phosphor-icons/react';
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, PauseIcon, PlayIcon, DownloadSimpleIcon, FlaskIcon, PlusIcon, PulseIcon } from '@phosphor-icons/react';
+import { groupTree } from '../../../src/shared/groups';
 import { api, errorMessage } from '../api';
 import type { CheckType, Service, Settings, SslStatus } from '../types';
 import { StatusBadge, timeAgo } from '../components/common';
@@ -64,7 +64,7 @@ const EMPTY: Form = {
   timeout: '10000',
   heartbeatInterval: '300',
   checkRegions: '',
-  showUrl: true,
+  showUrl: false,
   sslCheck: false,
 };
 
@@ -91,13 +91,15 @@ function ServiceDialog({
   baseUrl,
   open,
   service,
+  source,
   onClose,
   onSaved,
 }: {
-  groups: string[];
+  groups: Map<string, string[]>;
   baseUrl: string;
   open: boolean;
   service: Service | null;
+  source: Service | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -110,11 +112,13 @@ function ServiceDialog({
 
   useEffect(() => {
     if (open) {
-      setForm(service ? toForm(service) : EMPTY);
+      setForm(service ? toForm(service) : source ? {
+        ...toForm(source), name: source.name + ' (copy)', headers: '', showUrl: false,
+      } : EMPTY);
       setResult(null);
       setError('');
     }
-  }, [open, service]);
+  }, [open, service, source]);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
   const isHeartbeat = form.checkType === 'heartbeat';
@@ -160,7 +164,7 @@ function ServiceDialog({
         method: service ? 'PUT' : 'POST',
         json: payload(),
       });
-      toast.success(service ? 'Service updated' : 'Service added', 'A health check ran right away.');
+      toast.success(service ? 'Service updated' : 'Service added', service?.paused ? 'Monitoring remains paused.' : 'A health check ran right away.');
       onSaved();
       onClose();
     } catch (err) {
@@ -187,8 +191,10 @@ function ServiceDialog({
   return (
     <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <LayerDialog.Content size="lg">
-        <LayerDialog.Title>{service ? `Edit ${service.name}` : 'Add service'}</LayerDialog.Title>
-        <LayerDialog.Description>A check runs right after you save.</LayerDialog.Description>
+        <LayerDialog.Title>{service ? `Edit ${service.name}` : source ? 'Clone service' : 'Add service'}</LayerDialog.Title>
+        <LayerDialog.Description>{service?.paused ? 'Monitoring remains paused.' : source
+          ? 'Review the target before saving. Custom headers and public URL visibility are reset.'
+          : 'A check runs right after you save.'}</LayerDialog.Description>
         <LayerDialog.Body>
           <form id="service-form" onSubmit={submit} className="grid gap-5">
             {error && <Banner variant="error" size="sm" description={error} />}
@@ -198,8 +204,8 @@ function ServiceDialog({
                 label="Group"
                 value={form.groupName ? 'group:' + form.groupName : 'none'}
                 onValueChange={(v) => set('groupName', v?.startsWith('group:') ? v.slice(6) : '')}
-                items={{ none: 'No group', ...Object.fromEntries(groups.map(g => ['group:' + g, g])) }}
-                description={groups.length ? undefined : 'Create groups in Monitoring → Groups.'}
+                items={{ none: 'No group', ...Object.fromEntries(Array.from(groups, ([g, path]) => ['group:' + g, path.join(' / ')])) }}
+                description={groups.size ? undefined : 'Create groups in Monitoring → Groups.'}
               />
               <Select
                 label="Check engine"
@@ -378,6 +384,7 @@ function SslLine({ status, onCheck }: { status?: SslStatus; onCheck: () => Promi
 
 export function ServicesSection({ settings }: { settings: Settings }) {
   const toast = useToast();
+  const [moving, setMoving] = useState(false);
   const [services, setServices] = useState<Service[] | null>(null);
   const [ssl, setSsl] = useState<Record<string, SslStatus>>({});
   const [editing, setEditing] = useState<Service | null>(null);
@@ -401,7 +408,58 @@ export function ServicesSection({ settings }: { settings: Settings }) {
     load();
   }, [load]);
 
-  const openDialog = (s: Service | null) => {
+  const groups = new Map<string, Service[]>();
+  for (const service of services ?? []) {
+    const group = service.groupName || '';
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group)!.push(service);
+  }
+
+  const tree = groupTree([...(settings.serviceGroups ?? []), ...[...groups.keys()].filter(Boolean)], settings.groupParents);
+  const paths = new Map(tree.order.map(g => [g, tree.paths.get(g)!]));
+
+  // One table per root. Each exact group owns a separate reorderable block.
+  const tables = new Map<string, { group: string; rows: Service[] }[]>();
+  for (const [group, rows] of groups) {
+    const root = paths.get(group)?.[0] ?? '';
+    if (!tables.has(root)) tables.set(root, []);
+    tables.get(root)!.push({ group, rows });
+  }
+
+  async function move(group: string, rows: Service[], index: number, offset: -1 | 1) {
+    const target = index + offset;
+    if (moving || target < 0 || target >= rows.length) return;
+    const order = rows.map(s => s.id);
+    [order[index], order[target]] = [order[target], order[index]];
+    setMoving(true);
+    try {
+      await api('/api/admin/service-order', { method: 'PUT', json: { group, order } });
+      await load();
+    } catch (err) {
+      toast.error('Could not reorder services', errorMessage(err));
+    } finally {
+      setMoving(false);
+    }
+  }
+
+  const [source, setSource] = useState<Service | null>(null);
+  const [toggling, setToggling] = useState(false);
+  const toggleMonitoring = async (s: Service) => {
+    setToggling(true);
+    try {
+      await api(`/api/admin/monitoring/${s.id}`, { method: 'PUT', json: { paused: !s.paused } });
+      await load();
+      toast.success(s.paused ? 'Monitoring resumed' : 'Monitoring paused',
+        s.paused ? 'Checks resume on the next scheduled run.' : 'Hidden from the status page. History retained.');
+    } catch (err) {
+      toast.error('Could not change monitoring', errorMessage(err));
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  const openDialog = (s: Service | null, clone: Service | null = null) => {
+    setSource(clone);
     setEditing(s);
     setOpen(true);
   };
@@ -453,68 +511,100 @@ export function ServicesSection({ settings }: { settings: Settings }) {
           contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>Add service</Button>}
         />
       ) : (
-        <LayerCard className="p-0">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>Service</Table.Head>
-                <Table.Head>Engine</Table.Head>
-                <Table.Head>Uptime</Table.Head>
-                <Table.Head className="whitespace-nowrap">Last check</Table.Head>
-                <Table.Head>Status</Table.Head>
-                <Table.Head><span className="sr-only">Actions</span></Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {services.map((s) => (
-                <Table.Row key={s.id}>
-                  <Table.Cell className="max-w-xs">
-                    <div className="grid gap-0.5">
-                      <div className="flex items-center gap-2">
-                        <Text bold truncate>{s.name}</Text>
-                        {s.groupName && <Badge variant="neutral">{s.groupName}</Badge>}
-                      </div>
-                      <Text variant="mono-secondary" truncate>
-                        {s.checkType === 'heartbeat' ? `heartbeat/${s.heartbeatToken ?? ''}` : s.url}
-                      </Text>
-                      {s.sslCheck && <SslLine status={ssl[s.id]} onCheck={() => checkSsl(s)} />}
-                    </div>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Text size="sm">{ENGINE_SHORT[s.checkType] ?? s.checkType}</Text>
-                    {(s.consecutiveFails ?? 0) > 0 && (
-                      <Text variant="error" size="xs">
-                        {s.consecutiveFails} failed in a row{(s.maxRetries ?? 1) > 1 ? ` · alerts after ${s.maxRetries}` : ''}
-                      </Text>
-                    )}
-                  </Table.Cell>
-                  <Table.Cell>{(s.uptime ?? 0).toFixed(2)}%</Table.Cell>
-                  <Table.Cell>{timeAgo(s.lastCheckedAt)}</Table.Cell>
-                  <Table.Cell><StatusBadge status={s.lastStatus} /></Table.Cell>
-                  <Table.Cell>
-                    <div className="flex justify-end gap-2">
-                      <Button size="sm" onClick={() => openDialog(s)}>Edit</Button>
-                      <ConfirmButton
-                        title={`Delete ${s.name}?`}
-                        description="Monitoring stops and the service leaves the status page. This cannot be undone."
-                        confirmLabel="Delete service"
-                        onConfirm={() => remove(s)}
-                      >
-                        Delete
-                      </ConfirmButton>
-                    </div>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-        </LayerCard>
+        <div className="grid min-w-0 grid-cols-1 gap-8">
+          {[...tables].map(([root, blocks]) => (
+            <section key={root} className="grid min-w-0 grid-cols-1 gap-3">
+              <h2 className="break-words font-medium">
+                {root || 'Ungrouped'} <span className="text-sm text-kumo-subtle">· {blocks.reduce((n, b) => n + b.rows.length, 0)}</span>
+              </h2>
+              <LayerCard className="overflow-x-auto p-0">
+                <Table>
+                  <Table.Header>
+                    <Table.Row>
+                      <Table.Head>Service</Table.Head>
+                      <Table.Head>Engine</Table.Head>
+                      <Table.Head>Uptime</Table.Head>
+                      <Table.Head className="whitespace-nowrap">Last check</Table.Head>
+                      <Table.Head>Status</Table.Head>
+                      <Table.Head><span className="sr-only">Actions</span></Table.Head>
+                    </Table.Row>
+                  </Table.Header>
+                  <Table.Body>
+                    {blocks.map(({ group, rows }) => (
+                      <Fragment key={group}>
+                        {group !== root && (
+                          <Table.Row>
+                            <Table.Cell colSpan={6} className="bg-kumo-fill">
+                              <span className="font-medium">{paths.get(group)?.slice(1).join(' / ')}</span>
+                              <span className="text-xs text-kumo-subtle"> · {rows.length}</span>
+                            </Table.Cell>
+                          </Table.Row>
+                        )}
+                        {rows.map((s, index) => (
+                          <Table.Row key={s.id}>
+                            <Table.Cell className="max-w-xs">
+                              <div className="grid gap-0.5">
+                                <div className="flex items-center gap-2">
+                                  <Text bold truncate>{s.name}</Text>
+                                </div>
+                                <Text variant="mono-secondary" truncate>
+                                  {s.checkType === 'heartbeat' ? `heartbeat/${s.heartbeatToken ?? ''}` : s.url}
+                                </Text>
+                                {!s.paused && s.sslCheck && <SslLine status={ssl[s.id]} onCheck={() => checkSsl(s)} />}
+                              </div>
+                            </Table.Cell>
+                            <Table.Cell>
+                              <Text size="sm">{ENGINE_SHORT[s.checkType] ?? s.checkType}</Text>
+                              {(s.consecutiveFails ?? 0) > 0 && (
+                                <Text variant="error" size="xs">
+                                  {s.consecutiveFails} failed in a row{(s.maxRetries ?? 1) > 1 ? ` · alerts after ${s.maxRetries}` : ''}
+                                </Text>
+                              )}
+                            </Table.Cell>
+                            <Table.Cell>{(s.uptime ?? 0).toFixed(2)}%</Table.Cell>
+                            <Table.Cell>{timeAgo(s.lastCheckedAt)}</Table.Cell>
+                            <Table.Cell>{s.paused ? <Text size="sm">Paused</Text> : <StatusBadge status={s.lastStatus} />}</Table.Cell>
+                            <Table.Cell>
+                              <div className="flex justify-end gap-2">
+                                {rows.length > 1 && <>
+                                  <Button size="sm" shape="square" icon={<ArrowUpIcon />} aria-label={`Move ${s.name} up`}
+                                    disabled={moving || index === 0} onClick={() => move(group, rows, index, -1)} />
+                                  <Button size="sm" shape="square" icon={<ArrowDownIcon />} aria-label={`Move ${s.name} down`}
+                                    disabled={moving || index === rows.length - 1} onClick={() => move(group, rows, index, 1)} />
+                                </>}
+                                <Button size="sm" shape="square" icon={s.paused ? <PlayIcon /> : <PauseIcon />}
+                                  title={s.paused ? 'Resume monitoring' : 'Pause monitoring'}
+                                  aria-label={`${s.paused ? 'Resume' : 'Pause'} ${s.name}`}
+                                  disabled={toggling} onClick={() => toggleMonitoring(s)} />
+                                <Button size="sm" shape="square" icon={<CopyIcon />} title="Clone service"
+                                  aria-label={`Clone ${s.name}`} onClick={() => openDialog(null, s)} />
+                                <Button size="sm" onClick={() => openDialog(s)}>Edit</Button>
+                                <ConfirmButton
+                                  title={`Delete ${s.name}?`}
+                                  description="Monitoring stops and the service leaves the status page. This cannot be undone."
+                                  confirmLabel="Delete service"
+                                  onConfirm={() => remove(s)}
+                                >
+                                  Delete
+                                </ConfirmButton>
+                              </div>
+                            </Table.Cell>
+                          </Table.Row>
+                        ))}
+                      </Fragment>
+                    ))}
+                  </Table.Body>
+                </Table>
+              </LayerCard>
+            </section>
+          ))}
+        </div>
       )}
 
       <ServiceDialog
         baseUrl={settings.baseUrl || location.origin}
-        groups={[...new Set([...(settings.serviceGroups ?? []), ...(services ?? []).flatMap(s => s.groupName ? [s.groupName] : [])])]}
-        open={open} service={editing} onClose={() => setOpen(false)} onSaved={load} />
+        groups={paths}
+        open={open} service={editing} source={source} onClose={() => setOpen(false)} onSaved={load} />
     </>
   );
 }

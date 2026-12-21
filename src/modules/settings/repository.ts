@@ -1,13 +1,19 @@
-import { eq } from 'drizzle-orm';
+import { notLike, and } from 'drizzle-orm';
 import type { Database } from '@/shared/database';
 import { settings } from '@/shared/database/schema';
 import type { SystemSettings } from '@/shared/types';
 
-function parseGroups(raw?: string): string[] {
+function parseStringList(raw?: string): string[] {
   try {
     const groups = JSON.parse(raw || '[]');
     return Array.isArray(groups) ? groups.filter(g => typeof g === 'string' && g.trim()) : [];
   } catch { return []; }
+}
+
+function parseParents(raw?: string): Record<string, string> {
+  try {
+    return Object.fromEntries(Object.entries(JSON.parse(raw || '{}')).filter(([, value]) => typeof value === 'string')) as Record<string, string>;
+  } catch { return {}; }
 }
 
 function parseAppearance(raw?: string): SystemSettings['serviceAppearance'] {
@@ -54,7 +60,9 @@ export class SettingsRepository {
 
   async getAllSettings(): Promise<SystemSettings> {
     try {
-      const rows = await this.db.select().from(settings);
+      const rows = await this.db.select().from(settings).where(and(
+        notLike(settings.key, 'passkey:%'), notLike(settings.key, 'second-step:%'),
+      ));
       const map = new Map(rows.map(r => [r.key, r.value]));
 
       return {
@@ -78,7 +86,9 @@ export class SettingsRepository {
         adminUsername: map.get('admin_username') || DEFAULT_SETTINGS.adminUsername,
         adminPasswordHash: map.get('admin_password_hash') || '',
         adminPanelPath: map.get('admin_panel_path') || DEFAULT_SETTINGS.adminPanelPath,
-        serviceGroups: parseGroups(map.get('service_groups')),
+        serviceGroups: parseStringList(map.get('service_groups')),
+        groupParents: parseParents(map.get('group_parents')),
+        serviceOrder: parseStringList(map.get('service_order')),
         baseUrl: map.get('base_url') || DEFAULT_SETTINGS.baseUrl,
         cfApiToken: map.get('cf_api_token') || '',
         cfAccountId: map.get('cf_account_id') || '',
@@ -115,6 +125,8 @@ export class SettingsRepository {
       adminPasswordHash: 'admin_password_hash',
       adminPanelPath: 'admin_panel_path',
       serviceGroups: 'service_groups',
+      groupParents: 'group_parents',
+      serviceOrder: 'service_order',
       baseUrl: 'base_url',
       cfApiToken: 'cf_api_token',
       cfAccountId: 'cf_account_id',
@@ -127,7 +139,7 @@ export class SettingsRepository {
     for (const [prop, val] of Object.entries(newSettings)) {
       if (val !== undefined && keyMap[prop]) {
         const dbKey = keyMap[prop];
-        const stringVal = prop === 'serviceAppearance' || prop === 'serviceGroups' ? JSON.stringify(val) : String(val);
+        const stringVal = ['serviceAppearance', 'serviceGroups', 'serviceOrder', 'groupParents'].includes(prop) ? JSON.stringify(val) : String(val);
         
         await this.db
           .insert(settings)

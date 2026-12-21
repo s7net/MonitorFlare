@@ -35,23 +35,23 @@ export function PublicHeader({ settings }: { settings: PublicSettings | null }) 
   const languageLabel = lang === 'fa' ? 'Switch to English' : 'تغییر زبان به فارسی';
   return (
     <header className="sticky top-0 z-10 border-b border-kumo-line bg-kumo-base">
-      <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4">
-        <a href="/" className="flex items-center gap-2.5 no-underline">
+      <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4">
+        <a href="/" className="flex min-w-0 items-center gap-2.5 no-underline">
           {settings?.brandLogoUrl ? (
-            <img src={settings.brandLogoUrl} alt="" className="h-7 w-7 rounded-md object-contain" />
+            <img src={settings.brandLogoUrl} alt="" className="h-7 w-7 shrink-0 rounded-md object-contain" />
           ) : (
-            <PulseIcon size={22} className="text-kumo-brand" />
+            <PulseIcon size={22} className="shrink-0 text-kumo-brand" />
           )}
-          <Text variant="heading" as="span">{settings?.brandName || t('Status')}</Text>
+          <Text variant="heading" as="span" truncate>{settings?.brandName || t('Status')}</Text>
         </a>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <Tooltip
             content={languageLabel}
             render={
               <Button
                 variant="ghost"
                 shape="square"
-                icon={<TranslateIcon size={18} />}
+                icon={<TranslateIcon size={20} weight="bold" />}
                 aria-label={languageLabel}
                 onClick={switchLang}
               />

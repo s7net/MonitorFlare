@@ -166,7 +166,7 @@ export class AuthService {
     return this.base64UrlEncodeBuffer(bytes.buffer);
   }
 
-  private base64UrlEncodeBuffer(buffer: ArrayBuffer): string {
+  private base64UrlEncodeBuffer(buffer: ArrayBufferLike): string {
     const bytes = new Uint8Array(buffer);
     let binary = '';
     for (let i = 0; i < bytes.byteLength; i++) {

@@ -158,7 +158,7 @@ export function AdminApp() {
             <div className="flex justify-center py-20"><Loader /></div>
           )}
         </main>
-        <UpdateBar />
+        <UpdateBar canUpdate={!!settings?.cfApiToken} />
       </div>
     </Sidebar.Provider>
   );

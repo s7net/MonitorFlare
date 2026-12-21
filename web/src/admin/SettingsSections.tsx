@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button, ClipboardText, Input, InputArea, Select, Text } from '@cloudflare/kumo';
+import { api } from '../api';
+import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { PageHeader, Section } from './ui';
 
@@ -11,25 +13,41 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
   const [reading, setReading] = useState(false);
   const uploaded = brandLogoUrl.startsWith('data:');
 
-  function chooseLogo(file: File) {
+  const [serviceError, setServiceError] = useState('');
+  function chooseLogo(file: File, serviceId?: string) {
+    const error = serviceId ? setServiceError : setLogoError;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 65536) {
-      setLogoError('Choose a PNG, JPEG or WebP up to 64 KB.');
+      error('Choose a PNG, JPEG or WebP up to 64 KB.');
       return;
     }
-    setPreviewUrl('');
+    if (!serviceId) setPreviewUrl('');
     setReading(true);
     const reader = new FileReader();
     reader.onload = () => {
-      setBrandLogoUrl(String(reader.result));
-      setPreviewUrl(String(reader.result));
-      setLogoError('');
+      if (serviceId) {
+        change(serviceId, { logo: String(reader.result) });
+      } else {
+        setBrandLogoUrl(String(reader.result));
+        setPreviewUrl(String(reader.result));
+      }
+      error('');
     };
-    reader.onerror = () => setLogoError('Could not read this file.');
+    reader.onerror = () => error('Could not read this file.');
     reader.onloadend = () => setReading(false);
     reader.readAsDataURL(file);
   }
 
-  const [statusLanguage, setStatusLanguage] = useState<'en' | 'fa'>(settings.statusLanguage === 'fa' ? 'fa' : 'en');
+  const [brandColor, setBrandColor] = useState(settings.brandColor || '#6366f1');
+  const [faviconUrl, setFavicon] = useState(settings.faviconUrl || '');
+  const [serviceAppearance, setAppearance] = useState<NonNullable<Settings['serviceAppearance']>>(settings.serviceAppearance || {});
+  const [services, setServices] = useState<Service[]>([]);
+  useEffect(() => {
+    api<Service[]>('/api/services?summary=1').then(setServices).catch(() => {});
+  }, []);
+  function change(id: string, patch: { logo?: string; country?: string }) {
+    setAppearance(prev => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+  }
+  const oversized = JSON.stringify(serviceAppearance).length > 512 * 1024;
   const [customCss, setCustomCss] = useState(settings.customCss || '');
   const [customJs, setCustomJs] = useState(settings.customJs || '');
   const [busy, setBusy] = useState<string | null>(null);
@@ -45,7 +63,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
     <>
       <PageHeader title="Status page" description="Branding and custom code for the public status page." />
       <div className="grid gap-8">
-        <form onSubmit={submit('brand', { brandName: brandName.trim(), brandLogoUrl: brandLogoUrl.trim(), statusLanguage })}>
+        <form onSubmit={submit('brand', { brandName: brandName.trim(), brandLogoUrl: brandLogoUrl.trim(), brandColor, faviconUrl: faviconUrl.trim() })}>
           <Section
             title="Branding"
             footer={<Button type="submit" variant="primary" disabled={reading || !brandName.trim() || !!logoError} loading={busy === 'brand'}>Save branding</Button>}
@@ -92,16 +110,53 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
                   </div>
                 )}
               </div>
-              <Select
-                label="Language"
-                value={statusLanguage}
-                onValueChange={(v) => setStatusLanguage(v === 'fa' ? 'fa' : 'en')}
-                items={{ en: 'English', fa: 'فارسی (راست‌به‌چپ)' }}
-                description="For the public status and service pages. The admin panel stays in English."
-              />
+              <Input label="Favicon URL" type="url" required={false} value={faviconUrl}
+                placeholder="https://example.com/favicon.png" description="Defaults to the uploaded logo."
+                onChange={e => setFavicon(e.target.value)} />
+              <label className="grid gap-1 text-sm">Brand color
+                <input type="color" value={brandColor} onChange={e => setBrandColor(e.target.value)} />
+              </label>
             </div>
           </Section>
         </form>
+
+        {services.length > 0 && (
+          <form onSubmit={submit('appearance', { serviceAppearance })}>
+            <Section title="Service logos and flags" description="Use a two-letter country code, for example IR or DE."
+              footer={<Button type="submit" variant="primary" disabled={reading || oversized} loading={busy === 'appearance'}>Save appearance</Button>}>
+              {serviceError && <span role="alert">{serviceError}</span>}
+              {oversized && <span role="alert">Use smaller logos or URLs. Combined encoded limit is 512 KB.</span>}
+              {services.map(s => (
+                <fieldset key={s.id} className="grid gap-3 sm:grid-cols-2">
+                  <legend className="mb-2 font-medium">{s.name}</legend>
+                  <div className="grid min-w-0 gap-2">
+                    {serviceAppearance[s.id]?.logo?.startsWith('data:') ? (
+                      <div className="flex items-center gap-2">
+                        <img className="size-6 object-contain" alt="Logo preview" src={serviceAppearance[s.id].logo} />
+                        <Button type="button" disabled={reading} onClick={() => change(s.id, { logo: '' })}>Remove logo</Button>
+                      </div>
+                    ) : (
+                      <Input label="Logo URL" type="url" required={false} value={serviceAppearance[s.id]?.logo || ''}
+                        onChange={e => change(s.id, { logo: e.target.value })} />
+                    )}
+                    <label className="grid gap-1 text-sm">
+                      Upload logo (up to 64 KB)
+                      <input type="file" disabled={reading} accept="image/png,image/jpeg,image/webp" className="w-full"
+                        onChange={e => {
+                          const file = e.target.files?.[0];
+                          if (file) chooseLogo(file, s.id);
+                          e.target.value = '';
+                        }} />
+                    </label>
+                  </div>
+                  <Input label="Country code" required={false} placeholder="IR" pattern="[A-Za-z]{2}"
+                    value={serviceAppearance[s.id]?.country || ''}
+                    onChange={e => change(s.id, { country: e.target.value.toUpperCase() })} />
+                </fieldset>
+              ))}
+            </Section>
+          </form>
+        )}
 
         <Section
           title="Badges and feed"

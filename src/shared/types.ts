@@ -118,6 +118,8 @@ export interface SystemSettings {
   brandName: string;
   brandLogoUrl: string;
   brandColor: string;
+  faviconUrl?: string;
+  serviceAppearance?: Record<string, { logo?: string; country?: string }>;
   downTemplate: string;
   recoveryTemplate: string;
   checkInterval: number;
@@ -142,6 +144,4 @@ export interface SystemSettings {
   autoUpdateGithub?: boolean;
   /** Minutes between "still down" reminders; 0 turns them off. */
   reminderMinutes?: number;
-  /** Language of the public status page. */
-  statusLanguage?: 'en' | 'fa';
 }

@@ -8,7 +8,6 @@ interface VersionInfo {
   builtAt: string;
   latest: string | null;
   upToDate: boolean;
-  canUpdate: boolean;
 }
 
 type State =
@@ -20,20 +19,15 @@ type State =
 
 const STEPS = ['Installing the new version', 'Waiting for it to start', 'Updated, reloading'];
 
-/** Other parts of the panel (the Updates page) start an update through this event. */
-export const startUpdate = () => {
-  window.dispatchEvent(new Event('mf:update'));
-};
-
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function UpdateBar() {
+export function UpdateBar({ canUpdate }: { canUpdate: boolean }) {
   const [state, setState] = useState<State>({ kind: 'checking' });
 
   const check = useCallback(async (refresh = false) => {
     setState({ kind: 'checking' });
     try {
-      setState({ kind: 'ready', info: await api<VersionInfo>(`/api/admin/version${refresh ? '?refresh=1' : ''}`) });
+      setState({ kind: 'ready', info: await api<VersionInfo>(`/api/admin/version${refresh ? '?refresh=1' : ''}`, { cache: 'no-store' }) });
     } catch (err) {
       setState({ kind: 'error', message: errorMessage(err) });
     }
@@ -52,10 +46,8 @@ export function UpdateBar() {
     setState({ kind: 'updating', step: 2, info });
     for (let i = 0; i < 45; i++) {
       await sleep(2000);
-      const running = await api<{ build: string }>('/api/version').catch(() => null);
-      // Wait for the exact build that was installed; a reinstall of the running build is done at once.
-      // shortcut: a release without a build marker is only detected once the running build changes.
-      if (running && (installed ? running.build === installed : running.build !== info.current)) {
+      const running = await api<{ build: string }>('/api/version', { cache: 'no-store' }).catch(() => null);
+      if (installed && running?.build === installed) {
         setState({ kind: 'updating', step: 3, info });
         await sleep(1200);
         location.reload();
@@ -68,15 +60,6 @@ export function UpdateBar() {
   useEffect(() => {
     check();
   }, [check]);
-
-  // "Update now" on the Updates page goes through the same flow.
-  useEffect(() => {
-    const onUpdate = () => {
-      if (state.kind === 'ready' || state.kind === 'failed') update(state.info);
-    };
-    window.addEventListener('mf:update', onUpdate);
-    return () => window.removeEventListener('mf:update', onUpdate);
-  }, [state, update]);
 
   return (
     <div className="sticky bottom-0 z-10 border-t border-kumo-line bg-kumo-base" role="status" aria-live="polite">
@@ -110,7 +93,7 @@ export function UpdateBar() {
             <>
               <CloudArrowDownIcon size={16} weight="fill" className="shrink-0 text-kumo-brand" />
               <Text size="sm">A new version is available</Text>
-              {!state.info.canUpdate && (
+              {!canUpdate && (
                 <Text variant="secondary" size="sm">
                   · add a Cloudflare token in <a href="#updates">Updates</a> to install it
                 </Text>
@@ -139,11 +122,11 @@ export function UpdateBar() {
               Check again
             </Button>
           )}
-          {state.kind === 'ready' && !state.info.upToDate && state.info.canUpdate && (
+          {state.kind === 'ready' && !state.info.upToDate && canUpdate && (
             <Button size="sm" variant="primary" onClick={() => update(state.info)}>Update now</Button>
           )}
           {state.kind === 'failed' && (
-            <Button size="sm" onClick={() => update(state.info)}>Try again</Button>
+            <Button size="sm" onClick={() => check(true)}>Try again</Button>
           )}
         </div>
       </div>

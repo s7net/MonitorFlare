@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Badge, Button, Tooltip } from '@cloudflare/kumo';
 import { DesktopIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 import type { HealthCheck, Service } from '../types';
 import { useTheme, type ThemeMode } from '../theme';
-import { locale, ms, phrases, t } from '../i18n';
+import { locale, ms, phrases } from '../format';
 
 const NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dark: 'system' };
 const ICON = { system: DesktopIcon, light: SunIcon, dark: MoonIcon };
@@ -27,22 +28,25 @@ export function ThemeToggle() {
 }
 
 export function StatusBadge({ status }: { status?: Service['lastStatus'] }) {
-  if (!status) return <Badge variant="neutral" appearance="dot">{t('Pending')}</Badge>;
-  if (status === 'maintenance') return <Badge variant="info" appearance="dot">{t('Maintenance')}</Badge>;
+  if (!status) return <Badge variant="neutral" appearance="dot">Pending</Badge>;
+  if (status === 'maintenance') return <Badge variant="info" appearance="dot">Maintenance</Badge>;
   return status === 'healthy' ? (
-    <Badge variant="success" appearance="dot">{t('Operational')}</Badge>
+    <Badge variant="success" appearance="dot">Operational</Badge>
   ) : (
-    <Badge variant="error" appearance="dot">{t('Down')}</Badge>
+    <Badge variant="error" appearance="dot">Down</Badge>
   );
 }
 
+const timestampFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+
 export function formatTime(value?: string | number | Date | null) {
-  if (!value) return t('Never');
-  return new Date(value).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  if (!value) return 'Never';
+  const date = new Date(value);
+  return Number.isNaN(+date) ? 'Never' : timestampFormat.format(date);
 }
 
 export function timeAgo(value?: string | number | Date | null) {
-  if (!value) return t('never');
+  if (!value) return 'never';
   const seconds = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000));
   if (seconds < 60) return phrases.ago(seconds, 's');
   if (seconds < 3600) return phrases.ago(Math.round(seconds / 60), 'm');
@@ -52,21 +56,26 @@ export function timeAgo(value?: string | number | Date | null) {
 
 /** One bar per check, oldest on the left; empty slots pad to `slots` so rows line up. */
 export function UptimeBars({ checks, slots = 90 }: { checks: HealthCheck[]; slots?: number }) {
+  const [selected, select] = useState<string>();
+  const current = checks.find(c => c.id === selected);
   const recent = checks.slice(0, slots).reverse();
   const padding = Math.max(0, slots - recent.length);
   return (
-    <div className="flex h-8 items-stretch gap-px" role="img" aria-label={`Last ${recent.length} checks`}>
+    <>
+    <div dir="ltr" className="flex h-8 items-stretch gap-px">
       {Array.from({ length: padding }, (_, i) => (
         <span key={`p${i}`} className="flex-1 rounded-sm bg-kumo-fill" />
       ))}
       {recent.map((c) => (
-        <span
+        <button type="button" onClick={() => select(selected === c.id ? undefined : c.id)}
           key={c.id}
-          title={`${formatTime(c.timestamp)} · ${t(c.status)} · ${ms(c.responseTime)}${c.error ? ` · ${c.error}` : ''}`}
+          title={`${formatTime(c.timestamp)} · ${c.status} · ${ms(c.responseTime)}${c.error ? ` · ${c.error}` : ''}`}
           className={`flex-1 rounded-sm ${c.status === 'healthy' ? 'bg-kumo-success' : 'bg-kumo-danger'}`}
         />
       ))}
     </div>
+    {current && <p role="status" className="mt-2 text-xs">{formatTime(current.timestamp)} · {current.status} · {ms(current.responseTime)} {current.error}</p>}
+    </>
   );
 }
 
@@ -74,7 +83,7 @@ export function UptimeBars({ checks, slots = 90 }: { checks: HealthCheck[]; slot
 export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
   const points = checks.slice(0, 90).reverse();
   if (points.length < 2) {
-    return <p className="py-10 text-center text-sm text-kumo-subtle">{t('Not enough checks yet to draw a chart.')}</p>;
+    return <p className="py-10 text-center text-sm text-kumo-subtle">Not enough checks yet to draw a chart.</p>;
   }
   const width = 800;
   const height = 160;

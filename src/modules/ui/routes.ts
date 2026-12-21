@@ -11,17 +11,15 @@ import type { Env } from '@/shared/types';
 type View = 'status' | 'service' | 'login' | 'admin';
 
 // The UI is a React app (web/) embedded as strings; every page is the same shell with a boot payload.
-function shell(view: View, adminPath: string, title: string, serviceId?: string, lang: 'en' | 'fa' = 'en') {
-  const boot = JSON.stringify({ view, adminPath, serviceId, lang }).replace(/</g, '\\u003c');
+function shell(view: View, adminPath: string, title: string, serviceId?: string) {
+  const boot = JSON.stringify({ view, adminPath, serviceId }).replace(/</g, '\\u003c');
   const html = `<!doctype html>
-<html lang="${lang}" dir="${lang === 'fa' ? 'rtl' : 'ltr'}">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${title}</title>
-<link rel="stylesheet" href="/_app/app.css?v=${UI_VERSION}" />${
-    lang === 'fa' ? '\n<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/Vazirmatn-font-face.css" />' : ''
-  }${view === 'status' || view === 'service' ? '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
+<link rel="stylesheet" href="/_app/app.css?v=${UI_VERSION}" />${view === 'status' || view === 'service' ? '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
 <script>window.__MF__=${boot};</script>
 <script type="module" src="/_app/app.js?v=${UI_VERSION}"></script>
 </head>
@@ -82,11 +80,10 @@ export const uiRoutes = new Elysia({ aot: false })
     const title = settings.brandName || 'Status';
     const cleanPath = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
 
-    const lang = settings.statusLanguage === 'fa' ? 'fa' : 'en';
-    if (cleanPath === '/') return shell('status', adminPath, title, undefined, lang);
+    if (cleanPath === '/') return shell('status', adminPath, title);
 
     const serviceMatch = cleanPath.match(/^\/monitoring\/([^/]+)$/);
-    if (serviceMatch) return shell('service', adminPath, title, decodeURIComponent(serviceMatch[1]), lang);
+    if (serviceMatch) return shell('service', adminPath, title, decodeURIComponent(serviceMatch[1]));
 
     if (cleanPath === loginPath || cleanPath === adminPath) {
       const authService = new AuthService(env);

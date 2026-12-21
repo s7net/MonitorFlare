@@ -101,11 +101,11 @@ export class HealthScheduler {
     // Auto-update from GitHub: hourly, and only when the published bundle changed.
     if (settings.autoUpdateGithub && settings.cfApiToken && (await claimPeriodic(this.env.DB, 'update_last_run', HOUR))) {
       try {
-        const result = await updateWorkerFromGithub(this.env.DB, {
+        const result = await updateWorkerFromGithub({
           apiToken: settings.cfApiToken.trim(),
           accountId: settings.cfAccountId?.trim() || undefined,
           scriptName: (settings.cfWorkerName || '').trim(),
-        }, true);
+        });
         if (result.updated) console.log(`[CRON] Updated ${result.scriptName} from GitHub`);
       } catch (updateErr) {
         console.error('[CRON] Error during background auto-update from GitHub:', updateErr);

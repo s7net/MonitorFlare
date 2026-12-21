@@ -2,7 +2,6 @@ export interface Boot {
   view: 'status' | 'service' | 'login' | 'admin';
   adminPath: string;
   serviceId?: string;
-  lang?: 'en' | 'fa';
 }
 
 export const boot: Boot = (window as any).__MF__ ?? { view: 'status', adminPath: '/manage-x7k9' };

@@ -10,6 +10,7 @@ import { NotificationRepository } from '../notifications/repository';
 import { NotificationService } from '../notifications/service';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
+import { uptimeHistory } from './history';
 
 export const monitoringRoutes = new Elysia({ prefix: '/api' })
   .derive(async ({ store }) => {
@@ -209,9 +210,32 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
-  .get('/services', async ({ headers, monitoringService, healthRepository, authService }) => {
+  .get('/uptime', ({ store, query }) => {
+    const days = query.days === '30' ? 30 : query.days === '7' ? 7 : 1;
+    return uptimeHistory((store as unknown as Env).DB, days);
+  })
+
+  .get('/services', async ({ headers, monitoringService, healthRepository, authService, query, store }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     const services = await monitoringService.getAllServices();
+
+    if (query.summary === '1') {
+      // SQLite takes bare columns from the row containing the single MAX.
+      const { results } = await (store as unknown as Env).DB.prepare(`
+        SELECT service_id, status, response_time, MAX(timestamp) AS checked
+        FROM health_checks GROUP BY service_id
+      `).all<{ service_id: string; status: string; response_time: number }>();
+      const latest = new Map(results.map(row => [row.service_id, row]));
+      return services.map(s => {
+        const check = latest.get(s.id);
+        return {
+          id: s.id, name: s.name, groupName: s.groupName, checkType: s.checkType,
+          displayUrl: s.showUrl ? s.url : undefined,
+          lastStatus: s.lastStatus === 'maintenance' ? 'maintenance' : check?.status ?? s.lastStatus,
+          latency: s.checkType !== 'heartbeat' && check?.status === 'healthy' ? check.response_time : null,
+        };
+      });
+    }
 
     const servicesWithUptime = await Promise.all(
       services.map(async (s) => {
@@ -252,6 +276,18 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
         500
       );
     }
+  })
+
+  .get('/services/:id/hourly', async ({ store, params }) => {
+    // Quarter-hours also align with local hour boundaries in half/quarter-hour zones.
+    // Count a failed minute only once, even when a manual check repeats it.
+    const { results } = await (store as unknown as Env).DB.prepare(`
+      SELECT (timestamp / 900) * 900 AS time,
+             COUNT(DISTINCT CASE WHEN status = 'unhealthy' THEN timestamp / 60 END) AS down
+      FROM health_checks WHERE service_id = ? AND timestamp >= ?
+      GROUP BY timestamp / 900 ORDER BY time
+    `).bind(params.id, Math.floor(Date.now() / 1000) - 8 * 86400).all();
+    return results;
   })
 
   .get('/services/:id/checks', async ({ params, healthRepository }) => {

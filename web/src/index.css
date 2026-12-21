@@ -5,10 +5,24 @@
 html, body, #root { min-height: 100%; }
 body { background: var(--color-kumo-canvas, var(--color-kumo-base)); }
 
-/* Persian status page (lang is set by the Worker from the status_language setting). */
-html[lang='fa'] {
-  --font-sans: 'Vazirmatn', Tahoma, sans-serif;
+.mf-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: .45rem .75rem;
+  border: 1px solid var(--color-kumo-line);
+  border-radius: .55rem;
+  background: var(--color-kumo-base);
+  font-size: .875rem;
 }
-html[lang='fa'] body {
-  font-family: 'Vazirmatn', Tahoma, sans-serif;
+button.mf-control { cursor: pointer; }
+.mf-control:hover, .mf-control[aria-pressed=true], .mf-control:focus-visible {
+  border-color: var(--mf-brand, #6366f1);
+  background: color-mix(in srgb, var(--mf-brand, #6366f1) 10%, var(--color-kumo-base));
+}
+@media (max-width: 639px) {
+  .mf-heat { border-spacing: 1px 3px; font-size: 10px; }
+  .mf-heat thead th:nth-child(even) { color: transparent; }
+  .mf-heat td div { width: 100%; aspect-ratio: auto; height: 14px; }
 }

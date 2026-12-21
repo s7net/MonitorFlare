@@ -1,9 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Input, SensitiveInput, Switch, Text } from '@cloudflare/kumo';
 import type { SettingsProps } from './AdminApp';
-import { ConfirmButton, PageHeader, Section } from './ui';
-import { startUpdate } from './UpdateBar';
-
+import { PageHeader, Section } from './ui';
 
 export function UpdatesSection({ settings, save }: SettingsProps) {
   const [cfApiToken, setToken] = useState(settings.cfApiToken || '');
@@ -33,22 +31,7 @@ export function UpdatesSection({ settings, save }: SettingsProps) {
     <>
       <PageHeader title="Updates" description="Install the latest MonitorFlare release from GitHub. Data and settings are kept." />
       <div className="grid gap-8">
-        <Section
-          title="Latest release"
-          footer={
-            <ConfirmButton
-              variant="primary"
-              size="base"
-              disabled={!settings.cfApiToken}
-              title="Update MonitorFlare now?"
-              description="The Worker is replaced with the latest release. Services, history and settings stay in the database."
-              confirmLabel="Update now"
-              onConfirm={startUpdate}
-            >
-              Update now
-            </ConfirmButton>
-          }
-        >
+        <Section title="Latest release">
           <Text variant="secondary">
             The bar at the bottom of the panel shows whether you are on the latest version, and the progress of an update. The page reloads by itself once the new version is running.
           </Text>

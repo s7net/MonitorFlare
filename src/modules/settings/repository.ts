@@ -3,6 +3,10 @@ import type { Database } from '@/shared/database';
 import { settings } from '@/shared/database/schema';
 import type { SystemSettings } from '@/shared/types';
 
+function parseAppearance(raw?: string): SystemSettings['serviceAppearance'] {
+  try { return JSON.parse(raw || '{}') ?? {}; } catch { return {}; }
+}
+
 export const DEFAULT_SETTINGS: SystemSettings = {
   brandName: 'MonitorFlare',
   brandLogoUrl: '',
@@ -49,6 +53,8 @@ export class SettingsRepository {
       return {
         brandName: map.get('brand_name') ?? DEFAULT_SETTINGS.brandName,
         brandLogoUrl: map.get('brand_logo_url') ?? DEFAULT_SETTINGS.brandLogoUrl,
+        faviconUrl: map.get('favicon_url') || '',
+        serviceAppearance: parseAppearance(map.get('service_appearance')),
         brandColor: map.get('brand_color') ?? DEFAULT_SETTINGS.brandColor,
         downTemplate: map.get('down_template') ?? DEFAULT_SETTINGS.downTemplate,
         recoveryTemplate: map.get('recovery_template') ?? DEFAULT_SETTINGS.recoveryTemplate,
@@ -72,7 +78,6 @@ export class SettingsRepository {
         corsProxyUrl: map.get('cors_proxy_url') || 'https://monitorflare-cors-proxy.glynet.org',
         autoUpdateGithub: map.get('auto_update_github') === 'true',
         reminderMinutes: parseInt(map.get('reminder_minutes') || '0', 10) || 0,
-        statusLanguage: map.get('status_language') === 'fa' ? 'fa' : 'en',
       };
     } catch {
       return DEFAULT_SETTINGS;
@@ -84,6 +89,8 @@ export class SettingsRepository {
       brandName: 'brand_name',
       brandLogoUrl: 'brand_logo_url',
       brandColor: 'brand_color',
+      faviconUrl: 'favicon_url',
+      serviceAppearance: 'service_appearance',
       downTemplate: 'down_template',
       recoveryTemplate: 'recovery_template',
       checkInterval: 'check_interval',
@@ -106,13 +113,12 @@ export class SettingsRepository {
       corsProxyUrl: 'cors_proxy_url',
       autoUpdateGithub: 'auto_update_github',
       reminderMinutes: 'reminder_minutes',
-      statusLanguage: 'status_language',
     };
 
     for (const [prop, val] of Object.entries(newSettings)) {
       if (val !== undefined && keyMap[prop]) {
         const dbKey = keyMap[prop];
-        const stringVal = String(val);
+        const stringVal = prop === 'serviceAppearance' ? JSON.stringify(val) : String(val);
         
         await this.db
           .insert(settings)

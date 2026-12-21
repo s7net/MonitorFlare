@@ -23,6 +23,7 @@ export interface Service {
   lastCheckedAt?: string | null;
   lastStatus?: 'healthy' | 'unhealthy' | 'maintenance' | null;
   uptime?: number;
+  latency?: number | null;
   createdAt: string;
 }
 
@@ -60,10 +61,11 @@ export interface PublicSettings {
   brandName: string;
   brandLogoUrl: string;
   brandColor: string;
+  faviconUrl?: string;
+  serviceAppearance?: Record<string, { logo?: string; country?: string }>;
   checkInterval: number;
   customCss?: string;
   customJs?: string;
-  statusLanguage?: 'en' | 'fa';
 }
 
 export interface Settings extends PublicSettings {

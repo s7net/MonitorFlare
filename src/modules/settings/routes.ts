@@ -60,18 +60,23 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       brandName: s.brandName,
       brandLogoUrl: s.brandLogoUrl,
       brandColor: s.brandColor,
+      faviconUrl: s.faviconUrl,
+      serviceAppearance: s.serviceAppearance,
       checkInterval: s.checkInterval,
       customCss: s.customCss,
       customJs: s.customJs,
-      statusLanguage: s.statusLanguage,
     };
   })
 
   // Public: build running right now (polled while an update rolls out)
-  .get('/version', () => ({ build: BUILD_ID, builtAt: BUILD_TIME }))
+  .get('/version', ({ set }) => {
+    set.headers['Cache-Control'] = 'no-store';
+    return { build: BUILD_ID, builtAt: BUILD_TIME };
+  })
 
   // Admin: running build vs the latest release on GitHub
-  .get('/admin/version', async ({ headers, query, settingsRepo, authService }) => {
+  .get('/admin/version', async ({ headers, query, settingsRepo, authService, set }) => {
+    set.headers['Cache-Control'] = 'no-store';
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
     const settings = await settingsRepo.getAllSettings();
     try {
@@ -232,7 +237,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
         if (host.endsWith('.workers.dev')) scriptName = host.split('.')[0];
       }
       const accountId = (settings.cfAccountId || (env as any).CF_ACCOUNT_ID || '').trim() || undefined;
-      const result = await updateWorkerFromGithub(env.DB, { apiToken, accountId, scriptName });
+      const result = await updateWorkerFromGithub({ apiToken, accountId, scriptName });
       latestCache = undefined;
       return { success: true, message: 'MonitorFlare updated to the latest release.', scriptName: result.scriptName, buildId: result.buildId ?? null };
     } catch (err: any) {

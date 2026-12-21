@@ -19,6 +19,11 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
     return await incidentsRepo.getActiveIncidents();
   })
 
+  .get('/incidents/history', async ({ incidentsRepo }) => {
+    const incidents = await incidentsRepo.getAllIncidents();
+    return incidents.filter(i => !i.isActive && +i.startAt <= Date.now()).slice(0, 10);
+  })
+
   // Admin: Get all incidents (active & past)
   .get('/admin/incidents', async ({ headers, incidentsRepo, authService }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);

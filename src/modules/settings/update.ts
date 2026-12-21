@@ -20,19 +20,20 @@ async function latestCommit(): Promise<string | undefined> {
 
 export interface Release {
   code: string;
-  /** The "mf-build-…" marker inside the bundle; undefined for releases older than this feature. */
-  buildId?: string;
+  buildId: string;
   commit?: string;
 }
 
 export async function fetchLatestRelease(): Promise<Release> {
   const commit = await latestCommit();
-  // shortcut: GitHub API unavailable or rate-limited (60/h per IP); fall back to the cached branch URL.
-  const url = `https://raw.githubusercontent.com/${REPO}/${commit ?? 'main'}/${BUNDLE_PATH}`;
+  if (!commit) throw new Error('Unable to verify the latest GitHub commit. Try again later.');
+  const url = `https://raw.githubusercontent.com/${REPO}/${commit}/${BUNDLE_PATH}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Could not download the release bundle (HTTP ${res.status})`);
   const code = await res.text();
-  return { code, buildId: code.match(/mf-build-[0-9a-f]{12}/)?.[0], commit };
+  const ids = code.match(/mf-build-[0-9a-f]{12}/g);
+  if (ids?.length !== 1) throw new Error('Invalid release build ID');
+  return { code, buildId: ids[0], commit };
 }
 
 const CF = 'https://api.cloudflare.com/client/v4';
@@ -55,19 +56,17 @@ async function cfJson(url: string, apiToken: string): Promise<any> {
 
 /**
  * Replaces the Worker script with the latest bundle from GitHub, keeping its D1 binding,
- * compatibility date and flags. With onlyIfChanged, does nothing when the latest release
+ * compatibility date and flags. Does nothing when the latest release
  * is the build already running.
  */
 export async function updateWorkerFromGithub(
-  db: D1Database,
   target: UpdateTarget,
-  onlyIfChanged = false,
-): Promise<{ updated: boolean; scriptName: string; buildId?: string }> {
+): Promise<{ updated: boolean; scriptName: string; buildId: string }> {
   const { apiToken, scriptName } = target;
-  if (!scriptName) throw new Error('Worker name is not set. Enter it in Updates settings.');
 
   const release = await fetchLatestRelease();
-  if (onlyIfChanged && release.buildId === BUILD_ID) return { updated: false, scriptName };
+  if (release.buildId === BUILD_ID) return { updated: false, scriptName, buildId: BUILD_ID };
+  if (!scriptName) throw new Error('Worker name is not set. Enter it in Updates settings.');
   const bundleCode = release.code;
 
   let accountId = target.accountId;

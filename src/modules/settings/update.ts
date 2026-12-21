@@ -1,4 +1,21 @@
-const BUNDLE_URL = 'https://raw.githubusercontent.com/s7net/MonitorFlare-installer/main/public/worker-bundle.js';
+const REPO = 's7net/MonitorFlare-installer';
+const BUNDLE_PATH = 'public/worker-bundle.js';
+
+/**
+ * raw.githubusercontent.com caches /main/ for up to 5 minutes, so an update right after a
+ * push could install the previous release. Pin to the latest commit SHA, whose URL never changes.
+ */
+async function latestBundleUrl(): Promise<string> {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/commits/main`, {
+      headers: { 'User-Agent': 'MonitorFlare', Accept: 'application/vnd.github.sha' },
+    });
+    const sha = (await res.text()).trim();
+    if (res.ok && /^[0-9a-f]{40}$/.test(sha)) return `https://raw.githubusercontent.com/${REPO}/${sha}/${BUNDLE_PATH}`;
+  } catch {}
+  // shortcut: GitHub API unavailable or rate-limited (60/h per IP); fall back to the cached branch URL.
+  return `https://raw.githubusercontent.com/${REPO}/main/${BUNDLE_PATH}`;
+}
 const CF = 'https://api.cloudflare.com/client/v4';
 
 export interface UpdateTarget {
@@ -44,7 +61,7 @@ export async function updateWorkerFromGithub(
   const { apiToken, scriptName } = target;
   if (!scriptName) throw new Error('Worker name is not set. Enter it in Updates settings.');
 
-  const bundleRes = await fetch(BUNDLE_URL);
+  const bundleRes = await fetch(await latestBundleUrl());
   if (!bundleRes.ok) throw new Error(`Could not download the release bundle (HTTP ${bundleRes.status})`);
   const bundleCode = await bundleRes.text();
   const hash = await sha256(bundleCode);

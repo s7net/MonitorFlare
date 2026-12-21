@@ -6,7 +6,7 @@ import { formatTime } from '../components/common';
 import type { SettingsProps } from './AdminApp';
 import { ConfirmButton, PageHeader, Section, useToast } from './ui';
 
-const BUNDLE_URL = 'https://raw.githubusercontent.com/s7net/MonitorFlare-installer/main/public/worker-bundle.js';
+const RELEASES_URL = 'https://api.github.com/repos/s7net/MonitorFlare-installer/commits?path=public/worker-bundle.js&per_page=1';
 
 export function UpdatesSection({ settings, save }: SettingsProps) {
   const toast = useToast();
@@ -38,9 +38,10 @@ export function UpdatesSection({ settings, save }: SettingsProps) {
   const checkRelease = async () => {
     setChecking(true);
     try {
-      const res = await fetch(BUNDLE_URL, { method: 'HEAD', cache: 'no-store' });
+      const res = await fetch(RELEASES_URL, { cache: 'no-store' });
       if (!res.ok) throw new Error(`GitHub returned ${res.status}`);
-      setPublished(res.headers.get('last-modified') || 'available');
+      const [latest] = (await res.json()) as Array<{ commit: { committer: { date: string } } }>;
+      setPublished(latest?.commit.committer.date || 'available');
     } catch (err) {
       toast.error('Could not reach GitHub', errorMessage(err));
     } finally {

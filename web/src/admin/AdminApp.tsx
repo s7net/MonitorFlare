@@ -124,13 +124,11 @@ export function AdminApp() {
             </Sidebar.Group>
           ))}
         </Sidebar.Content>
-        <Sidebar.Footer className="h-auto py-2">
+        {/* Kumo's footer is one 48px row, so it holds a single item; sign-out lives in the header. */}
+        <Sidebar.Footer>
           <Sidebar.Menu>
             <Sidebar.MenuButton icon={ArrowSquareOutIcon} tooltip="View status page" href="/" target="_blank">
               View status page
-            </Sidebar.MenuButton>
-            <Sidebar.MenuButton icon={SignOutIcon} tooltip="Sign out" onClick={logout}>
-              Sign out
             </Sidebar.MenuButton>
           </Sidebar.Menu>
         </Sidebar.Footer>
@@ -146,8 +144,8 @@ export function AdminApp() {
           </div>
           <div className="flex items-center gap-1">
             <ThemeToggle />
-            <Button variant="ghost" size="sm" icon={<SignOutIcon />} onClick={logout} className="max-sm:hidden">
-              Sign out
+            <Button variant="ghost" size="sm" icon={<SignOutIcon />} onClick={logout} aria-label="Sign out">
+              <span className="max-sm:hidden">Sign out</span>
             </Button>
           </div>
         </header>

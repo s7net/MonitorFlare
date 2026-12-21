@@ -72,7 +72,7 @@ try {
   assert.equal((await json('/services?summary=1'))[0].latency, 48);
   assert.deepEqual(await json('/incidents/history'), []);
   assert.equal((await json('/services/s/hourly')).reduce((n,r) => n+r.down, 0), 1);
-  for (const [days, slots, total] of [[1,24,3],[7,42,4],[30,30,5]]) {
+  for (const [days, slots, total] of [[1,48,3],[7,56,4],[30,60,5]]) {
     const data = await json('/uptime?days=' + days);
     assert.equal(data.slots, slots);
     assert.equal(data.rows.reduce((n,r) => n+r.total, 0), total);

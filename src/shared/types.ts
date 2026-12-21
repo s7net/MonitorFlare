@@ -9,7 +9,7 @@ export interface Env {
   CORS_PROXY_URL?: string;
 }
 
-export type CheckType = 'direct' | 'globalping' | 'heartbeat';
+export type CheckType = 'direct' | 'globalping' | 'heartbeat' | 'dns';
 export type GlobalpingType = 'http' | 'ping';
 
 export interface Service {

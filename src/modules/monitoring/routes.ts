@@ -1,3 +1,5 @@
+import type { Service as ServiceRecord } from '@/shared/types';
+import { checkDns } from '../health/dns';
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
 import { MonitoringRepository } from './repository';
@@ -11,6 +13,21 @@ import { NotificationService } from '../notifications/service';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
 import { uptimeHistory } from './history';
+
+/** What visitors may see of a service: never its headers, keyword or heartbeat token. */
+function publicService(s: ServiceRecord) {
+  const { headers: _h, keyword: _k, heartbeatToken: _t, ...rest } = s;
+  return { ...rest, url: s.showUrl ? s.url : '' };
+}
+
+/** Error texts can quote the target (fetch and DNS errors do); mask it for hidden services. */
+function hideTarget(text: string, target: string): string {
+  let host = '';
+  try {
+    host = new URL(/^[a-z]+:\/\//i.test(target) ? target : `https://${target}`).hostname;
+  } catch {}
+  return [target.trim(), host].filter(Boolean).reduce((t, v) => t.split(v).join('[hidden]'), text);
+}
 
 export const monitoringRoutes = new Elysia({ prefix: '/api' })
   .derive(async ({ store }) => {
@@ -120,6 +137,19 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
       const regionsArray = Array.isArray(checkRegions)
         ? checkRegions
         : (typeof checkRegions === 'string' ? checkRegions.split(',').map((s: string) => s.trim()).filter(Boolean) : []);
+
+      if (checkType === 'dns') {
+        const dns = await checkDns(url, method, (body as any).keyword, timeout);
+        return {
+          success: true,
+          status: dns.isHealthy ? 'healthy' : 'unhealthy',
+          isHealthy: dns.isHealthy,
+          responseTime: dns.responseTime,
+          statusCode: null,
+          region: dns.answers.length ? `DNS: ${dns.answers.join(', ')}` : 'DNS',
+          error: dns.error || null,
+        };
+      }
 
       if (checkType === 'globalping') {
         const result = await GlobalpingClient.runCheck(
@@ -246,9 +276,8 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
         const displayUrl = s.showUrl ? s.url : undefined;
 
         return {
-          ...s,
+          ...(isAdmin ? s : publicService(s)),
           lastStatus: currentLastStatus,
-          url: isAdmin ? s.url : displayUrl,
           displayUrl,
           uptime,
         };
@@ -265,10 +294,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
       if (!service) {
         return ResponseHelper.error('Service not found', 404);
       }
-      if (!service.showUrl && !isAdmin) {
-        service.url = '';
-      }
-      return service;
+      return isAdmin ? service : publicService(service);
     } catch (error) {
       console.error('[Monitoring] Get by ID error:', error);
       return ResponseHelper.error(
@@ -290,9 +316,13 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     return results;
   })
 
-  .get('/services/:id/checks', async ({ params, healthRepository }) => {
+  .get('/services/:id/checks', async ({ headers, params, healthRepository, monitoringService, authService }) => {
     try {
-      return await healthRepository.getHealthChecks(params.id);
+      const checks = await healthRepository.getHealthChecks(params.id);
+      if (await authService.verifyCookie(headers.cookie)) return checks;
+      const service = await monitoringService.getServiceById(params.id);
+      if (!service || service.showUrl) return checks;
+      return checks.map((c: any) => ({ ...c, error: c.error ? hideTarget(c.error, service.url) : c.error }));
     } catch (error) {
       console.error('[Monitoring] Get checks error:', error);
       return ResponseHelper.error(

@@ -26,3 +26,21 @@ button.mf-control { cursor: pointer; }
   .mf-heat thead th:nth-child(even) { color: transparent; }
   .mf-heat td div { width: 100%; aspect-ratio: auto; height: 14px; }
 }
+
+/* Soft motion for the public pages; nothing moves for people who ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .mf-fade { animation: mf-fade .45s cubic-bezier(.22,1,.36,1) both; }
+  .mf-row { animation: mf-fade .5s cubic-bezier(.22,1,.36,1) both; }
+  .mf-bar {
+    transform-origin: bottom;
+    animation: mf-grow .55s cubic-bezier(.22,1,.36,1) both;
+    transition: transform .2s ease, filter .2s ease;
+  }
+  .mf-bar:hover { transform: scaleY(1.12); filter: brightness(1.08); }
+  main > * { animation: mf-fade .5s cubic-bezier(.22,1,.36,1) both; }
+  main > *:nth-child(2) { animation-delay: 60ms; }
+  main > *:nth-child(3) { animation-delay: 120ms; }
+  main > *:nth-child(4) { animation-delay: 180ms; }
+}
+@keyframes mf-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes mf-grow { from { opacity: 0; transform: scaleY(.3); } to { opacity: 1; transform: none; } }

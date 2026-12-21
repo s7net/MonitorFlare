@@ -25,9 +25,11 @@ export const ENGINES: Record<CheckType, string> = {
   direct: 'Direct from Worker',
   globalping: 'Globalping multi-region',
   heartbeat: 'Heartbeat (passive ping)',
+  dns: 'DNS resolution',
 };
-const ENGINE_SHORT: Record<CheckType, string> = { direct: 'Direct', globalping: 'Globalping', heartbeat: 'Heartbeat' };
+const ENGINE_SHORT: Record<CheckType, string> = { direct: 'Direct', globalping: 'Globalping', heartbeat: 'Heartbeat', dns: 'DNS' };
 export const METHODS = { GET: 'GET', POST: 'POST', HEAD: 'HEAD' };
+export const DNS_RECORDS = { A: 'A (IPv4)', AAAA: 'AAAA (IPv6)', CNAME: 'CNAME', MX: 'MX (mail)', TXT: 'TXT', NS: 'NS' };
 export const PROTOCOLS = { http: 'HTTP / HTTPS', ping: 'ICMP ping' };
 
 interface Form {
@@ -113,7 +115,8 @@ function ServiceDialog({
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
   const isHeartbeat = form.checkType === 'heartbeat';
   const isPing = form.checkType === 'globalping' && form.globalpingType === 'ping';
-  const showHttp = !isHeartbeat && !isPing;
+  const isDns = form.checkType === 'dns';
+  const showHttp = !isHeartbeat && !isPing && !isDns;
 
   const headersInvalid = (() => {
     if (!form.headers.trim()) return false;
@@ -129,7 +132,7 @@ function ServiceDialog({
     name: form.name.trim(),
     groupName: form.groupName.trim(),
     url: form.url.trim() || `${location.origin}/api/heartbeat/placeholder`,
-    method: form.method,
+    method: isDns ? (form.method in DNS_RECORDS ? form.method : 'A') : form.method in METHODS ? form.method : 'GET',
     expectedStatus: toInt(form.expectedStatus, 200),
     timeout: toInt(form.timeout, 10000),
     maxRetries: toInt(form.maxRetries, 1),
@@ -233,12 +236,30 @@ function ServiceDialog({
             ) : (
               <>
                 <Input
-                  label={isPing ? 'Host' : 'URL'}
+                  label={isPing || isDns ? 'Domain' : 'URL'}
                   required
                   value={form.url}
                   onChange={(e) => set('url', e.target.value)}
-                  placeholder={isPing ? 'example.com' : 'https://api.example.com/health'}
+                  placeholder={isPing || isDns ? 'example.com' : 'https://api.example.com/health'}
                 />
+                {isDns && (
+                  <div className="grid items-start gap-4 md:grid-cols-2">
+                    <Select
+                      label="Record type"
+                      value={form.method in DNS_RECORDS ? form.method : 'A'}
+                      onValueChange={(v) => set('method', (v as string) ?? 'A')}
+                      items={DNS_RECORDS}
+                    />
+                    <Input
+                      label="Expected value"
+                      required={false}
+                      value={form.keyword}
+                      onChange={(e) => set('keyword', e.target.value)}
+                      placeholder="203.0.113.10"
+                      description="Optional. Fails if no record contains this text. Empty: any record passes."
+                    />
+                  </div>
+                )}
                 <div className="grid items-start gap-4 md:grid-cols-3">
                   {showHttp && (
                     <>
@@ -286,7 +307,7 @@ function ServiceDialog({
                   </div>
                 )}
                 <Checkbox
-                  label="Show the URL on the public status page"
+                  label={isDns ? 'Show the domain on the public status page' : 'Show the URL on the public status page'}
                   checked={form.showUrl}
                   onCheckedChange={(v) => set('showUrl', Boolean(v))}
                 />

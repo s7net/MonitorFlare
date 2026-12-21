@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { BellIcon, BellRingingIcon, RssIcon } from '@phosphor-icons/react';
+import { BellIcon, BellRingingIcon, CaretDownIcon, CheckCircleIcon, RssIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api } from '../api';
 import { ms, num, percent } from '../format';
 import type { PublicSettings, Service } from '../types';
-import { formatTime, StatusBadge, timeAgo } from './common';
+import { formatTime, timeAgo } from './common';
 
 interface Bucket { service: string; slot: number; total: number; healthy: number }
 interface History { from: number; width: number; slots: number; rows: Bucket[] }
@@ -85,33 +85,91 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
     const range = formatTime(start * 1000) + ' – ' + formatTime((start + history.width) * 1000);
     return range + ' · ' + (b ? percent(100 * b.healthy / b.total) + ' · Failed checks ' + num(b.total - b.healthy) : 'No data');
   }
-  return <div className="grid min-w-0 gap-3 px-4 py-4">
-    <a href={`/monitoring/${s.id}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2 no-underline">
-      <div className="flex min-w-0 items-center gap-2">
+  return <div className="mf-row grid min-w-0 gap-3 px-5 py-4 transition-colors duration-300 hover:bg-kumo-fill/40">
+    <a href={`/monitoring/${s.id}`} className="group flex min-w-0 items-center justify-between gap-3 no-underline">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <RowIcon status={s.lastStatus} />
         <Identity service={s} settings={settings} />
         <div className="grid min-w-0">
-          <strong className="truncate font-medium hover:underline">{s.name}</strong>
+          <span className="truncate font-medium transition-colors group-hover:text-kumo-brand">{s.name}</span>
           {s.displayUrl && <span dir="ltr" className="truncate text-xs text-kumo-subtle">{s.displayUrl}</span>}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
+      <div className="flex shrink-0 items-center gap-3 font-mono text-xs tabular-nums text-kumo-subtle">
         {!compact && s.latency != null && s.lastStatus === 'healthy' && <span title="Response time">{ms(s.latency)}</span>}
-        {total > 0 && <span title="Uptime">{percent(healthy * 100 / total)}{compact && ' uptime'}</span>}
-        <StatusBadge status={s.lastStatus} />
+        {total > 0 && <span title="Uptime" className="hidden sm:inline">{percent(healthy * 100 / total)}</span>}
+        <span className={STATUS_TEXT[s.lastStatus ?? 'pending']?.[1]}>{STATUS_TEXT[s.lastStatus ?? 'pending']?.[0] ?? 'Pending'}</span>
       </div>
     </a>
-    {history && <div dir="ltr" className="flex h-8 gap-[2px]">
+    {history && <div dir="ltr" className="flex h-8 gap-[3px]">
       {Array.from({ length: history.slots }, (_, i) => {
         const b = buckets.get(i);
         const label = detail(i);
-        const color = !b ? 'bg-kumo-fill' : b.healthy === b.total ? 'bg-kumo-success' : !b.healthy ? 'bg-kumo-danger' : 'bg-kumo-warning';
-        return <button type="button" key={i} className={`min-w-0 flex-1 cursor-pointer rounded-sm hover:opacity-75 ${color}`}
+        return <button type="button" key={i}
+          className={`mf-bar min-w-0 flex-1 cursor-pointer rounded-[3px] ${barColor(b)} ${selected === i ? 'ring-2 ring-kumo-brand ring-offset-1' : ''}`}
+          style={{ animationDelay: `${Math.min(i * 12, 600)}ms` }}
           aria-label={label} aria-pressed={selected === i} title={label}
           onClick={() => setSelected(i === selected ? null : i)} />;
       })}
     </div>}
-    {selected !== null && history && <p role="status" className="text-xs text-kumo-subtle">{detail(selected)}</p>}
+    {selected !== null && history && <p role="status" className="mf-fade text-xs text-kumo-subtle">{detail(selected)}</p>}
   </div>;
+}
+
+const STATUS_TEXT: Record<string, [string, string]> = {
+  healthy: ['Operational', ''],
+  unhealthy: ['Down', 'text-kumo-danger'],
+  maintenance: ['Maintenance', 'text-kumo-info'],
+  pending: ['Pending', ''],
+};
+
+/** Share of healthy checks in a bar: full, small dip, partial outage, mostly down. */
+function barColor(b?: Bucket) {
+  if (!b) return 'bg-kumo-fill';
+  const ratio = b.healthy / b.total;
+  return ratio === 1 ? 'bg-kumo-success' : ratio >= 0.95 ? 'bg-amber-400' : ratio >= 0.5 ? 'bg-orange-500' : 'bg-kumo-danger';
+}
+
+function RowIcon({ status }: { status?: Service['lastStatus'] }) {
+  if (status === 'unhealthy') return <WarningCircleIcon size={18} weight="fill" className="shrink-0 text-kumo-danger" />;
+  if (status === 'maintenance') return <WrenchIcon size={18} className="shrink-0 text-kumo-info" />;
+  return <CheckCircleIcon size={18} className="shrink-0 text-kumo-subtle" />;
+}
+
+function groupState(list: Service[]): [string, string] {
+  const down = list.filter(s => s.lastStatus === 'unhealthy').length;
+  if (down) return [down === list.length ? 'Down' : `${num(down)} down`, 'text-kumo-danger'];
+  if (list.some(s => s.lastStatus === 'maintenance')) return ['Maintenance', 'text-kumo-info'];
+  return [`${num(list.length)} ${list.length === 1 ? 'service' : 'services'}`, ''];
+}
+
+function Group({ name, list, days, children }: { name: string; list: Service[]; days: number; children: React.ReactNode }) {
+  const key = 'mf-group:' + name;
+  const [open, setOpen] = useState(() => localStorage.getItem(key) !== 'closed');
+  const toggle = () => {
+    localStorage.setItem(key, open ? 'closed' : 'open');
+    setOpen(!open);
+  };
+  const [label, tone] = groupState(list);
+  return <section className="mf-fade overflow-hidden rounded-2xl border border-kumo-line bg-kumo-base shadow-sm">
+    <button type="button" onClick={toggle} aria-expanded={open}
+      className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-4 text-start transition-colors duration-300 hover:bg-kumo-fill/40">
+      <span className="flex min-w-0 items-center gap-2.5">
+        <CaretDownIcon size={16} className={`shrink-0 text-kumo-subtle transition-transform duration-300 ease-out ${open ? '' : '-rotate-90'}`} />
+        <span className="truncate font-medium">{name}</span>
+      </span>
+      <span className={`shrink-0 font-mono text-xs ${tone || "text-kumo-subtle"}`}>{label}</span>
+    </button>
+    <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+      <div className="min-h-0 overflow-hidden" aria-hidden={!open} {...({ inert: open ? undefined : "" } as object)}>
+        <div className="divide-y divide-kumo-line border-t border-kumo-line">{children}</div>
+        <div dir="ltr" className="flex justify-between border-t border-kumo-line px-5 py-2.5 font-mono text-xs text-kumo-subtle">
+          <span>{days === 1 ? '24 hours ago' : `${days} days ago`}</span>
+          <span>Now</span>
+        </div>
+      </div>
+    </div>
+  </section>;
 }
 
 const filters = { all: 'All services', healthy: 'Operational', unhealthy: 'Down', maintenance: 'Maintenance', pending: 'Pending' };
@@ -163,28 +221,15 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
     </>}
     {failed && <p role="alert">Refresh failed</p>}
     {!groups.size && <p>No matching services</p>}
-    {[...groups].map(([group, list]) => {
-      const rows = (
-        <div className="divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
-          {list.map(s => <Row key={s.id + ':' + days} s={s} settings={settings} history={history} compact={compact} />)}
-        </div>
-      );
-      return compact ? (
-        <section key={group}>
-          <h2 className="mb-3 font-medium">{group}</h2>
-          {rows}
-        </section>
-      ) : (
-        <details key={group} open>
-          <summary className="mb-3 cursor-pointer font-medium">{group} · {num(list.length)}</summary>
-          {rows}
-        </details>
-      );
-    })}
+    {[...groups].map(([group, list]) => (
+      <Group key={group} name={group} list={list} days={days}>
+        {list.map(s => <Row key={s.id + ':' + days} s={s} settings={settings} history={history} compact={compact} />)}
+      </Group>
+    ))}
     {!compact && <div className="flex flex-wrap gap-4 text-xs text-kumo-subtle">
-      {['Operational', 'Partial outage', 'Down', 'No data'].map((label, i) =>
+      {['Operational', 'Minor issues', 'Partial outage', 'Down', 'No data'].map((label, i) =>
         <span key={label} className="flex items-center gap-1.5"><span className={'size-2.5 rounded-sm ' +
-          ['bg-kumo-success','bg-kumo-warning','bg-kumo-danger','bg-kumo-fill'][i]} />{label}</span>)}
+          ['bg-kumo-success','bg-amber-400','bg-orange-500','bg-kumo-danger','bg-kumo-fill'][i]} />{label}</span>)}
     </div>}
   </div>;
 }

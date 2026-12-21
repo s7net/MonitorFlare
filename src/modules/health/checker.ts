@@ -1,3 +1,4 @@
+import { checkDns } from './dns';
 import type { Service, SystemSettings } from '@/shared/types';
 import type { HealthRepository } from './repository';
 import type { MonitoringRepository } from '../monitoring/repository';
@@ -46,6 +47,12 @@ export class HealthChecker {
           ? 'Heartbeat ping never received'
           : `Heartbeat overdue by ${elapsedSec - intervalSec}s (Expected every ${intervalSec}s)`;
       }
+    } else if (service.checkType === 'dns') {
+      const dns = await checkDns(service.url, service.method, service.keyword, service.timeout);
+      isHealthy = dns.isHealthy;
+      responseTime = dns.responseTime;
+      errorMsg = dns.error;
+      region = 'DNS';
     } else if (service.checkType === 'globalping') {
       const gpResult = await GlobalpingClient.runCheck(
         service.url,

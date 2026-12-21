@@ -27,6 +27,7 @@ export class Validator {
     method?: string;
     timeout?: number;
     expectedStatus?: number;
+    checkType?: string;
   }): void {
     if (data.name !== undefined && !data.name.trim()) {
       throw new ValidationError('Service name cannot be empty');
@@ -36,7 +37,8 @@ export class Validator {
       throw new ValidationError('Invalid target URL or Host format');
     }
 
-    if (data.method !== undefined && !this.isValidMethod(data.method)) {
+    // DNS services keep the record type (A, AAAA, …) in the method column.
+    if (data.method !== undefined && data.checkType !== 'dns' && !this.isValidMethod(data.method)) {
       throw new ValidationError('Invalid HTTP method');
     }
 

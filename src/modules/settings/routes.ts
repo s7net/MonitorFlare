@@ -143,21 +143,32 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
 
   .put('/admin/groups', async ({ headers, body, settingsRepo, authService, env }) => {
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const settings = await settingsRepo.getAllSettings();
+    const existing = await env.DB.prepare("SELECT DISTINCT group_name FROM services WHERE group_name IS NOT NULL AND group_name != ''").all<{ group_name: string }>();
+    const groups = new Set([...(settings.serviceGroups ?? []), ...existing.results.map(r => r.group_name)]);
+    const { order } = (body ?? {}) as { order?: unknown };
+    if (order !== undefined) {
+      if (!Array.isArray(order) || order.length !== groups.size || new Set(order).size !== groups.size ||
+          !order.every(item => groups.has(item))) {
+        return ResponseHelper.error('Group list changed. Reload and try again.', 409);
+      }
+      await settingsRepo.updateSettings({ serviceGroups: order });
+      return { success: true };
+    }
     const { previous, name } = (body ?? {}) as { previous?: string; name?: string | null };
     if ((previous !== undefined && (typeof previous !== 'string' || !previous)) ||
         (name === null ? !previous : typeof name !== 'string' || !name.trim() || name.trim().length > 80)) {
       return ResponseHelper.error('Enter a group name of up to 80 characters.', 400);
     }
     const next = name?.trim() ?? null;
-    const settings = await settingsRepo.getAllSettings();
-    const existing = await env.DB.prepare("SELECT DISTINCT group_name FROM services WHERE group_name IS NOT NULL AND group_name != ''").all<{ group_name: string }>();
-    const groups = new Set([...(settings.serviceGroups ?? []), ...existing.results.map(r => r.group_name)]);
+    const ordered = [...groups];
     if (previous && !groups.delete(previous)) return ResponseHelper.error('Group no longer exists.', 409);
     if (next && [...groups].some(g => g.trim().toLowerCase() === next.toLowerCase())) {
       return ResponseHelper.error('That group already exists.', 409);
     }
-    if (next) groups.add(next);
-    const writes = [env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('service_groups', ?)").bind(JSON.stringify([...groups]))];
+    if (previous) ordered.splice(ordered.indexOf(previous), 1, ...(next ? [next] : []));
+    else if (next) ordered.push(next);
+    const writes = [env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('service_groups', ?)").bind(JSON.stringify(ordered))];
     if (previous) writes.push(env.DB.prepare('UPDATE services SET group_name = ? WHERE group_name = ?').bind(next, previous));
     await env.DB.batch(writes);
     return { success: true };

@@ -112,7 +112,17 @@ try {
   }) });
   const groupOf = async id => (await json('/services?summary=1')).find(s => s.id === id).groupName;
   assert.equal(await groupOf(service.id), 'Core');
+  const reorder = order => put('/admin/groups', { order });
+  const publicOrder = async () => (await json('/services?summary=1')).map(s => s.groupName);
+  await reorder(['Core', 'Legacy']);
+  assert.deepEqual(await publicOrder(), ['Core', 'Legacy']);
+  await reorder(['Legacy', 'Core']);
+  assert.deepEqual(await publicOrder(), ['Legacy', 'Core']);
+  await assert.rejects(reorder(['Core', 'Core']));
+  await assert.rejects(reorder(['Core']));
+  await reorder(['Core', 'Legacy']);
   await group('Jobs', 'Core');
+  assert.deepEqual((await admin()).serviceGroups, ['Jobs', 'Legacy']);
   assert.equal(await groupOf(service.id), 'Jobs');
   await group(null, 'Jobs');
   assert.equal(await groupOf(service.id), null);

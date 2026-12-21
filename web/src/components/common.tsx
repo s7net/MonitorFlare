@@ -8,7 +8,7 @@ import { locale, ms, phrases } from '../format';
 const NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dark: 'system' };
 const ICON = { system: DesktopIcon, light: SunIcon, dark: MoonIcon };
 
-export function ThemeToggle() {
+export function ThemeToggle({ filled = false }: { filled?: boolean }) {
   const [mode, setMode] = useTheme();
   const Icon = ICON[mode];
   return (
@@ -18,7 +18,7 @@ export function ThemeToggle() {
         <Button
           variant="ghost"
           shape="square"
-          icon={<Icon size={16} />}
+          icon={filled ? <Icon size={20} weight="fill" className="size-5 text-kumo-default" /> : <Icon size={16} />}
           aria-label={`Theme: ${mode}. Switch to ${NEXT[mode]}`}
           onClick={() => setMode(NEXT[mode])}
         />

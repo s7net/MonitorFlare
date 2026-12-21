@@ -95,12 +95,12 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
       <a href={`/monitoring/${s.id}`} className="group flex min-w-0 items-center gap-2 no-underline">
         <RowIcon status={s.lastStatus} />
         <Identity service={s} settings={settings} />
-        <span className="truncate text-[15px] leading-5 transition-colors group-hover:text-kumo-brand">{s.name}</span>
+        <span className="truncate text-[15px] leading-5 transition-colors group-hover:underline underline-offset-4">{s.name}</span>
       </a>
       <div className="flex shrink-0 items-center gap-2">
         <span className={`font-mono text-xs ${statusTone || 'text-kumo-subtle'}`}>{statusText}</span>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Details for ${s.name}`}
-          className="-my-2 -me-2 grid size-8 cursor-pointer place-items-center rounded-lg text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2 focus-visible:outline-kumo-brand">
+          className="-my-2 -me-2 grid size-8 cursor-pointer place-items-center rounded-lg text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2 focus-visible:outline-current">
           <PlusIcon size={14} className={`transition-transform duration-300 ease-out ${open ? 'rotate-45' : ''}`} />
         </button>
       </div>
@@ -110,7 +110,7 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
         const b = buckets.get(i);
         const label = detail(i);
         return <button type="button" key={i}
-          className={`mf-bar min-w-0 flex-1 cursor-pointer rounded-[2px] ${barColor(b)} ${i < history.slots - MOBILE_BARS ? 'max-sm:hidden' : ''} ${selected === i ? 'outline-2 outline-offset-1 outline-kumo-brand' : ''}`}
+          className={`mf-bar min-w-0 flex-1 cursor-pointer rounded-[2px] ${barColor(b)} ${i < history.slots - MOBILE_BARS ? 'max-sm:hidden' : ''} ${selected === i ? 'outline-2 outline-offset-1 outline-current' : ''}`}
           style={{ animationDelay: `${Math.min(i * 8, 500)}ms` }}
           aria-label={label} aria-pressed={selected === i} title={label}
           onClick={() => setSelected(i === selected ? null : i)} />;
@@ -123,7 +123,7 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
           {total > 0 && <div className="flex gap-1.5"><dt>Uptime</dt><dd className="text-kumo-default">{percent(healthy * 100 / total)}</dd></div>}
           {!compact && s.latency != null && s.lastStatus === 'healthy' && <div className="flex gap-1.5"><dt>Response</dt><dd className="text-kumo-default">{ms(s.latency)}</dd></div>}
           {s.displayUrl && <div className="flex min-w-0 gap-1.5"><dt>Address</dt><dd dir="ltr" className="truncate text-kumo-default">{s.displayUrl}</dd></div>}
-          <a href={`/monitoring/${s.id}`} className="text-kumo-brand hover:underline">Full history →</a>
+          <a href={`/monitoring/${s.id}`} className="text-kumo-default hover:underline">Full history →</a>
         </dl>
       </div>
     </div>
@@ -172,7 +172,7 @@ function Group({ name, list, history, days, children }: { name: string; list: Se
   const [label, tone] = groupState(list);
   return <section className="mf-fade">
     <button type="button" onClick={toggle} aria-expanded={open}
-      className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-y-2 border-kumo-line py-3 ps-3 pe-3 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kumo-brand">
+      className="mf-group-heading flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-y-2 border-kumo-line py-3 ps-3 pe-3 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current">
       <span className="flex min-w-0 items-center gap-2">
         <CaretDownIcon size={16} className={`shrink-0 text-kumo-subtle transition-transform duration-300 ease-out ${open ? '' : '-rotate-90'}`} />
         <span className="truncate text-base font-medium">{name}</span>

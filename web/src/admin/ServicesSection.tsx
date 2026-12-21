@@ -513,7 +513,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
 
       <ServiceDialog
         baseUrl={settings.baseUrl || location.origin}
-        groups={[...new Set([...(settings.serviceGroups ?? []), ...(services ?? []).flatMap(s => s.groupName ? [s.groupName] : [])])].sort()}
+        groups={[...new Set([...(settings.serviceGroups ?? []), ...(services ?? []).flatMap(s => s.groupName ? [s.groupName] : [])])]}
         open={open} service={editing} onClose={() => setOpen(false)} onSaved={load} />
     </>
   );

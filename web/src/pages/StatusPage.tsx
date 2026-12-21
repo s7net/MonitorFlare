@@ -60,10 +60,11 @@ export function PublicHeader({ settings }: { settings: PublicSettings | null }) 
         </a>
         <div className="flex shrink-0 items-center gap-1">
           <a href="/incidents" aria-label="Incidents & alerts" title="Incidents & alerts"
-            className={`grid size-9 place-items-center rounded-lg transition-colors hover:bg-kumo-fill ${incidentPage ? 'text-kumo-brand' : 'text-kumo-subtle hover:text-kumo-default'}`}>
-            <BellIcon size={18} />
+            aria-current={incidentPage ? 'page' : undefined}
+            className="grid size-9 place-items-center rounded-lg text-kumo-default transition-colors hover:bg-kumo-fill aria-[current=page]:bg-kumo-fill">
+            <BellIcon size={20} weight="fill" className="text-kumo-default" />
           </a>
-          <ThemeToggle />
+          <ThemeToggle filled />
         </div>
       </div>
     </header>

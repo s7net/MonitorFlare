@@ -37,13 +37,15 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     const service = new MonitoringService(repository);
     const healthRepository = new HealthRepository(db);
     const authService = new AuthService(env);
+    let groupOrder: string[] = [];
     try {
       const settingsRepo = new (await import('../settings/repository')).SettingsRepository(db);
       const settings = await settingsRepo.getAllSettings();
+      groupOrder = settings.serviceGroups ?? [];
       if (settings.adminUsername) authService.adminUsername = settings.adminUsername;
       if (settings.adminPasswordHash) authService.adminPasswordHash = settings.adminPasswordHash;
     } catch {}
-    return { monitoringRepository: repository, monitoringService: service, healthRepository, authService };
+    return { monitoringRepository: repository, monitoringService: service, healthRepository, authService, groupOrder };
   })
 
   .all('/heartbeat/:token', async ({ params, monitoringRepository, healthRepository }) => {
@@ -245,9 +247,15 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     return uptimeHistory((store as unknown as Env).DB, days);
   })
 
-  .get('/services', async ({ headers, monitoringService, healthRepository, authService, query, store }) => {
+  .get('/services', async ({ headers, monitoringService, healthRepository, authService, query, store, groupOrder }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     const services = await monitoringService.getAllServices();
+
+    if (groupOrder.length) {
+      const positions = new Map(groupOrder.map((name, i) => [name, i]));
+      const rank = (s: ServiceRecord) => positions.get(s.groupName ?? '') ?? groupOrder.length;
+      services.sort((a, b) => rank(a) - rank(b));
+    }
 
     if (query.summary === '1') {
       // SQLite takes bare columns from the row containing the single MAX.

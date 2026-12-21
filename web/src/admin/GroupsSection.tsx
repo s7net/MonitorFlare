@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Input, Loader } from '@cloudflare/kumo';
+import { ArrowDownIcon, ArrowUpIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Service } from '../types';
 import type { SettingsProps } from './AdminApp';
@@ -20,6 +21,22 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
   const counts = new Map((settings.serviceGroups ?? []).map(group => [group, 0]));
   for (const { groupName } of services ?? []) {
     if (groupName) counts.set(groupName, (counts.get(groupName) ?? 0) + 1);
+  }
+
+  async function move(index: number, offset: -1 | 1) {
+    const order = [...counts.keys()];
+    const target = index + offset;
+    if (busy || target < 0 || target >= order.length) return;
+    [order[index], order[target]] = [order[target], order[index]];
+    setBusy(true);
+    try {
+      await api('/api/admin/groups', { method: 'PUT', json: { order } });
+      await reload();
+    } catch (err) {
+      toast.error('Could not reorder groups', errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function start(group?: string) {
@@ -56,16 +73,20 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
             onChange={e => setName(e.target.value)} />
         </Section>
       </form>
-      <Section title="Service groups" description="Only groups with services appear on your status page.">
+      <Section title="Service groups" description="Use the arrows to change the display order. Changes save automatically. Empty groups stay hidden on the status page.">
         {failed ? <p role="alert">Could not load service counts. Reload the page.</p> : !services ? <Loader /> :
           !counts.size ? <p>No groups yet.</p> :
-          [...counts].sort(([a],[b]) => a.localeCompare(b)).map(([group, count]) => (
+          [...counts].map(([group, count], index) => (
             <div key={group} className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="break-all font-medium">{group}</div>
                 <span className="text-sm text-kumo-subtle">{count} {count === 1 ? 'service' : 'services'}</span>
               </div>
               <div className="flex gap-2">
+                <Button size="sm" shape="square" icon={<ArrowUpIcon />} aria-label={`Move ${group} up`}
+                  disabled={busy || index === 0} onClick={() => move(index, -1)} />
+                <Button size="sm" shape="square" icon={<ArrowDownIcon />} aria-label={`Move ${group} down`}
+                  disabled={busy || index === counts.size - 1} onClick={() => move(index, 1)} />
                 <Button size="sm" disabled={busy} onClick={() => start(group)}>Rename</Button>
                 <ConfirmButton disabled={busy} title={`Delete ${group}?`} confirmLabel="Delete group"
                   description="Services will move to the ungrouped list. Monitoring and history will be kept."

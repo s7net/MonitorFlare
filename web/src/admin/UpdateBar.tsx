@@ -41,8 +41,9 @@ export function UpdateBar() {
 
   const update = useCallback(async (info: VersionInfo) => {
     setState({ kind: 'updating', step: 1, info });
+    let installed: string | null;
     try {
-      await api('/api/admin/system-update', { method: 'POST' });
+      ({ buildId: installed } = await api<{ buildId: string | null }>('/api/admin/system-update', { method: 'POST' }));
     } catch (err) {
       setState({ kind: 'failed', message: errorMessage(err), info });
       return;
@@ -52,7 +53,9 @@ export function UpdateBar() {
     for (let i = 0; i < 45; i++) {
       await sleep(2000);
       const running = await api<{ build: string }>('/api/version').catch(() => null);
-      if (running && running.build !== info.current && (!info.latest || running.build === info.latest)) {
+      // Wait for the exact build that was installed; a reinstall of the running build is done at once.
+      // shortcut: a release without a build marker is only detected once the running build changes.
+      if (running && (installed ? running.build === installed : running.build !== info.current)) {
         setState({ kind: 'updating', step: 3, info });
         await sleep(1200);
         location.reload();

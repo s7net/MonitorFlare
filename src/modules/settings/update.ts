@@ -62,7 +62,7 @@ export async function updateWorkerFromGithub(
   db: D1Database,
   target: UpdateTarget,
   onlyIfChanged = false,
-): Promise<{ updated: boolean; scriptName: string }> {
+): Promise<{ updated: boolean; scriptName: string; buildId?: string }> {
   const { apiToken, scriptName } = target;
   if (!scriptName) throw new Error('Worker name is not set. Enter it in Updates settings.');
 
@@ -106,5 +106,5 @@ export async function updateWorkerFromGithub(
     throw new Error(upload?.errors?.[0]?.message || `Upload failed (HTTP ${uploadRes.status})`);
   }
 
-  return { updated: true, scriptName };
+  return { updated: true, scriptName, buildId: release.buildId };
 }

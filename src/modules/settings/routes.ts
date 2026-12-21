@@ -234,7 +234,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       const accountId = (settings.cfAccountId || (env as any).CF_ACCOUNT_ID || '').trim() || undefined;
       const result = await updateWorkerFromGithub(env.DB, { apiToken, accountId, scriptName });
       latestCache = undefined;
-      return { success: true, message: 'MonitorFlare updated to the latest release.', scriptName: result.scriptName };
+      return { success: true, message: 'MonitorFlare updated to the latest release.', scriptName: result.scriptName, buildId: result.buildId ?? null };
     } catch (err: any) {
       return ResponseHelper.error(err.message || 'System update error', 500);
     }

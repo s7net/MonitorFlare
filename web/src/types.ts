@@ -1,0 +1,82 @@
+export type CheckType = 'direct' | 'globalping' | 'heartbeat';
+
+export interface Service {
+  id: string;
+  name: string;
+  url: string;
+  displayUrl?: string;
+  method: string;
+  timeout: number;
+  expectedStatus: number;
+  checkType: CheckType;
+  globalpingType?: 'http' | 'ping';
+  checkRegions: string[] | null;
+  showUrl: boolean;
+  headers?: Record<string, string> | string | null;
+  keyword?: string | null;
+  groupName?: string | null;
+  sslCheck?: boolean;
+  heartbeatToken?: string | null;
+  heartbeatInterval?: number | null;
+  maxRetries?: number;
+  consecutiveFails?: number;
+  lastCheckedAt?: string | null;
+  lastStatus?: 'healthy' | 'unhealthy' | null;
+  uptime?: number;
+  createdAt: string;
+}
+
+export interface HealthCheck {
+  id: string;
+  serviceId: string;
+  status: 'healthy' | 'unhealthy';
+  responseTime: number;
+  statusCode?: number | null;
+  error?: string | null;
+  region?: string | null;
+  timestamp: string;
+}
+
+export interface Incident {
+  id: string;
+  title: string;
+  message: string;
+  severity: 'info' | 'warning' | 'critical';
+  isActive: boolean;
+  startAt: string;
+  endAt?: string | null;
+  createdAt: string;
+}
+
+export interface Notification {
+  id: string;
+  type: 'telegram' | 'slack' | 'discord' | 'webhook';
+  enabled: boolean;
+  config: Record<string, string>;
+  createdAt: string;
+}
+
+export interface PublicSettings {
+  brandName: string;
+  brandLogoUrl: string;
+  brandColor: string;
+  checkInterval: number;
+  customCss?: string;
+  customJs?: string;
+}
+
+export interface Settings extends PublicSettings {
+  downTemplate: string;
+  recoveryTemplate: string;
+  autoBackupTelegram: boolean;
+  autoBackupIntervalDays: number;
+  autoBackupBotToken?: string;
+  autoBackupChatId?: string;
+  lastBackupAt?: string | null;
+  totpEnabled?: boolean;
+  cfApiToken?: string;
+  cfAccountId?: string;
+  cfWorkerName?: string;
+  corsProxyUrl?: string;
+  autoUpdateGithub?: boolean;
+}

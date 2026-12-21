@@ -39,6 +39,8 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       brandLogoUrl: s.brandLogoUrl,
       brandColor: s.brandColor,
       checkInterval: s.checkInterval,
+      customCss: s.customCss,
+      customJs: s.customJs,
     };
   })
 

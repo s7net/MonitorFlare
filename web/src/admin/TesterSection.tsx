@@ -1,0 +1,122 @@
+import { useState, type FormEvent } from 'react';
+import { Badge, Button, Input, LayerCard, Select, Text } from '@cloudflare/kumo';
+import { FlaskIcon } from '@phosphor-icons/react';
+import { api, errorMessage } from '../api';
+import { PageHeader, Section, toInt } from './ui';
+import { METHODS, PROTOCOLS } from './ServicesSection';
+
+export interface CheckResult {
+  isHealthy: boolean;
+  status: 'healthy' | 'unhealthy';
+  responseTime: number;
+  statusCode: number;
+  region?: string;
+  error?: string | null;
+}
+
+export function TestResult({ result }: { result: CheckResult }) {
+  return (
+    <LayerCard>
+      <LayerCard.Primary className="grid gap-2 px-5 py-4">
+        <div className="flex items-center gap-2">
+          <Badge variant={result.isHealthy ? 'success' : 'error'} appearance="dot">
+            {result.isHealthy ? 'Healthy' : 'Unhealthy'}
+          </Badge>
+          <Text variant="secondary" size="sm">
+            {result.responseTime} ms · status {result.statusCode || '—'}
+            {result.region ? ` · ${result.region}` : ''}
+          </Text>
+        </div>
+        {result.error && <Text variant="error" size="sm">{result.error}</Text>}
+      </LayerCard.Primary>
+    </LayerCard>
+  );
+}
+
+export function TesterSection() {
+  const [engine, setEngine] = useState<'direct' | 'globalping'>('direct');
+  const [protocol, setProtocol] = useState<'http' | 'ping'>('http');
+  const [url, setUrl] = useState('');
+  const [method, setMethod] = useState('GET');
+  const [expected, setExpected] = useState('200');
+  const [timeout, setTimeoutMs] = useState('10000');
+  const [regions, setRegions] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<CheckResult | null>(null);
+  const isPing = engine === 'globalping' && protocol === 'ping';
+
+  const run = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setResult(null);
+    try {
+      setResult(
+        await api<CheckResult>('/api/admin/test-check', {
+          method: 'POST',
+          json: {
+            url: url.trim(),
+            method,
+            expectedStatus: toInt(expected, 200),
+            timeout: toInt(timeout, 10000),
+            checkType: engine,
+            globalpingType: protocol,
+            checkRegions: regions,
+          },
+        }),
+      );
+    } catch (err) {
+      setResult({ isHealthy: false, status: 'unhealthy', responseTime: 0, statusCode: 0, error: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader title="Test a check" description="Run a one-off check without saving a service." />
+      <form onSubmit={run} className="grid gap-6">
+        <Section
+          title="Check settings"
+          footer={<Button type="submit" variant="primary" icon={<FlaskIcon />} loading={busy} disabled={!url.trim()}>Run check</Button>}
+        >
+          <div className="grid items-start gap-4 md:grid-cols-2">
+            <Select
+              label="Check engine"
+              value={engine}
+              onValueChange={(v) => setEngine((v as 'direct' | 'globalping') ?? 'direct')}
+              items={{ direct: 'Direct from Worker', globalping: 'Globalping multi-region' }}
+            />
+            {engine === 'globalping' && (
+              <Select label="Protocol" value={protocol} onValueChange={(v) => setProtocol((v as 'http' | 'ping') ?? 'http')} items={PROTOCOLS} />
+            )}
+          </div>
+          <Input
+            label={isPing ? 'Host' : 'URL'}
+            required
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder={isPing ? 'example.com' : 'https://api.example.com/health'}
+          />
+          <div className="grid items-start gap-4 md:grid-cols-3">
+            {!isPing && (
+              <>
+                <Select label="Method" value={method} onValueChange={(v) => setMethod((v as string) ?? 'GET')} items={METHODS} />
+                <Input label="Expected status" type="number" value={expected} onChange={(e) => setExpected(e.target.value)} />
+              </>
+            )}
+            <Input label="Timeout (ms)" type="number" value={timeout} onChange={(e) => setTimeoutMs(e.target.value)} />
+            {engine === 'globalping' && (
+              <Input label="Regions" required={false} value={regions} onChange={(e) => setRegions(e.target.value)} placeholder="EU, US, DE, Asia" />
+            )}
+          </div>
+        </Section>
+        {result && (
+          <section className="grid gap-3">
+            <Text variant="heading" as="h2">Result</Text>
+            <TestResult result={result} />
+          </section>
+        )}
+      </form>
+    </>
+  );
+}

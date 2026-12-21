@@ -6,6 +6,7 @@ import { ResponseHelper } from '@/shared/response';
 import { TelegramProvider } from './providers/telegram';
 import { SlackProvider } from './providers/slack';
 import { SettingsRepository } from '../settings/repository';
+import { AuthService } from '../auth/service';
 import type { Service, Env } from '@/shared/types';
 
 export const notificationRoutes = new Elysia({ prefix: '/api' })
@@ -15,6 +16,12 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
     const repository = new NotificationRepository(db);
     const service = new NotificationService(repository, env);
     return { notificationService: service, notificationRepository: repository };
+  })
+
+  // Every notification route is admin-only: configs hold bot tokens and webhook secrets.
+  .onBeforeHandle(async ({ headers, store }) => {
+    const isAdmin = await new AuthService(store as unknown as Env).verifyCookie(headers.cookie);
+    if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
   })
 
   .post('/notifications', async ({ body, notificationRepository }) => {

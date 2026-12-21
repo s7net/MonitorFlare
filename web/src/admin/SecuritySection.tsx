@@ -1,0 +1,142 @@
+import { useState, type FormEvent } from 'react';
+import { Badge, Banner, Button, ClipboardText, Input, LayerDialog, Text } from '@cloudflare/kumo';
+import { ShieldCheckIcon } from '@phosphor-icons/react';
+import { api, errorMessage } from '../api';
+import type { SettingsProps } from './AdminApp';
+import { PageHeader, Section, useToast } from './ui';
+
+interface Setup {
+  secret: string;
+  qrCodeUrl: string;
+}
+
+function CodeInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Input
+      label="6-digit code"
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      maxLength={6}
+      required
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
+      placeholder="123456"
+    />
+  );
+}
+
+export function SecuritySection({ settings, reload }: SettingsProps) {
+  const toast = useToast();
+  const enabled = Boolean(settings.totpEnabled);
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [disableOpen, setDisableOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const startSetup = async () => {
+    setBusy(true);
+    try {
+      setSetup(await api<Setup>('/api/admin/2fa/setup'));
+      setCode('');
+      setError('');
+    } catch (err) {
+      toast.error('Could not start setup', errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = (path: string, body: object, done: string, close: () => void) => async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api(path, { method: 'POST', json: body });
+      toast.success(done);
+      close();
+      await reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader title="Security" description="Protect the admin panel." />
+      <Section
+        title="Two-factor authentication"
+        description="Ask for a code from an authenticator app (Google Authenticator, 1Password, Authy) at sign-in."
+        footer={
+          enabled ? (
+            <Button variant="secondary-destructive" onClick={() => { setCode(''); setError(''); setDisableOpen(true); }}>
+              Turn off two-factor
+            </Button>
+          ) : (
+            <Button variant="primary" icon={<ShieldCheckIcon />} loading={busy && !setup} onClick={startSetup}>
+              Set up two-factor
+            </Button>
+          )
+        }
+      >
+        <div className="flex items-center gap-2">
+          <Text>Status</Text>
+          {enabled ? <Badge variant="success" appearance="dot">On</Badge> : <Badge variant="warning" appearance="dot">Off</Badge>}
+        </div>
+      </Section>
+
+      <LayerDialog.Root open={!!setup} onOpenChange={(o) => !o && !busy && setSetup(null)}>
+        <LayerDialog.Content size="sm">
+          <LayerDialog.Title>Set up two-factor authentication</LayerDialog.Title>
+          <LayerDialog.Description>Scan the code with your authenticator app, then enter the code it shows.</LayerDialog.Description>
+          <LayerDialog.Body>
+            <form
+              id="totp-enable"
+              className="grid gap-4"
+              onSubmit={submit('/api/admin/2fa/enable', { secret: setup?.secret, code }, 'Two-factor authentication is on', () => setSetup(null))}
+            >
+              {error && <Banner variant="error" size="sm" description={error} />}
+              {setup && (
+                <img src={setup.qrCodeUrl} alt="QR code for your authenticator app" className="mx-auto h-44 w-44 rounded-lg bg-white p-2" />
+              )}
+              <div className="grid gap-1.5">
+                <Text bold size="sm">Or enter this key manually</Text>
+                {setup && <ClipboardText text={setup.secret} />}
+              </div>
+              <CodeInput value={code} onChange={setCode} />
+            </form>
+          </LayerDialog.Body>
+          <LayerDialog.Actions dismissLabel="Cancel">
+            <LayerDialog.Action type="submit" form="totp-enable" loading={busy} disabled={code.length !== 6}>
+              Turn on
+            </LayerDialog.Action>
+          </LayerDialog.Actions>
+        </LayerDialog.Content>
+      </LayerDialog.Root>
+
+      <LayerDialog.Root open={disableOpen} onOpenChange={(o) => !busy && setDisableOpen(o)}>
+        <LayerDialog.Content size="sm">
+          <LayerDialog.Title>Turn off two-factor authentication?</LayerDialog.Title>
+          <LayerDialog.Description>Enter a current code from your authenticator app to confirm.</LayerDialog.Description>
+          <LayerDialog.Body>
+            <form
+              id="totp-disable"
+              className="grid gap-4"
+              onSubmit={submit('/api/admin/2fa/disable', { code }, 'Two-factor authentication is off', () => setDisableOpen(false))}
+            >
+              {error && <Banner variant="error" size="sm" description={error} />}
+              <CodeInput value={code} onChange={setCode} />
+            </form>
+          </LayerDialog.Body>
+          <LayerDialog.Actions dismissLabel="Cancel">
+            <LayerDialog.Action type="submit" form="totp-disable" variant="destructive" loading={busy} disabled={code.length !== 6}>
+              Turn off
+            </LayerDialog.Action>
+          </LayerDialog.Actions>
+        </LayerDialog.Content>
+      </LayerDialog.Root>
+    </>
+  );
+}

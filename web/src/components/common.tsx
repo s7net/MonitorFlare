@@ -1,0 +1,99 @@
+import { Badge, Button, Tooltip } from '@cloudflare/kumo';
+import { DesktopIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
+import type { HealthCheck, Service } from '../types';
+import { useTheme, type ThemeMode } from '../theme';
+
+const NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dark: 'system' };
+const ICON = { system: DesktopIcon, light: SunIcon, dark: MoonIcon };
+
+export function ThemeToggle() {
+  const [mode, setMode] = useTheme();
+  const Icon = ICON[mode];
+  return (
+    <Tooltip
+      content={`Theme: ${mode}`}
+      render={
+        <Button
+          variant="ghost"
+          shape="square"
+          icon={<Icon size={16} />}
+          aria-label={`Theme: ${mode}. Switch to ${NEXT[mode]}`}
+          onClick={() => setMode(NEXT[mode])}
+        />
+      }
+    />
+  );
+}
+
+export function StatusBadge({ status }: { status?: Service['lastStatus'] }) {
+  if (!status) return <Badge variant="neutral" appearance="dot">Pending</Badge>;
+  return status === 'healthy' ? (
+    <Badge variant="success" appearance="dot">Operational</Badge>
+  ) : (
+    <Badge variant="error" appearance="dot">Down</Badge>
+  );
+}
+
+export function formatTime(value?: string | number | Date | null) {
+  if (!value) return 'Never';
+  return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+export function timeAgo(value?: string | number | Date | null) {
+  if (!value) return 'never';
+  const seconds = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000));
+  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)}h ago`;
+  return `${Math.round(seconds / 86400)}d ago`;
+}
+
+/** One bar per check, oldest on the left; empty slots pad to `slots` so rows line up. */
+export function UptimeBars({ checks, slots = 90 }: { checks: HealthCheck[]; slots?: number }) {
+  const recent = checks.slice(0, slots).reverse();
+  const padding = Math.max(0, slots - recent.length);
+  return (
+    <div className="flex h-8 items-stretch gap-px" role="img" aria-label={`Last ${recent.length} checks`}>
+      {Array.from({ length: padding }, (_, i) => (
+        <span key={`p${i}`} className="flex-1 rounded-sm bg-kumo-fill" />
+      ))}
+      {recent.map((c) => (
+        <span
+          key={c.id}
+          title={`${formatTime(c.timestamp)} · ${c.status} · ${c.responseTime} ms${c.error ? ` · ${c.error}` : ''}`}
+          className={`flex-1 rounded-sm ${c.status === 'healthy' ? 'bg-kumo-success' : 'bg-kumo-danger'}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Response-time line chart drawn as plain SVG (the Kumo chart pulls in ECharts, ~1 MB). */
+export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
+  const points = checks.slice(0, 90).reverse();
+  if (points.length < 2) {
+    return <p className="py-10 text-center text-sm text-kumo-subtle">Not enough checks yet to draw a chart.</p>;
+  }
+  const width = 800;
+  const height = 160;
+  const max = Math.max(...points.map((c) => c.responseTime), 1);
+  const x = (i: number) => (i / (points.length - 1)) * width;
+  const y = (v: number) => height - (v / max) * (height - 8) - 4;
+  const line = points.map((c, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(c.responseTime).toFixed(1)}`).join(' ');
+  return (
+    <div className="grid gap-1.5">
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-40 w-full" aria-label="Response time chart">
+        <path d={`${line} L${width},${height} L0,${height} Z`} className="fill-kumo-brand/10" />
+        <path d={line} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={2} className="stroke-kumo-brand" />
+        {points.map((c, i) =>
+          c.status === 'unhealthy' ? <circle key={c.id} cx={x(i)} cy={y(c.responseTime)} r={4} className="fill-kumo-danger" /> : null,
+        )}
+      </svg>
+      <div className="flex justify-between text-xs text-kumo-subtle">
+        <span>{formatTime(points[0].timestamp)}</span>
+        <span>Peak {max} ms</span>
+        <span>{formatTime(points[points.length - 1].timestamp)}</span>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+@source "../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}";
+@import "@cloudflare/kumo/styles/tailwind";
+@import "tailwindcss";
+
+html, body, #root { min-height: 100%; }
+body { background: var(--color-kumo-canvas, var(--color-kumo-base)); }

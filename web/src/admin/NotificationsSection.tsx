@@ -1,0 +1,243 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Banner, Button, Empty, Input, LayerCard, LayerDialog, Loader, SensitiveInput, Select, Switch, Table, Text } from '@cloudflare/kumo';
+import { BellIcon, PaperPlaneTiltIcon, PlusIcon } from '@phosphor-icons/react';
+import { api, errorMessage } from '../api';
+import type { Notification } from '../types';
+import { ConfirmButton, PageHeader, useToast } from './ui';
+
+type Kind = Notification['type'];
+
+const KINDS: Record<Kind, string> = {
+  telegram: 'Telegram bot',
+  slack: 'Slack webhook',
+  discord: 'Discord webhook',
+  webhook: 'Custom JSON webhook',
+};
+
+const summary = (n: Notification) =>
+  n.type === 'telegram' ? `Chat ${n.config.chatId || '—'}` : n.config.webhookUrl ? new URL(n.config.webhookUrl, location.origin).host : '—';
+
+function NotificationDialog({
+  open,
+  notification,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  notification: Notification | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [type, setType] = useState<Kind>('telegram');
+  const [config, setConfig] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (open) {
+      setType(notification?.type ?? 'telegram');
+      setConfig(notification?.config ?? {});
+      setError('');
+    }
+  }, [open, notification]);
+
+  const field = (key: string) => ({
+    value: config[key] ?? '',
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setConfig((c) => ({ ...c, [key]: e.target.value })),
+  });
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const keys = type === 'telegram' ? ['botToken', 'chatId', 'backupChatId'] : type === 'webhook' ? ['webhookUrl', 'secretHeader'] : ['webhookUrl'];
+    const clean = Object.fromEntries(keys.map((k) => [k, (config[k] ?? '').trim()]));
+    setSaving(true);
+    setError('');
+    try {
+      await api(notification ? `/api/notifications/${notification.id}` : '/api/notifications', {
+        method: notification ? 'PATCH' : 'POST',
+        json: { type, config: clean },
+      });
+      toast.success(notification ? 'Integration updated' : 'Integration added');
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
+      <LayerDialog.Content>
+        <LayerDialog.Title>{notification ? 'Edit integration' : 'Add integration'}</LayerDialog.Title>
+        <LayerDialog.Description>Where down and recovery alerts are sent.</LayerDialog.Description>
+        <LayerDialog.Body>
+          <form id="notification-form" onSubmit={submit} className="grid gap-4">
+            {error && <Banner variant="error" size="sm" description={error} />}
+            <Select label="Type" value={type} onValueChange={(v) => setType((v as Kind) ?? 'telegram')} items={KINDS} disabled={!!notification} />
+            {type === 'telegram' && (
+              <>
+                <SensitiveInput label="Bot token" required placeholder="123456789:ABCdef…" {...field('botToken')} />
+                <Input label="Alert chat ID" required placeholder="-100123456789" {...field('chatId')} />
+                <Input
+                  label="Backup chat ID"
+                  required={false}
+                  placeholder="-100987654321"
+                  description="Manual and scheduled backups are sent here."
+                  {...field('backupChatId')}
+                />
+              </>
+            )}
+            {type !== 'telegram' && (
+              <Input
+                label="Webhook URL"
+                type="url"
+                required
+                placeholder={
+                  type === 'slack'
+                    ? 'https://hooks.slack.com/services/…'
+                    : type === 'discord'
+                      ? 'https://discord.com/api/webhooks/…'
+                      : 'https://api.example.com/alerts'
+                }
+                {...field('webhookUrl')}
+              />
+            )}
+            {type === 'webhook' && (
+              <SensitiveInput
+                label="Secret header"
+                required={false}
+                description={<>Sent as <span className="font-mono text-[0.9em]">X-MonitorFlare-Secret</span>.</>}
+                {...field('secretHeader')}
+              />
+            )}
+          </form>
+        </LayerDialog.Body>
+        <LayerDialog.Actions dismissLabel="Cancel">
+          <LayerDialog.Action type="submit" form="notification-form" loading={saving}>
+            {notification ? 'Save changes' : 'Add integration'}
+          </LayerDialog.Action>
+        </LayerDialog.Actions>
+      </LayerDialog.Content>
+    </LayerDialog.Root>
+  );
+}
+
+export function NotificationsSection() {
+  const toast = useToast();
+  const [items, setItems] = useState<Notification[] | null>(null);
+  const [editing, setEditing] = useState<Notification | null>(null);
+  const [open, setOpen] = useState(false);
+  const [testing, setTesting] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setItems(await api<Notification[]>('/api/notifications'));
+    } catch (err) {
+      toast.error('Could not load integrations', errorMessage(err));
+      setItems((i) => i ?? []);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const openDialog = (n: Notification | null) => {
+    setEditing(n);
+    setOpen(true);
+  };
+
+  const toggle = async (n: Notification, enabled: boolean) => {
+    setItems((list) => list?.map((x) => (x.id === n.id ? { ...x, enabled } : x)) ?? null);
+    try {
+      await api(`/api/notifications/${n.id}`, { method: 'PATCH', json: { enabled } });
+    } catch (err) {
+      toast.error('Update failed', errorMessage(err));
+      load();
+    }
+  };
+
+  const test = async (n: Notification) => {
+    setTesting(n.id);
+    try {
+      await api(`/api/notifications/${n.id}/test`, { method: 'POST' });
+      toast.success('Test notification sent', `Check your ${KINDS[n.type]}.`);
+    } catch (err) {
+      toast.error('Test failed', errorMessage(err));
+    } finally {
+      setTesting(null);
+    }
+  };
+
+  const remove = async (n: Notification) => {
+    try {
+      await api(`/api/notifications/${n.id}`, { method: 'DELETE' });
+      toast.success('Integration deleted');
+      load();
+    } catch (err) {
+      toast.error('Delete failed', errorMessage(err));
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Notifications"
+        description="Telegram, Slack, Discord and webhook destinations for alerts."
+        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>Add integration</Button>}
+      />
+      {items === null ? (
+        <div className="flex justify-center py-20"><Loader /></div>
+      ) : items.length === 0 ? (
+        <Empty
+          icon={<BellIcon size={48} />}
+          title="No integrations yet"
+          description="Add one to get alerted when a service goes down."
+          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>Add integration</Button>}
+        />
+      ) : (
+        <LayerCard className="p-0">
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>Integration</Table.Head>
+                <Table.Head>Destination</Table.Head>
+                <Table.Head>Enabled</Table.Head>
+                <Table.Head><span className="sr-only">Actions</span></Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {items.map((n) => (
+                <Table.Row key={n.id}>
+                  <Table.Cell><Text bold>{KINDS[n.type] ?? n.type}</Text></Table.Cell>
+                  <Table.Cell><Text variant="mono-secondary">{summary(n)}</Text></Table.Cell>
+                  <Table.Cell>
+                    <Switch size="sm" aria-label={`Enable ${KINDS[n.type]}`} checked={n.enabled} onCheckedChange={(v) => toggle(n, Boolean(v))} />
+                  </Table.Cell>
+                  <Table.Cell>
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" icon={<PaperPlaneTiltIcon />} loading={testing === n.id} onClick={() => test(n)}>Send test</Button>
+                      <Button size="sm" onClick={() => openDialog(n)}>Edit</Button>
+                      <ConfirmButton
+                        title="Delete integration?"
+                        description="Alerts stop going to this destination."
+                        confirmLabel="Delete integration"
+                        onConfirm={() => remove(n)}
+                      >
+                        Delete
+                      </ConfirmButton>
+                    </div>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+        </LayerCard>
+      )}
+      <NotificationDialog open={open} notification={editing} onClose={() => setOpen(false)} onSaved={load} />
+    </>
+  );
+}

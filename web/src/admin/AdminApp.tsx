@@ -1,0 +1,162 @@
+import { useCallback, useEffect, useState, type ComponentType } from 'react';
+import { Button, Loader, Sidebar, Text } from '@cloudflare/kumo';
+import {
+  ArrowSquareOutIcon,
+  BellIcon,
+  CloudArrowDownIcon,
+  DatabaseIcon,
+  FlaskIcon,
+  MegaphoneIcon,
+  PaintBrushIcon,
+  PulseIcon,
+  ShieldCheckIcon,
+  SignOutIcon,
+  TextAaIcon,
+} from '@phosphor-icons/react';
+import { api, boot, errorMessage } from '../api';
+import type { Settings } from '../types';
+import { ThemeToggle } from '../components/common';
+import { useToast } from './ui';
+import { ServicesSection } from './ServicesSection';
+import { TesterSection } from './TesterSection';
+import { NotificationsSection } from './NotificationsSection';
+import { IncidentsSection } from './IncidentsSection';
+import { AppearanceSection, TemplatesSection } from './SettingsSections';
+import { SecuritySection } from './SecuritySection';
+import { BackupSection } from './BackupSection';
+import { UpdatesSection } from './UpdatesSection';
+
+export interface SettingsProps {
+  settings: Settings;
+  save: (patch: Partial<Settings>, successMessage?: string) => Promise<boolean>;
+  reload: () => Promise<void>;
+}
+
+type SectionDef = {
+  id: string;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  group: string;
+  render: (p: SettingsProps) => JSX.Element;
+};
+
+const SECTIONS: SectionDef[] = [
+  { id: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: () => <ServicesSection /> },
+  { id: 'incidents', label: 'Incidents', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
+  { id: 'tester', label: 'Test a check', icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
+  { id: 'notifications', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
+  { id: 'templates', label: 'Alert templates', icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
+  { id: 'appearance', label: 'Status page', icon: PaintBrushIcon, group: 'Settings', render: (p) => <AppearanceSection {...p} /> },
+  { id: 'security', label: 'Security', icon: ShieldCheckIcon, group: 'Settings', render: (p) => <SecuritySection {...p} /> },
+  { id: 'backup', label: 'Backup and restore', icon: DatabaseIcon, group: 'Settings', render: (p) => <BackupSection {...p} /> },
+  { id: 'updates', label: 'Updates', icon: CloudArrowDownIcon, group: 'Settings', render: (p) => <UpdatesSection {...p} /> },
+];
+
+const sectionFromHash = () => SECTIONS.find((s) => `#${s.id}` === location.hash)?.id ?? 'services';
+
+export function AdminApp() {
+  const toast = useToast();
+  const [active, setActive] = useState(sectionFromHash);
+  const [settings, setSettings] = useState<Settings | null>(null);
+
+  useEffect(() => {
+    const onHash = () => setActive(sectionFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const reload = useCallback(async () => {
+    try {
+      setSettings(await api<Settings>('/api/admin/settings'));
+    } catch (err: any) {
+      if (err?.status === 401) location.href = `${boot.adminPath}/login`;
+      else toast.error(errorMessage(err));
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const save = useCallback(
+    async (patch: Partial<Settings>, successMessage = 'Settings saved') => {
+      try {
+        const res = await api<{ settings: Settings }>('/api/admin/settings', { method: 'PUT', json: patch });
+        setSettings(res.settings);
+        toast.success(successMessage);
+        return true;
+      } catch (err) {
+        toast.error(errorMessage(err));
+        return false;
+      }
+    },
+    [toast],
+  );
+
+  const logout = () => {
+    document.cookie = 'auth=;path=/;max-age=0';
+    location.href = `${boot.adminPath}/login`;
+  };
+
+  const current = SECTIONS.find((s) => s.id === active)!;
+  const groups = [...new Set(SECTIONS.map((s) => s.group))];
+
+  return (
+    <Sidebar.Provider defaultOpen collapsible="icon" className="h-svh bg-kumo-canvas">
+      <Sidebar>
+        <Sidebar.Header>
+          <div className="flex items-center gap-2 px-2 py-1.5">
+            <PulseIcon size={20} className="shrink-0 text-kumo-brand" />
+            <Text variant="heading" as="span" truncate>{settings?.brandName || 'MonitorFlare'}</Text>
+          </div>
+        </Sidebar.Header>
+        <Sidebar.Content>
+          {groups.map((group) => (
+            <Sidebar.Group key={group}>
+              <Sidebar.GroupLabel>{group}</Sidebar.GroupLabel>
+              <Sidebar.Menu>
+                {SECTIONS.filter((s) => s.group === group).map((s) => (
+                  <Sidebar.MenuButton key={s.id} icon={s.icon} tooltip={s.label} active={s.id === active} href={`#${s.id}`}>
+                    {s.label}
+                  </Sidebar.MenuButton>
+                ))}
+              </Sidebar.Menu>
+            </Sidebar.Group>
+          ))}
+        </Sidebar.Content>
+        <Sidebar.Footer>
+          <Sidebar.Menu>
+            <Sidebar.MenuButton icon={ArrowSquareOutIcon} tooltip="View status page" href="/" target="_blank">
+              View status page
+            </Sidebar.MenuButton>
+            <Sidebar.MenuButton icon={SignOutIcon} tooltip="Sign out" onClick={logout}>
+              Sign out
+            </Sidebar.MenuButton>
+          </Sidebar.Menu>
+        </Sidebar.Footer>
+      </Sidebar>
+
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b border-kumo-line bg-kumo-base px-4">
+          <div className="flex items-center gap-2">
+            <Sidebar.Trigger />
+            <Text variant="secondary">{current.group}</Text>
+            <Text variant="secondary">/</Text>
+            <Text bold>{current.label}</Text>
+          </div>
+          <div className="flex items-center gap-1">
+            <ThemeToggle />
+            <Button variant="ghost" size="sm" icon={<SignOutIcon />} onClick={logout} className="max-sm:hidden">
+              Sign out
+            </Button>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-5xl px-4 py-6 md:px-8">
+          {settings ? current.render({ settings, save, reload }) : (
+            <div className="flex justify-center py-20"><Loader /></div>
+          )}
+        </main>
+      </div>
+    </Sidebar.Provider>
+  );
+}

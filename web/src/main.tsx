@@ -1,0 +1,23 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Toasty, TooltipProvider } from '@cloudflare/kumo';
+import './index.css';
+import './theme';
+import { boot } from './api';
+import { StatusPage } from './pages/StatusPage';
+import { ServicePage } from './pages/ServicePage';
+import { LoginPage } from './pages/LoginPage';
+import { AdminApp } from './admin/AdminApp';
+
+const VIEWS = { status: StatusPage, service: ServicePage, login: LoginPage, admin: AdminApp };
+const View = VIEWS[boot.view] ?? StatusPage;
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <TooltipProvider>
+      <Toasty>
+        <View />
+      </Toasty>
+    </TooltipProvider>
+  </StrictMode>,
+);

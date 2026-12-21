@@ -6,14 +6,33 @@ const failedAttemptsMap = new Map<string, { count: number; resetAt: number }>();
 export class AuthService {
   public adminPasswordHash?: string;
   private adminPasswordFallback?: string;
-  private sessionSecret: string;
+  private sessionSecret?: string;
+  private db?: D1Database;
   // Set after loading from DB; defaults to 'admin' for backward compatibility
   public adminUsername: string = 'admin';
 
   constructor(env: Env) {
     this.adminPasswordHash = env.ADMIN_PASSWORD_HASH;
-    this.adminPasswordFallback = env.ADMIN_PASSWORD || 'admin123';
-    this.sessionSecret = env.SESSION_SECRET || 'monitorflare-default-secret-key-change-me';
+    this.adminPasswordFallback = env.ADMIN_PASSWORD || undefined;
+    this.sessionSecret = env.SESSION_SECRET || undefined;
+    this.db = env.DB;
+  }
+
+  /**
+   * HMAC key for session tokens: SESSION_SECRET if set, otherwise a random per-install
+   * secret kept in the settings table (created on first use). Never a shared constant.
+   */
+  private async getSessionSecret(): Promise<string> {
+    if (this.sessionSecret) return this.sessionSecret;
+    if (!this.db) throw new Error('No session secret available');
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const fresh = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    // INSERT OR IGNORE keeps the first secret if two requests race.
+    await this.db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('session_secret', ?)").bind(fresh).run();
+    const row = await this.db.prepare("SELECT value FROM settings WHERE key = 'session_secret'").first<{ value: string }>();
+    if (!row?.value) throw new Error('No session secret available');
+    this.sessionSecret = row.value;
+    return row.value;
   }
 
   /**
@@ -32,8 +51,8 @@ export class AuthService {
       const inputHash = await this.hashPassword(password);
       return inputHash === this.adminPasswordHash;
     }
-    // Fallback to plain comparison if ADMIN_PASSWORD_HASH is not configured
-    return password === this.adminPasswordFallback;
+    // Plain ADMIN_PASSWORD only if explicitly configured; there is no default password.
+    return Boolean(this.adminPasswordFallback) && password === this.adminPasswordFallback;
   }
 
   /**
@@ -79,7 +98,7 @@ export class AuthService {
     const encodedPayload = this.base64UrlEncode(JSON.stringify(payload));
     const dataToSign = `${encodedHeader}.${encodedPayload}`;
 
-    const signature = await this.signHMAC(dataToSign, this.sessionSecret);
+    const signature = await this.signHMAC(dataToSign, await this.getSessionSecret());
     return `${dataToSign}.${signature}`;
   }
 
@@ -89,21 +108,13 @@ export class AuthService {
   async verifyToken(token?: string): Promise<boolean> {
     if (!token) return false;
 
-    // Backward compatibility check for base64 fallback token
     try {
       const parts = token.split('.');
-      if (parts.length !== 3) {
-        // Check if legacy token btoa(user:pass)
-        const decoded = atob(token);
-        const [user, pass] = decoded.split(':');
-        if (user === this.adminUsername && (pass === this.adminPasswordFallback || (await this.hashPassword(pass)) === this.adminPasswordHash)) {
-          return true;
-        }
-        return false;
-      }
+      // Only signed JWTs; the old btoa(user:pass) token format is no longer accepted.
+      if (parts.length !== 3) return false;
 
       const [header, payload, signature] = parts;
-      const expectedSignature = await this.signHMAC(`${header}.${payload}`, this.sessionSecret);
+      const expectedSignature = await this.signHMAC(`${header}.${payload}`, await this.getSessionSecret());
 
       if (signature !== expectedSignature) return false;
 

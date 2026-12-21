@@ -7,12 +7,13 @@ import { MonitoringRepository } from '../monitoring/repository';
 import { IncidentsRepository } from '../incidents/repository';
 import { badgeState, badgeSvg, incidentsRss } from './feeds';
 import type { Env } from '@/shared/types';
+import { BUILD_ID } from '@/version.generated';
 
 type View = 'status' | 'uptime' | 'incidents' | 'service' | 'login' | 'admin';
 
 // The UI is a React app (web/) embedded as strings; every page is the same shell with a boot payload.
 function shell(view: View, adminPath: string, title: string, serviceId?: string) {
-  const boot = JSON.stringify({ view, adminPath, serviceId }).replace(/</g, '\\u003c');
+  const boot = JSON.stringify({ view, adminPath, serviceId, build: BUILD_ID }).replace(/</g, '\\u003c');
   const html = `<!doctype html>
 <html lang="en" dir="ltr">
 <head>

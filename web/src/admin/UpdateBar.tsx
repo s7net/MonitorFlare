@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Loader, Text } from '@cloudflare/kumo';
 import { ArrowsClockwiseIcon, CheckCircleIcon, CloudArrowDownIcon, WarningCircleIcon } from '@phosphor-icons/react';
-import { api, errorMessage } from '../api';
+import { api, boot, errorMessage } from '../api';
 
 interface VersionInfo {
   current: string;
@@ -18,6 +18,8 @@ type State =
   | { kind: 'failed'; message: string; info: VersionInfo };
 
 const STEPS = ['Installing the new version', 'Waiting for it to start', 'Updated, reloading'];
+
+const EXPECTED = 'mf-update-expected';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -50,6 +52,7 @@ export function UpdateBar({ canUpdate }: { canUpdate: boolean }) {
       if (installed && running?.build === installed) {
         setState({ kind: 'updating', step: 3, info });
         await sleep(1200);
+        sessionStorage.setItem(EXPECTED, JSON.stringify({ build: installed, tries: 0 }));
         location.reload();
         return;
       }
@@ -58,6 +61,16 @@ export function UpdateBar({ canUpdate }: { canUpdate: boolean }) {
   }, []);
 
   useEffect(() => {
+    // Right after an update some requests still reach servers with the old code, so the reload
+    // can bring the old page back. Reload again until the page itself is the installed build.
+    const expected = JSON.parse(sessionStorage.getItem(EXPECTED) || 'null') as { build: string; tries: number } | null;
+    if (expected && boot.build !== expected.build && expected.tries < 10) {
+      setState({ kind: 'updating', step: 3, info: { current: boot.build ?? '', builtAt: '', latest: expected.build, upToDate: false } });
+      sessionStorage.setItem(EXPECTED, JSON.stringify({ ...expected, tries: expected.tries + 1 }));
+      const timer = setTimeout(() => location.reload(), 2000);
+      return () => clearTimeout(timer);
+    }
+    sessionStorage.removeItem(EXPECTED);
     check();
   }, [check]);
 

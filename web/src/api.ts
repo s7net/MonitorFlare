@@ -2,6 +2,8 @@ export interface Boot {
   view: 'status' | 'uptime' | 'incidents' | 'service' | 'login' | 'admin';
   adminPath: string;
   serviceId?: string;
+  /** Build that served this page (missing on releases before it was added). */
+  build?: string;
 }
 
 export const boot: Boot = (window as any).__MF__ ?? { view: 'status', adminPath: '/manage-x7k9' };

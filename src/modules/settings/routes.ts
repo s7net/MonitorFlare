@@ -1,3 +1,4 @@
+import { updateWorkerFromGithub } from './update';
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
 import { SettingsRepository } from './repository';
@@ -177,85 +178,15 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
         return ResponseHelper.error('Cloudflare API Token not found. Please enter and save your token in Cloudflare Update Authorization section first.', 400);
       }
 
-      // 1. Download latest compiled worker bundle code from GitHub
-      const bundleRes = await fetch('https://raw.githubusercontent.com/s7net/MonitorFlare-installer/main/public/worker-bundle.js');
-      if (!bundleRes.ok) {
-        return ResponseHelper.error('Failed to download latest release bundle from GitHub.', 500);
-      }
-      const bundleCode = await bundleRes.text();
-
-      // 2. Get Account ID
-      let accountId = (settings.cfAccountId || (env as any).CF_ACCOUNT_ID || '').trim();
-      if (!accountId) {
-        const accRes = await fetch('https://api.cloudflare.com/client/v4/accounts', {
-          headers: { Authorization: `Bearer ${apiToken}` },
-        });
-        const accData = (await accRes.json()) as any;
-        if (accData.success && accData.result && accData.result.length > 0) {
-          accountId = accData.result[0].id;
-        } else {
-          return ResponseHelper.error('Could not auto-detect Cloudflare Account ID. Please enter it manually in settings.', 400);
-        }
-      }
-
-      // 3. Determine exact active Worker script name (Settings or Host Header)
       let scriptName = (settings.cfWorkerName || '').trim();
       if (!scriptName) {
-        const host = (headers['host'] || headers['x-forwarded-host'] || '').split(':')[0];
-        scriptName = host.split('.')[0] || '';
+        // <name>.<subdomain>.workers.dev
+        const host = (headers['host'] || '').split(':')[0];
+        if (host.endsWith('.workers.dev')) scriptName = host.split('.')[0];
       }
-
-      // Fallback: search Cloudflare scripts list if host is localhost or custom domain
-      if (!scriptName || scriptName === 'localhost' || scriptName === '127') {
-        const scriptListRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts`, {
-          headers: { Authorization: `Bearer ${apiToken}` },
-        });
-        const scriptListData = (await scriptListRes.json()) as any;
-        if (scriptListData.success && scriptListData.result && scriptListData.result.length > 0) {
-          const match = scriptListData.result.find((s: any) => s.id.startsWith('flare-') || s.id.startsWith('probe-') || s.id.startsWith('monitorflare'));
-          if (match) scriptName = match.id;
-        }
-      }
-
-      // 4. Get script details to preserve D1 DB binding
-      const scriptDetailRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${scriptName}`, {
-        headers: { Authorization: `Bearer ${apiToken}` },
-      });
-      const scriptDetailData = (await scriptDetailRes.json()) as any;
-      let dbBindingId = '';
-      if (scriptDetailData.result && scriptDetailData.result.bindings) {
-        const dbBinding = scriptDetailData.result.bindings.find((b: any) => b.type === 'd1' || b.name === 'DB');
-        if (dbBinding) dbBindingId = dbBinding.id || dbBinding.database_id;
-      }
-
-      // 5. Upload updated script via Cloudflare REST API (Direct server fetch, no proxy!)
-      const formData = new FormData();
-      const metadataObj = {
-        main_module: 'index.js',
-        compatibility_date: '2024-09-23',
-        compatibility_flags: ['nodejs_compat_v2'],
-        bindings: dbBindingId ? [{ name: 'DB', type: 'd1', id: dbBindingId }] : [],
-      };
-
-      formData.append('metadata', new Blob([JSON.stringify(metadataObj)], { type: 'application/json' }));
-      formData.append('index.js', new Blob([bundleCode], { type: 'application/javascript+module' }), 'index.js');
-
-      const uploadRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${scriptName}`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${apiToken}` },
-        body: formData,
-      });
-
-      const uploadData = (await uploadRes.json()) as any;
-      if (uploadRes.ok && uploadData.success) {
-        return {
-          success: true,
-          message: '✓ MonitorFlare upgraded successfully to latest release!',
-          scriptName,
-        };
-      } else {
-        return ResponseHelper.error(uploadData.errors?.[0]?.message || 'Cloudflare API upload failed', 500);
-      }
+      const accountId = (settings.cfAccountId || (env as any).CF_ACCOUNT_ID || '').trim() || undefined;
+      const result = await updateWorkerFromGithub(env.DB, { apiToken, accountId, scriptName });
+      return { success: true, message: 'MonitorFlare updated to the latest release.', scriptName: result.scriptName };
     } catch (err: any) {
       return ResponseHelper.error(err.message || 'System update error', 500);
     }

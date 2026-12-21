@@ -116,7 +116,7 @@ export function StatusPage() {
         ) : (
           <>
             <LayerCard>
-              <LayerCard.Primary className="flex items-center gap-3 px-5 py-4">
+              <LayerCard.Primary className="flex-row items-center gap-3 px-5 py-4">
                 {down.length === 0 ? (
                   <CheckCircleIcon size={28} weight="fill" className="text-kumo-success" />
                 ) : (

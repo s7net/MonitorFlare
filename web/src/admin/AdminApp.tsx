@@ -124,7 +124,7 @@ export function AdminApp() {
             </Sidebar.Group>
           ))}
         </Sidebar.Content>
-        <Sidebar.Footer>
+        <Sidebar.Footer className="h-auto py-2">
           <Sidebar.Menu>
             <Sidebar.MenuButton icon={ArrowSquareOutIcon} tooltip="View status page" href="/" target="_blank">
               View status page

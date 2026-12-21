@@ -9,6 +9,7 @@ assert.equal(markers?.length, 1);
 const [build] = markers;
 let bundle = script;
 let unavailable = false;
+let fallback = 0;
 let uploads = 0;
 const mf = new Miniflare({
   modules: [{ type: 'ESModule', path: 'index.js', contents: script }], compatibilityDate: '2024-09-23', compatibilityFlags: ['nodejs_compat_v2'],
@@ -17,7 +18,12 @@ const mf = new Miniflare({
     const { hostname, pathname } = new URL(request.url);
     if (hostname === 'api.github.com') return unavailable ? new Response('', { status: 403 }) : new Response('a'.repeat(40));
     if (hostname === 'raw.githubusercontent.com') {
-      assert.ok(pathname.includes('/' + 'a'.repeat(40) + '/'));
+      if (pathname.includes('/main/')) {
+        fallback++;
+        assert.equal(new URL(request.url).searchParams.get('current'), build);
+      } else {
+        assert.ok(pathname.includes('/' + 'a'.repeat(40) + '/'));
+      }
       return new Response(bundle);
     }
     if (hostname === 'api.cloudflare.com') {
@@ -81,15 +87,30 @@ try {
   assert.equal((await version()).upToDate, true);
   assert.equal((await update()).buildId, build);
   assert.equal(uploads, 0);
-  bundle = script.replace(build, 'mf-build-123456abcdef');
+  assert.equal(fallback, 0);
+  const { builtAt } = await json('/version');
+  const next = script.replace(build, 'mf-build-123456abcdef');
+  bundle = next.replace(builtAt, new Date(Date.parse(builtAt) + 60000).toISOString());
   assert.equal((await version()).upToDate, false);
   assert.equal((await update()).buildId, 'mf-build-123456abcdef');
   assert.equal(uploads, 1);
   bundle = 'invalid';
   await assert.rejects(version);
   unavailable = true;
+  bundle = script;
+  assert.equal((await version()).upToDate, true);
+  assert.equal((await update()).buildId, build);
+  bundle = next.replace(builtAt, new Date(Date.parse(builtAt) - 60000).toISOString());
+  await assert.rejects(version);
+  await assert.rejects(update);
+  bundle = next;
   await assert.rejects(update);
   assert.equal(uploads, 1);
+  bundle = next.replace(builtAt, new Date(Date.parse(builtAt) + 60000).toISOString());
+  assert.equal((await version()).latest, 'mf-build-123456abcdef');
+  assert.equal((await update()).buildId, 'mf-build-123456abcdef');
+  assert.equal(uploads, 2);
+  assert.ok(fallback >= 7);
   console.log('Local release checks passed', build);
 } finally {
   await mf.dispose();

@@ -1,4 +1,4 @@
-import { BUILD_ID } from '@/version.generated';
+import { BUILD_ID, BUILD_TIME } from '@/version.generated';
 
 const REPO = 's7net/MonitorFlare-installer';
 const BUNDLE_PATH = 'public/worker-bundle.js';
@@ -11,9 +11,12 @@ async function latestCommit(): Promise<string | undefined> {
   try {
     const res = await fetch(`https://api.github.com/repos/${REPO}/commits/main`, {
       headers: { 'User-Agent': 'MonitorFlare', Accept: 'application/vnd.github.sha' },
+      signal: AbortSignal.timeout(5000),
     });
-    const sha = (await res.text()).trim();
-    if (res.ok && /^[0-9a-f]{40}$/.test(sha)) return sha;
+    if (!res.ok) return undefined;
+    const body = (await res.text()).trim();
+    const sha = body.startsWith('{') ? JSON.parse(body).sha : body;
+    if (typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha)) return sha;
   } catch {}
   return undefined;
 }
@@ -24,16 +27,39 @@ export interface Release {
   commit?: string;
 }
 
-export async function fetchLatestRelease(): Promise<Release> {
-  const commit = await latestCommit();
-  if (!commit) throw new Error('Unable to verify the latest GitHub commit. Try again later.');
-  const url = `https://raw.githubusercontent.com/${REPO}/${commit}/${BUNDLE_PATH}`;
-  const res = await fetch(url);
+async function downloadRelease(commit?: string): Promise<Release> {
+  // A new build must never reuse the previous build's cached branch response.
+  const url = new URL(`https://raw.githubusercontent.com/${REPO}/${commit ?? 'main'}/${BUNDLE_PATH}`);
+  if (!commit) {
+    url.searchParams.set('current', BUILD_ID);
+    url.searchParams.set('minute', String(Math.floor(Date.now() / 60000)));
+  }
+  const res = await fetch(url.toString(), { signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`Could not download the release bundle (HTTP ${res.status})`);
   const code = await res.text();
   const ids = code.match(/mf-build-[0-9a-f]{12}/g);
   if (ids?.length !== 1) throw new Error('Invalid release build ID');
-  return { code, buildId: ids[0], commit };
+  const buildId = ids[0];
+  if (buildId !== BUILD_ID) {
+    // Both the commit endpoint and the branch URL can lag a deployment.
+    const timestamp = code.match(/^var BUILD_TIME = "([^"]+)";/m)?.[1];
+    if (!timestamp || !(Date.parse(timestamp) > Date.parse(BUILD_TIME))) {
+      throw new Error('Release metadata is missing or older than the running build. Check again shortly.');
+    }
+  }
+  return { code, buildId, commit };
+}
+
+export async function fetchLatestRelease(): Promise<Release> {
+  const commit = await latestCommit();
+  if (commit) {
+    try {
+      return await downloadRelease(commit);
+    } catch {
+      // Retry against the same repository when the pinned file is stale or unavailable.
+    }
+  }
+  return downloadRelease();
 }
 
 const CF = 'https://api.cloudflare.com/client/v4';

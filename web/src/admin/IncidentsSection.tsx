@@ -66,7 +66,7 @@ function IncidentDialog({
           <form id="incident-form" onSubmit={submit} className="grid gap-4">
             {error && <Banner variant="error" size="sm" description={error} />}
             <Input label="Title" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Scheduled maintenance" />
-            <InputArea label="Message" required minRows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
+            <InputArea label="Message" required autoResize minRows={4} maxRows={12} value={message} onChange={(e) => setMessage(e.target.value)} />
             <Select label="Severity" value={severity} onValueChange={(v) => setSeverity((v as Incident['severity']) ?? 'warning')} items={SEVERITY} />
             <Checkbox label="Show on the status page" checked={isActive} onCheckedChange={(v) => setIsActive(Boolean(v))} />
           </form>

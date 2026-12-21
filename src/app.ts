@@ -6,6 +6,7 @@ import { authRoutes } from '@/modules/auth';
 import { settingsRoutes } from '@/modules/settings/routes';
 import { incidentRoutes } from '@/modules/incidents/routes';
 import { uiRoutes } from '@/modules/ui';
+import { maintenanceRoutes } from '@/modules/maintenance';
 import type { Env } from '@/shared/types';
 
 export const createApp = (env: Env) =>
@@ -24,4 +25,5 @@ export const createApp = (env: Env) =>
     .use(notificationRoutes)
     .use(settingsRoutes)
     .use(incidentRoutes)
+    .use(maintenanceRoutes)
     .use(uiRoutes);

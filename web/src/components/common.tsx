@@ -2,6 +2,7 @@ import { Badge, Button, Tooltip } from '@cloudflare/kumo';
 import { DesktopIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 import type { HealthCheck, Service } from '../types';
 import { useTheme, type ThemeMode } from '../theme';
+import { locale, ms, phrases, t } from '../i18n';
 
 const NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dark: 'system' };
 const ICON = { system: DesktopIcon, light: SunIcon, dark: MoonIcon };
@@ -26,26 +27,27 @@ export function ThemeToggle() {
 }
 
 export function StatusBadge({ status }: { status?: Service['lastStatus'] }) {
-  if (!status) return <Badge variant="neutral" appearance="dot">Pending</Badge>;
+  if (!status) return <Badge variant="neutral" appearance="dot">{t('Pending')}</Badge>;
+  if (status === 'maintenance') return <Badge variant="info" appearance="dot">{t('Maintenance')}</Badge>;
   return status === 'healthy' ? (
-    <Badge variant="success" appearance="dot">Operational</Badge>
+    <Badge variant="success" appearance="dot">{t('Operational')}</Badge>
   ) : (
-    <Badge variant="error" appearance="dot">Down</Badge>
+    <Badge variant="error" appearance="dot">{t('Down')}</Badge>
   );
 }
 
 export function formatTime(value?: string | number | Date | null) {
-  if (!value) return 'Never';
-  return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  if (!value) return t('Never');
+  return new Date(value).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export function timeAgo(value?: string | number | Date | null) {
-  if (!value) return 'never';
+  if (!value) return t('never');
   const seconds = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.round(seconds / 3600)}h ago`;
-  return `${Math.round(seconds / 86400)}d ago`;
+  if (seconds < 60) return phrases.ago(seconds, 's');
+  if (seconds < 3600) return phrases.ago(Math.round(seconds / 60), 'm');
+  if (seconds < 86400) return phrases.ago(Math.round(seconds / 3600), 'h');
+  return phrases.ago(Math.round(seconds / 86400), 'd');
 }
 
 /** One bar per check, oldest on the left; empty slots pad to `slots` so rows line up. */
@@ -60,7 +62,7 @@ export function UptimeBars({ checks, slots = 90 }: { checks: HealthCheck[]; slot
       {recent.map((c) => (
         <span
           key={c.id}
-          title={`${formatTime(c.timestamp)} · ${c.status} · ${c.responseTime} ms${c.error ? ` · ${c.error}` : ''}`}
+          title={`${formatTime(c.timestamp)} · ${t(c.status)} · ${ms(c.responseTime)}${c.error ? ` · ${c.error}` : ''}`}
           className={`flex-1 rounded-sm ${c.status === 'healthy' ? 'bg-kumo-success' : 'bg-kumo-danger'}`}
         />
       ))}
@@ -72,7 +74,7 @@ export function UptimeBars({ checks, slots = 90 }: { checks: HealthCheck[]; slot
 export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
   const points = checks.slice(0, 90).reverse();
   if (points.length < 2) {
-    return <p className="py-10 text-center text-sm text-kumo-subtle">Not enough checks yet to draw a chart.</p>;
+    return <p className="py-10 text-center text-sm text-kumo-subtle">{t('Not enough checks yet to draw a chart.')}</p>;
   }
   const width = 800;
   const height = 160;
@@ -81,7 +83,7 @@ export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
   const y = (v: number) => height - (v / max) * (height - 8) - 4;
   const line = points.map((c, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(c.responseTime).toFixed(1)}`).join(' ');
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-1.5" dir="ltr">
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-40 w-full" aria-label="Response time chart">
         <path d={`${line} L${width},${height} L0,${height} Z`} className="fill-kumo-brand/10" />
         <path d={line} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={2} className="stroke-kumo-brand" />
@@ -91,7 +93,7 @@ export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
       </svg>
       <div className="flex justify-between text-xs text-kumo-subtle">
         <span>{formatTime(points[0].timestamp)}</span>
-        <span>Peak {max} ms</span>
+        <span>{phrases.peak(max)}</span>
         <span>{formatTime(points[points.length - 1].timestamp)}</span>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import { getSetting, setSetting } from '@/shared/kv';
+
 const REPO = 's7net/MonitorFlare-installer';
 const BUNDLE_PATH = 'public/worker-bundle.js';
 
@@ -38,16 +40,6 @@ async function sha256(text: string): Promise<string> {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Hash of the bundle last installed by an update, so the cron can skip unchanged releases. */
-async function getAppliedHash(db: D1Database): Promise<string | undefined> {
-  const row = await db.prepare("SELECT value FROM settings WHERE key = 'applied_bundle_hash'").first<{ value: string }>();
-  return row?.value;
-}
-
-async function setAppliedHash(db: D1Database, hash: string): Promise<void> {
-  await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('applied_bundle_hash', ?)").bind(hash).run();
-}
-
 /**
  * Replaces the Worker script with the latest bundle from GitHub, keeping its D1 binding,
  * compatibility date and flags. With onlyIfChanged, does nothing when the bundle hash
@@ -65,7 +57,7 @@ export async function updateWorkerFromGithub(
   if (!bundleRes.ok) throw new Error(`Could not download the release bundle (HTTP ${bundleRes.status})`);
   const bundleCode = await bundleRes.text();
   const hash = await sha256(bundleCode);
-  if (onlyIfChanged && hash === (await getAppliedHash(db))) return { updated: false, scriptName };
+  if (onlyIfChanged && hash === (await getSetting(db, 'applied_bundle_hash'))) return { updated: false, scriptName };
 
   let accountId = target.accountId;
   if (!accountId) {
@@ -103,6 +95,6 @@ export async function updateWorkerFromGithub(
     throw new Error(upload?.errors?.[0]?.message || `Upload failed (HTTP ${uploadRes.status})`);
   }
 
-  await setAppliedHash(db, hash);
+  await setSetting(db, 'applied_bundle_hash', hash);
   return { updated: true, scriptName };
 }

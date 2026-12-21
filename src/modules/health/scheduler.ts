@@ -8,6 +8,12 @@ import { HealthChecker } from './checker';
 import { NotificationService } from '../notifications/service';
 import type { Env } from '@/shared/types';
 import { updateWorkerFromGithub } from '../settings/update';
+import { listWindows } from '../maintenance';
+import { checkCertificates } from './ssl';
+import { claimPeriodic } from '@/shared/kv';
+
+const HOUR = 60 * 60 * 1000;
+const RETENTION_DAYS = 30;
 
 export class HealthScheduler {
   constructor(private env: Env) {}
@@ -24,7 +30,8 @@ export class HealthScheduler {
 
     const settings = await settingsRepo.getAllSettings();
     const notificationService = new NotificationService(notificationRepo, this.env, settings);
-    const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings);
+    const maintenance = await listWindows(this.env.DB);
+    const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance);
 
     const services = await monitoringRepo.getAllServices();
     console.log(`[CRON] Checking ${services.length} service(s)...`);
@@ -34,6 +41,25 @@ export class HealthScheduler {
         healthChecker.checkService(service, settings.baseUrl || '')
       )
     );
+
+    // Keep 30 days of check history (hourly, so the delete does not run every minute).
+    if (await claimPeriodic(this.env.DB, 'cleanup_last_run', HOUR)) {
+      try {
+        const removed = await healthRepo.deleteOlderThan(RETENTION_DAYS);
+        if (removed) console.log(`[CRON] Removed ${removed} check(s) older than ${RETENTION_DAYS} days`);
+      } catch (err) {
+        console.error('[CRON] History cleanup failed:', err);
+      }
+    }
+
+    // SSL certificate expiry, twice a day.
+    if (services.some((s) => s.sslCheck) && (await claimPeriodic(this.env.DB, 'ssl_last_run', 12 * HOUR))) {
+      try {
+        await checkCertificates(this.env.DB, services, notificationService, settings.baseUrl || '');
+      } catch (err) {
+        console.error('[CRON] SSL check failed:', err);
+      }
+    }
 
     // Check auto-backup to Telegram if enabled
     if (settings.autoBackupTelegram) {
@@ -73,7 +99,7 @@ export class HealthScheduler {
     }
 
     // Auto-update from GitHub: hourly, and only when the published bundle changed.
-    if (settings.autoUpdateGithub && settings.cfApiToken && new Date().getUTCMinutes() === 0) {
+    if (settings.autoUpdateGithub && settings.cfApiToken && (await claimPeriodic(this.env.DB, 'update_last_run', HOUR))) {
       try {
         const result = await updateWorkerFromGithub(this.env.DB, {
           apiToken: settings.cfApiToken.trim(),

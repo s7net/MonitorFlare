@@ -1,4 +1,4 @@
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, lt } from 'drizzle-orm';
 import type { Database } from '@/shared/database';
 import { healthChecks } from '@/shared/database/schema';
 import type { HealthCheck } from '@/shared/types';
@@ -68,5 +68,12 @@ export class HealthRepository {
 
     const healthyCount = checks.filter(c => c.status === 'healthy').length;
     return (healthyCount / checks.length) * 100;
+  }
+
+  /** Deletes checks older than `days`; returns how many rows were removed. */
+  async deleteOlderThan(days: number): Promise<number> {
+    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const result = await this.db.delete(healthChecks).where(lt(healthChecks.timestamp, cutoff)).run();
+    return (result as any)?.meta?.changes ?? 0;
   }
 }

@@ -7,6 +7,7 @@ export class AuthService {
   public adminPasswordHash?: string;
   private adminPasswordFallback?: string;
   private sessionSecret?: string;
+  private envSessionSecret?: string;
   private db?: D1Database;
   // Set after loading from DB; defaults to 'admin' for backward compatibility
   public adminUsername: string = 'admin';
@@ -15,6 +16,7 @@ export class AuthService {
     this.adminPasswordHash = env.ADMIN_PASSWORD_HASH;
     this.adminPasswordFallback = env.ADMIN_PASSWORD || undefined;
     this.sessionSecret = env.SESSION_SECRET || undefined;
+    this.envSessionSecret = env.SESSION_SECRET || undefined;
     this.db = env.DB;
   }
 
@@ -44,6 +46,16 @@ export class AuthService {
     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  /**
+   * Signs out every session by replacing the stored per-install secret. A SESSION_SECRET
+   * set as a Worker secret cannot be changed from here, so existing sessions stay valid then.
+   */
+  async rotateSessionSecret(): Promise<void> {
+    if (this.envSessionSecret || !this.db) return;
+    await this.db.prepare("DELETE FROM settings WHERE key = 'session_secret'").run();
+    this.sessionSecret = undefined;
   }
 
   async verifyPassword(password: string): Promise<boolean> {

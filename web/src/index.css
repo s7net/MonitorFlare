@@ -4,3 +4,11 @@
 
 html, body, #root { min-height: 100%; }
 body { background: var(--color-kumo-canvas, var(--color-kumo-base)); }
+
+/* Persian status page (lang is set by the Worker from the status_language setting). */
+html[lang='fa'] {
+  --font-sans: 'Vazirmatn', Tahoma, sans-serif;
+}
+html[lang='fa'] body {
+  font-family: 'Vazirmatn', Tahoma, sans-serif;
+}

@@ -111,6 +111,24 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     return { success: true, token };
   })
 
+  // Admin: change password. Needs the current one; signs out other sessions and returns a new token.
+  .post('/admin/password', async ({ headers, body, authService, settingsRepository }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) {
+      return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+    }
+    const { currentPassword = '', newPassword = '' } = (body || {}) as { currentPassword?: string; newPassword?: string };
+    const fail = (error: string, status = 400) =>
+      new Response(JSON.stringify({ success: false, error }), { status, headers: { 'Content-Type': 'application/json' } });
+
+    if (!(await authService.verifyPassword(currentPassword))) return fail('Current password is incorrect', 403);
+    if (newPassword.length < 8) return fail('The new password must be at least 8 characters');
+    if (newPassword === currentPassword) return fail('The new password must be different');
+
+    await settingsRepository.updateSettings({ adminPasswordHash: await authService.hashPassword(newPassword) });
+    await authService.rotateSessionSecret();
+    return { success: true, token: await authService.createToken(authService.adminUsername) };
+  })
+
   .get('/auth/verify', async ({ headers, authService }) => {
     const isValid = await authService.verifyCookie(headers.cookie);
     return { valid: isValid };

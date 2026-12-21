@@ -21,7 +21,7 @@ export interface Service {
   maxRetries?: number;
   consecutiveFails?: number;
   lastCheckedAt?: string | null;
-  lastStatus?: 'healthy' | 'unhealthy' | null;
+  lastStatus?: 'healthy' | 'unhealthy' | 'maintenance' | null;
   uptime?: number;
   createdAt: string;
 }
@@ -63,6 +63,7 @@ export interface PublicSettings {
   checkInterval: number;
   customCss?: string;
   customJs?: string;
+  statusLanguage?: 'en' | 'fa';
 }
 
 export interface Settings extends PublicSettings {
@@ -78,5 +79,23 @@ export interface Settings extends PublicSettings {
   cfAccountId?: string;
   cfWorkerName?: string;
   corsProxyUrl?: string;
+  reminderMinutes?: number;
   autoUpdateGithub?: boolean;
+}
+
+export interface MaintenanceWindow {
+  id: string;
+  title: string;
+  message: string;
+  startAt: string;
+  endAt: string;
+  /** Empty means every service. */
+  serviceIds: string[];
+}
+
+export interface SslStatus {
+  expiresAt?: string;
+  issuer?: string;
+  error?: string;
+  checkedAt: string;
 }

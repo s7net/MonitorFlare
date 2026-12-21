@@ -12,6 +12,7 @@ import {
   ShieldCheckIcon,
   SignOutIcon,
   TextAaIcon,
+  WrenchIcon,
 } from '@phosphor-icons/react';
 import { api, boot, errorMessage } from '../api';
 import type { Settings } from '../types';
@@ -21,6 +22,7 @@ import { ServicesSection } from './ServicesSection';
 import { TesterSection } from './TesterSection';
 import { NotificationsSection } from './NotificationsSection';
 import { IncidentsSection } from './IncidentsSection';
+import { MaintenanceSection } from './MaintenanceSection';
 import { AppearanceSection, TemplatesSection } from './SettingsSections';
 import { SecuritySection } from './SecuritySection';
 import { BackupSection } from './BackupSection';
@@ -43,6 +45,7 @@ type SectionDef = {
 const SECTIONS: SectionDef[] = [
   { id: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: () => <ServicesSection /> },
   { id: 'incidents', label: 'Incidents', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
+  { id: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
   { id: 'tester', label: 'Test a check', icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
   { id: 'notifications', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
   { id: 'templates', label: 'Alert templates', icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },

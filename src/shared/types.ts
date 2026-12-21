@@ -32,7 +32,7 @@ export interface Service {
   maxRetries?: number;
   consecutiveFails?: number;
   lastCheckedAt?: Date | null;
-  lastStatus?: 'healthy' | 'unhealthy' | null;
+  lastStatus?: 'healthy' | 'unhealthy' | 'maintenance' | null;
   createdAt: Date;
 }
 
@@ -140,4 +140,8 @@ export interface SystemSettings {
   cfWorkerName?: string;
   corsProxyUrl?: string;
   autoUpdateGithub?: boolean;
+  /** Minutes between "still down" reminders; 0 turns them off. */
+  reminderMinutes?: number;
+  /** Language of the public status page. */
+  statusLanguage?: 'en' | 'fa';
 }

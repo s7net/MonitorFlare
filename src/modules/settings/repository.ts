@@ -71,6 +71,8 @@ export class SettingsRepository {
         cfWorkerName: map.get('cf_worker_name') || '',
         corsProxyUrl: map.get('cors_proxy_url') || 'https://monitorflare-cors-proxy.glynet.org',
         autoUpdateGithub: map.get('auto_update_github') === 'true',
+        reminderMinutes: parseInt(map.get('reminder_minutes') || '0', 10) || 0,
+        statusLanguage: map.get('status_language') === 'fa' ? 'fa' : 'en',
       };
     } catch {
       return DEFAULT_SETTINGS;
@@ -103,6 +105,8 @@ export class SettingsRepository {
       cfWorkerName: 'cf_worker_name',
       corsProxyUrl: 'cors_proxy_url',
       autoUpdateGithub: 'auto_update_github',
+      reminderMinutes: 'reminder_minutes',
+      statusLanguage: 'status_language',
     };
 
     for (const [prop, val] of Object.entries(newSettings)) {

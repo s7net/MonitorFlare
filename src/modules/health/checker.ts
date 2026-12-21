@@ -3,16 +3,29 @@ import type { HealthRepository } from './repository';
 import type { MonitoringRepository } from '../monitoring/repository';
 import type { NotificationService } from '../notifications/service';
 import { GlobalpingClient } from './globalping';
+import { activeWindowFor, type MaintenanceWindow } from '../maintenance';
 
 export class HealthChecker {
   constructor(
     private healthRepository: HealthRepository,
     private monitoringRepository: MonitoringRepository,
     private notificationService: NotificationService,
-    private settings: SystemSettings
+    private settings: SystemSettings,
+    private maintenance: MaintenanceWindow[] = []
   ) {}
 
   async checkService(service: Service, baseUrl: string): Promise<void> {
+    // During maintenance: no check, no history (uptime is unaffected) and no alerts. Afterwards the
+    // previous status is 'maintenance', so a service still down gets a fresh down alert.
+    if (activeWindowFor(this.maintenance, service.id)) {
+      await this.monitoringRepository.updateService(service.id, {
+        lastStatus: 'maintenance',
+        consecutiveFails: 0,
+        ...(service.checkType === 'heartbeat' ? {} : { lastCheckedAt: new Date() }),
+      });
+      return;
+    }
+
     let isHealthy = false;
     let responseTime = 0;
     let statusCode: number | undefined;
@@ -134,6 +147,19 @@ export class HealthChecker {
         this.settings.downTemplate,
         baseUrl
       );
+    } else if (currentStatus === 'unhealthy' && this.settings.reminderMinutes) {
+      // Cron runs every minute, so failures past the alert threshold count minutes since the down alert.
+      const minutesDown = consecutiveFails - maxRetries;
+      if (minutesDown > 0 && minutesDown % this.settings.reminderMinutes === 0) {
+        console.log(`[ALERT REMINDER] ${service.name} still down (${minutesDown} min)`);
+        await this.notificationService.sendAlert(
+          'down',
+          service,
+          { responseTime, statusCode, error: `Still down for ${formatDuration(minutesDown)}. ${errorMsg || ''}`.trim(), region },
+          `🔁 *STILL DOWN* for ${formatDuration(minutesDown)}\n\n${this.settings.downTemplate}`,
+          baseUrl
+        );
+      }
     } else if (isHealthy && previousStatus === 'unhealthy') {
       console.log(`[ALERT RECOVERY] ${service.name} has RECOVERED immediately!`);
       await this.notificationService.sendAlert(
@@ -145,4 +171,11 @@ export class HealthChecker {
       );
     }
   }
+}
+
+function formatDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
 }

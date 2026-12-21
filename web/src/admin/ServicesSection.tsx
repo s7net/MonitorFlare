@@ -16,7 +16,7 @@ import {
 } from '@cloudflare/kumo';
 import { DownloadSimpleIcon, FlaskIcon, PlusIcon, PulseIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
-import type { CheckType, Service } from '../types';
+import type { CheckType, Service, SslStatus } from '../types';
 import { StatusBadge, timeAgo } from '../components/common';
 import { ConfirmButton, PageHeader, toInt, useToast } from './ui';
 import { TestResult, type CheckResult } from './TesterSection';
@@ -45,6 +45,7 @@ interface Form {
   heartbeatInterval: string;
   checkRegions: string;
   showUrl: boolean;
+  sslCheck: boolean;
 }
 
 const EMPTY: Form = {
@@ -62,6 +63,7 @@ const EMPTY: Form = {
   heartbeatInterval: '300',
   checkRegions: '',
   showUrl: true,
+  sslCheck: false,
 };
 
 const toForm = (s: Service): Form => ({
@@ -79,6 +81,7 @@ const toForm = (s: Service): Form => ({
   heartbeatInterval: String(s.heartbeatInterval || 300),
   checkRegions: Array.isArray(s.checkRegions) ? s.checkRegions.join(', ') : s.checkRegions || '',
   showUrl: Boolean(s.showUrl),
+  sslCheck: Boolean(s.sslCheck),
 });
 
 function ServiceDialog({
@@ -137,6 +140,7 @@ function ServiceDialog({
     heartbeatInterval: toInt(form.heartbeatInterval, 300),
     checkRegions: form.checkRegions,
     showUrl: form.showUrl,
+    sslCheck: !isHeartbeat && form.sslCheck,
   });
 
   const submit = async (e: FormEvent) => {
@@ -286,6 +290,23 @@ function ServiceDialog({
                   checked={form.showUrl}
                   onCheckedChange={(v) => set('showUrl', Boolean(v))}
                 />
+                <Checkbox
+                  label="Alert before the SSL certificate expires (14, 7, 3 and 1 days ahead)"
+                  checked={form.sslCheck}
+                  disabled={!/^https:\/\//i.test(form.url.trim())}
+                  onCheckedChange={(v) => set('sslCheck', Boolean(v))}
+                />
+                {service && (
+                  <div className="grid gap-1.5">
+                    <Text bold size="sm">Status badge</Text>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <img src={`/badge/${service.id}.svg`} alt="" className="h-5" />
+                      <div className="min-w-0 flex-1">
+                        <ClipboardText text={`[![${service.name}](${location.origin}/badge/${service.id}.svg)](${location.origin}/monitoring/${service.id})`} />
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div className="grid gap-3">
                   <div>
                     <Button icon={<FlaskIcon />} onClick={runTest} loading={testing} disabled={!form.url.trim()}>
@@ -308,15 +329,43 @@ function ServiceDialog({
   );
 }
 
+function SslLine({ status, onCheck }: { status?: SslStatus; onCheck: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    await onCheck();
+    setBusy(false);
+  };
+  const days = status?.expiresAt ? Math.floor((Date.parse(status.expiresAt) - Date.now()) / 86_400_000) : null;
+  return (
+    <div className="flex items-center gap-2">
+      {days === null ? (
+        <Text variant="secondary" size="xs">{status?.error ? `SSL: ${status.error}` : 'SSL: not checked yet'}</Text>
+      ) : (
+        <Text size="xs" variant={days <= 14 ? 'error' : 'secondary'}>
+          {days < 0 ? 'SSL certificate expired' : `SSL expires in ${days} days`}
+        </Text>
+      )}
+      <Button size="xs" variant="ghost" loading={busy} onClick={run}>Check now</Button>
+    </div>
+  );
+}
+
 export function ServicesSection() {
   const toast = useToast();
   const [services, setServices] = useState<Service[] | null>(null);
+  const [ssl, setSsl] = useState<Record<string, SslStatus>>({});
   const [editing, setEditing] = useState<Service | null>(null);
   const [open, setOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setServices(await api<Service[]>('/api/services'));
+      const [list, certs] = await Promise.all([
+        api<Service[]>('/api/services'),
+        api<Record<string, SslStatus>>('/api/admin/ssl').catch(() => ({})),
+      ]);
+      setServices(list);
+      setSsl(certs);
     } catch (err) {
       toast.error('Could not load services', errorMessage(err));
       setServices((s) => s ?? []);
@@ -330,6 +379,16 @@ export function ServicesSection() {
   const openDialog = (s: Service | null) => {
     setEditing(s);
     setOpen(true);
+  };
+
+  const checkSsl = async (s: Service) => {
+    try {
+      const status = await api<SslStatus>(`/api/admin/ssl/${s.id}/check`, { method: 'POST' });
+      setSsl((m) => ({ ...m, [s.id]: status }));
+      if (status.error) toast.error('Certificate check failed', status.error);
+    } catch (err) {
+      toast.error('Certificate check failed', errorMessage(err));
+    }
   };
 
   const remove = async (s: Service) => {
@@ -393,6 +452,7 @@ export function ServicesSection() {
                       <Text variant="mono-secondary" truncate>
                         {s.checkType === 'heartbeat' ? `heartbeat/${s.heartbeatToken ?? ''}` : s.url}
                       </Text>
+                      {s.sslCheck && <SslLine status={ssl[s.id]} onCheck={() => checkSsl(s)} />}
                     </div>
                   </Table.Cell>
                   <Table.Cell>

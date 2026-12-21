@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Banner, Button, Input, LayerCard, Text } from '@cloudflare/kumo';
 import { LockKeyIcon, WarningCircleIcon } from '@phosphor-icons/react';
-import { api, boot, errorMessage } from '../api';
+import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { ThemeToggle } from '../components/common';
 
 function setSession(token: string) {
-  document.cookie =
-    `auth=${token};path=/;max-age=86400;SameSite=Strict` + (location.protocol === 'https:' ? ';Secure' : '');
+  setAuthCookie(token);
   location.href = boot.adminPath;
 }
 

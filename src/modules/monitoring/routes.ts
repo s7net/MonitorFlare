@@ -5,6 +5,9 @@ import { MonitoringService } from './service';
 import { HealthRepository } from '../health/repository';
 import { AuthService } from '../auth/service';
 import { GlobalpingClient } from '../health/globalping';
+import { checkCertificates, listSslStatus } from '../health/ssl';
+import { NotificationRepository } from '../notifications/repository';
+import { NotificationService } from '../notifications/service';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
 
@@ -215,7 +218,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
         const uptime = await healthRepository.calculateUptime(s.id);
         const latestChecks = await healthRepository.getHealthChecks(s.id, 1);
         const latestCheck = latestChecks && latestChecks.length > 0 ? latestChecks[0] : null;
-        const currentLastStatus = latestCheck ? latestCheck.status : (s.lastStatus || 'healthy');
+        const currentLastStatus = s.lastStatus === 'maintenance' ? 'maintenance' : latestCheck ? latestCheck.status : (s.lastStatus || 'healthy');
         const displayUrl = s.showUrl ? s.url : undefined;
 
         return {
@@ -314,4 +317,27 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
         500
       );
     }
+  })
+
+  // Admin: last SSL certificate check per service
+  .get('/admin/ssl', async ({ headers, store, authService }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    return listSslStatus((store as unknown as Env).DB);
+  })
+
+  // Admin: check one service's certificate now
+  .post('/admin/ssl/:id/check', async ({ headers, params, store, authService, monitoringService }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const env = store as unknown as Env;
+    const services = await monitoringService.getAllServices();
+    const service = services.find((s) => s.id === params.id);
+    if (!service) return ResponseHelper.error('Service not found', 404);
+    if (!service.sslCheck || !/^https:\/\//i.test(service.url)) {
+      return ResponseHelper.error('Turn on the SSL check for an https:// URL first', 400);
+    }
+    const db = createDatabase(env.DB);
+    const settings = await new (await import('../settings/repository')).SettingsRepository(db).getAllSettings();
+    const notifications = new NotificationService(new NotificationRepository(db), env, settings);
+    const all = await checkCertificates(env.DB, services, notifications, settings.baseUrl || '', service.id);
+    return all[service.id];
   });

@@ -10,6 +10,23 @@ import { AuthService } from '../auth/service';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
 
+// Secrets that never go to the browser, and fields with their own verified routes
+// (password: /admin/password, 2FA: /admin/2fa/*). Backup/restore still carries them.
+const HIDDEN = ['adminPasswordHash', 'totpSecret'] as const;
+const PROTECTED = ['adminPasswordHash', 'totpSecret', 'totpEnabled'] as const;
+
+function withoutSecrets<T extends object>(settings: T) {
+  const copy: any = { ...settings };
+  for (const key of HIDDEN) delete copy[key];
+  return copy as Omit<T, (typeof HIDDEN)[number]>;
+}
+
+function writable(body: unknown) {
+  const copy: any = { ...((body as object) || {}) };
+  for (const key of PROTECTED) delete copy[key];
+  return copy;
+}
+
 export const settingsRoutes = new Elysia({ prefix: '/api' })
   .derive(({ store }) => {
     const env = store as unknown as Env;
@@ -42,6 +59,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       checkInterval: s.checkInterval,
       customCss: s.customCss,
       customJs: s.customJs,
+      statusLanguage: s.statusLanguage,
     };
   })
 
@@ -49,7 +67,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
   .get('/admin/settings', async ({ headers, settingsRepo, authService }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
-    return await settingsRepo.getAllSettings();
+    return withoutSecrets(await settingsRepo.getAllSettings());
   })
 
   // Admin: Update settings (Supports both PUT and POST methods)
@@ -57,15 +75,15 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
-    const updated = await settingsRepo.updateSettings(body as any);
-    return { success: true, settings: updated };
+    const updated = await settingsRepo.updateSettings(writable(body));
+    return { success: true, settings: withoutSecrets(updated) };
   })
   .post('/admin/settings', async ({ headers, body, settingsRepo, authService }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
-    const updated = await settingsRepo.updateSettings(body as any);
-    return { success: true, settings: updated };
+    const updated = await settingsRepo.updateSettings(writable(body));
+    return { success: true, settings: withoutSecrets(updated) };
   })
 
   // Admin: Export backup JSON

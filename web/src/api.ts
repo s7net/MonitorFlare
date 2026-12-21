@@ -2,6 +2,7 @@ export interface Boot {
   view: 'status' | 'service' | 'login' | 'admin';
   adminPath: string;
   serviceId?: string;
+  lang?: 'en' | 'fa';
 }
 
 export const boot: Boot = (window as any).__MF__ ?? { view: 'status', adminPath: '/manage-x7k9' };
@@ -34,3 +35,7 @@ export async function api<T = any>(path: string, options: RequestInit & { json?:
 }
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+export function setAuthCookie(token: string) {
+  document.cookie = `auth=${token};path=/;max-age=86400;SameSite=Strict` + (location.protocol === 'https:' ? ';Secure' : '');
+}

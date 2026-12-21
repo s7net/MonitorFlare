@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { Button, Input, InputArea, Text } from '@cloudflare/kumo';
+import { Button, ClipboardText, Input, InputArea, Select, Text } from '@cloudflare/kumo';
 import type { SettingsProps } from './AdminApp';
 import { PageHeader, Section } from './ui';
 
 export function AppearanceSection({ settings, save }: SettingsProps) {
   const [brandName, setBrandName] = useState(settings.brandName || '');
   const [brandLogoUrl, setBrandLogoUrl] = useState(settings.brandLogoUrl || '');
+  const [statusLanguage, setStatusLanguage] = useState<'en' | 'fa'>(settings.statusLanguage === 'fa' ? 'fa' : 'en');
   const [customCss, setCustomCss] = useState(settings.customCss || '');
   const [customJs, setCustomJs] = useState(settings.customJs || '');
   const [busy, setBusy] = useState<string | null>(null);
@@ -21,7 +22,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
     <>
       <PageHeader title="Status page" description="Branding and custom code for the public status page." />
       <div className="grid gap-8">
-        <form onSubmit={submit('brand', { brandName: brandName.trim(), brandLogoUrl: brandLogoUrl.trim() })}>
+        <form onSubmit={submit('brand', { brandName: brandName.trim(), brandLogoUrl: brandLogoUrl.trim(), statusLanguage })}>
           <Section
             title="Branding"
             footer={<Button type="submit" variant="primary" loading={busy === 'brand'}>Save branding</Button>}
@@ -36,9 +37,39 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
                 onChange={(e) => setBrandLogoUrl(e.target.value)}
                 placeholder="https://example.com/logo.png"
               />
+              <Select
+                label="Language"
+                value={statusLanguage}
+                onValueChange={(v) => setStatusLanguage(v === 'fa' ? 'fa' : 'en')}
+                items={{ en: 'English', fa: 'فارسی (راست‌به‌چپ)' }}
+                description="For the public status and service pages. The admin panel stays in English."
+              />
             </div>
           </Section>
         </form>
+
+        <Section
+          title="Badges and feed"
+          description="Show the current status in a README or on your site, and follow incidents in a feed reader."
+        >
+          <div className="grid gap-1.5">
+            <Text bold size="sm">Overall status badge</Text>
+            <ClipboardText text={`${location.origin}/badge.svg`} />
+            <img src="/badge.svg" alt="Status badge preview" className="h-5 self-start" />
+          </div>
+          <div className="grid gap-1.5">
+            <Text bold size="sm">Markdown</Text>
+            <ClipboardText text={`[![Status](${location.origin}/badge.svg)](${location.origin}/)`} />
+          </div>
+          <Text variant="secondary" size="sm">
+            Each service has its own badge too; copy it from the service's edit dialog. Add{' '}
+            <span className="font-mono text-[0.9em]">?label=API</span> to change the label.
+          </Text>
+          <div className="grid gap-1.5">
+            <Text bold size="sm">Incidents RSS feed</Text>
+            <ClipboardText text={`${location.origin}/incidents.rss`} />
+          </div>
+        </Section>
 
         <form onSubmit={submit('code', { customCss, customJs })}>
           <Section
@@ -49,7 +80,9 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
             <InputArea
               label="Custom CSS"
               required={false}
-              minRows={5}
+              autoResize
+              minRows={6}
+              maxRows={20}
               className="font-mono text-[13px]"
               value={customCss}
               onChange={(e) => setCustomCss(e.target.value)}
@@ -58,7 +91,9 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
             <InputArea
               label="Custom JavaScript"
               required={false}
-              minRows={5}
+              autoResize
+              minRows={6}
+              maxRows={20}
               className="font-mono text-[13px]"
               value={customJs}
               onChange={(e) => setCustomJs(e.target.value)}
@@ -76,19 +111,31 @@ const PLACEHOLDERS = ['service_name', 'service_url', 'time', 'status_code', 'res
 export function TemplatesSection({ settings, save }: SettingsProps) {
   const [downTemplate, setDown] = useState(settings.downTemplate || '');
   const [recoveryTemplate, setRecovery] = useState(settings.recoveryTemplate || '');
+  const [reminderMinutes, setReminder] = useState(String(settings.reminderMinutes || 0));
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    await save({ downTemplate, recoveryTemplate }, 'Templates saved');
+    await save({ downTemplate, recoveryTemplate, reminderMinutes: Number(reminderMinutes) }, 'Alert settings saved');
     setBusy(false);
   };
 
   return (
     <>
       <PageHeader title="Alert templates" description="The text sent to every notification integration." />
-      <form onSubmit={submit}>
+      <form onSubmit={submit} className="grid gap-8">
+        <Section
+          title="Reminders"
+          description="Repeat the down alert while a service stays down, so a long outage is not lost in the chat."
+        >
+          <Select
+            label="Remind every"
+            value={reminderMinutes}
+            onValueChange={(v) => setReminder(String(v))}
+            items={{ '0': 'Off', '15': '15 minutes', '30': '30 minutes', '60': '1 hour', '120': '2 hours', '360': '6 hours' }}
+          />
+        </Section>
         <Section
           title="Messages"
           description={
@@ -102,10 +149,10 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
               ))}
             </>
           }
-          footer={<Button type="submit" variant="primary" loading={busy}>Save templates</Button>}
+          footer={<Button type="submit" variant="primary" loading={busy}>Save alert settings</Button>}
         >
-          <InputArea label="Service down" required minRows={6} value={downTemplate} onChange={(e) => setDown(e.target.value)} />
-          <InputArea label="Service recovered" required minRows={6} value={recoveryTemplate} onChange={(e) => setRecovery(e.target.value)} />
+          <InputArea label="Service down" required autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={downTemplate} onChange={(e) => setDown(e.target.value)} />
+          <InputArea label="Service recovered" required autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={recoveryTemplate} onChange={(e) => setRecovery(e.target.value)} />
           <Text variant="secondary" size="sm">Telegram messages support Markdown formatting.</Text>
         </Section>
       </form>

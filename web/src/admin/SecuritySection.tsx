@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { Badge, Banner, Button, ClipboardText, Input, LayerDialog, Text } from '@cloudflare/kumo';
+import { Badge, Banner, Button, ClipboardText, Input, LayerDialog, SensitiveInput, Text } from '@cloudflare/kumo';
 import { ShieldCheckIcon } from '@phosphor-icons/react';
-import { api, errorMessage } from '../api';
+import { api, errorMessage, setAuthCookie } from '../api';
 import type { SettingsProps } from './AdminApp';
 import { PageHeader, Section, useToast } from './ui';
 
@@ -22,6 +22,68 @@ function CodeInput({ value, onChange }: { value: string; onChange: (v: string) =
       onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
       placeholder="123456"
     />
+  );
+}
+
+function PasswordSection() {
+  const toast = useToast();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const mismatch = confirm.length > 0 && confirm !== next;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (mismatch) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api<{ token: string }>('/api/admin/password', { method: 'POST', json: { currentPassword: current, newPassword: next } });
+      setAuthCookie(res.token);
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      toast.success('Password changed', 'Other signed-in sessions were signed out.');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <Section
+        title="Password"
+        description="Changing it signs out every other session."
+        footer={
+          <Button type="submit" variant="primary" loading={busy} disabled={!current || next.length < 8 || confirm !== next}>
+            Change password
+          </Button>
+        }
+      >
+        {error && <Banner variant="error" size="sm" description={error} />}
+        <SensitiveInput label="Current password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <SensitiveInput
+            label="New password"
+            autoComplete="new-password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            description="At least 8 characters."
+          />
+          <SensitiveInput
+            label="Confirm new password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            error={mismatch ? { message: 'Passwords do not match', match: true } : undefined}
+          />
+        </div>
+      </Section>
+    </form>
   );
 }
 
@@ -66,6 +128,8 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
   return (
     <>
       <PageHeader title="Security" description="Protect the admin panel." />
+      <div className="grid gap-8">
+      <PasswordSection />
       <Section
         title="Two-factor authentication"
         description="Ask for a code from an authenticator app (Google Authenticator, 1Password, Authy) at sign-in."
@@ -86,6 +150,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
           {enabled ? <Badge variant="success" appearance="dot">On</Badge> : <Badge variant="warning" appearance="dot">Off</Badge>}
         </div>
       </Section>
+      </div>
 
       <LayerDialog.Root open={!!setup} onOpenChange={(o) => !o && !busy && setSetup(null)}>
         <LayerDialog.Content size="sm">

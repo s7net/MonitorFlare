@@ -33,7 +33,6 @@ const FA: Record<string, string> = {
   'All systems operational': 'همه سرویس‌ها فعال هستند',
   'No services yet': 'هنوز سرویسی اضافه نشده',
   'Services added in the admin panel will appear here.': 'سرویس‌هایی که در پنل مدیریت اضافه شوند اینجا نمایش داده می‌شوند.',
-  'Powered by MonitorFlare on Cloudflare Workers': 'قدرت گرفته از MonitorFlare روی Cloudflare Workers',
   'All services': 'همه سرویس‌ها',
   'Service not found': 'سرویس پیدا نشد',
   'It may have been removed.': 'ممکن است حذف شده باشد.',

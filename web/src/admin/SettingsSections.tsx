@@ -6,6 +6,29 @@ import { PageHeader, Section } from './ui';
 export function AppearanceSection({ settings, save }: SettingsProps) {
   const [brandName, setBrandName] = useState(settings.brandName || '');
   const [brandLogoUrl, setBrandLogoUrl] = useState(settings.brandLogoUrl || '');
+  const [previewUrl, setPreviewUrl] = useState(brandLogoUrl);
+  const [logoError, setLogoError] = useState('');
+  const [reading, setReading] = useState(false);
+  const uploaded = brandLogoUrl.startsWith('data:');
+
+  function chooseLogo(file: File) {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 65536) {
+      setLogoError('Choose a PNG, JPEG or WebP up to 64 KB.');
+      return;
+    }
+    setPreviewUrl('');
+    setReading(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      setBrandLogoUrl(String(reader.result));
+      setPreviewUrl(String(reader.result));
+      setLogoError('');
+    };
+    reader.onerror = () => setLogoError('Could not read this file.');
+    reader.onloadend = () => setReading(false);
+    reader.readAsDataURL(file);
+  }
+
   const [statusLanguage, setStatusLanguage] = useState<'en' | 'fa'>(settings.statusLanguage === 'fa' ? 'fa' : 'en');
   const [customCss, setCustomCss] = useState(settings.customCss || '');
   const [customJs, setCustomJs] = useState(settings.customJs || '');
@@ -25,18 +48,50 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
         <form onSubmit={submit('brand', { brandName: brandName.trim(), brandLogoUrl: brandLogoUrl.trim(), statusLanguage })}>
           <Section
             title="Branding"
-            footer={<Button type="submit" variant="primary" loading={busy === 'brand'}>Save branding</Button>}
+            footer={<Button type="submit" variant="primary" disabled={reading || !brandName.trim() || !!logoError} loading={busy === 'brand'}>Save branding</Button>}
           >
             <div className="grid items-start gap-4 md:grid-cols-2">
               <Input label="Name" required value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="Acme status" />
-              <Input
-                label="Logo URL"
-                type="url"
-                required={false}
-                value={brandLogoUrl}
-                onChange={(e) => setBrandLogoUrl(e.target.value)}
-                placeholder="https://example.com/logo.png"
-              />
+              <div className="grid gap-2">
+                {!uploaded && <Input
+                  label="Logo URL"
+                  type="url"
+                  required={false}
+                  value={brandLogoUrl}
+                  disabled={reading}
+                  onChange={(e) => {
+                    setPreviewUrl('');
+                    setBrandLogoUrl(e.target.value);
+                    setLogoError('');
+                  }}
+                  onBlur={(e) => setPreviewUrl(e.target.value.trim())}
+                  placeholder="https://example.com/logo.png"
+                />}
+                <label className="grid gap-1 text-sm">
+                  {uploaded ? 'Replace logo' : 'Or upload a logo'} (PNG, JPEG, WebP, up to 64 KB)
+                  <input type="file" disabled={reading} accept="image/png,image/jpeg,image/webp"
+                    className="w-full file:cursor-pointer file:rounded-md file:border file:border-kumo-line file:px-3 file:py-1"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) chooseLogo(file);
+                      e.target.value = '';
+                    }} />
+                </label>
+                {logoError && <span role="alert" className="text-sm text-kumo-danger">{logoError}</span>}
+                {(brandLogoUrl || logoError) && (
+                  <div className="flex items-center gap-2">
+                    {previewUrl && <img key={previewUrl} src={previewUrl} alt="Logo preview"
+                      referrerPolicy="no-referrer" className="h-7 w-7 rounded-md object-contain"
+                      onError={() => setLogoError('Could not display this logo.')} />}
+                    <span className="truncate">{brandName}</span>
+                    <Button type="button" disabled={reading} onClick={() => {
+                      setPreviewUrl('');
+                      setBrandLogoUrl('');
+                      setLogoError('');
+                    }}>Remove logo</Button>
+                  </div>
+                )}
+              </div>
               <Select
                 label="Language"
                 value={statusLanguage}

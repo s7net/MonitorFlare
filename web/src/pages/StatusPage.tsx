@@ -187,9 +187,6 @@ export function StatusPage() {
           </>
         )}
       </main>
-      <footer className="mx-auto max-w-4xl px-4 pb-10">
-        <Text variant="secondary" size="xs">{t('Powered by MonitorFlare on Cloudflare Workers')}</Text>
-      </footer>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Banner, Button, Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
-import { CheckCircleIcon, InfoIcon, PulseIcon, WarningCircleIcon, WarningIcon, WrenchIcon } from '@phosphor-icons/react';
+import { Banner, Button, Empty, LayerCard, Loader, Text, Tooltip } from '@cloudflare/kumo';
+import { CheckCircleIcon, InfoIcon, PulseIcon, TranslateIcon, WarningCircleIcon, WarningIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api } from '../api';
 import type { HealthCheck, Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
 import { StatusBadge, ThemeToggle, UptimeBars, formatTime, timeAgo } from '../components/common';
@@ -32,6 +32,7 @@ export function usePublicSettings() {
 }
 
 export function PublicHeader({ settings }: { settings: PublicSettings | null }) {
+  const languageLabel = lang === 'fa' ? 'Switch to English' : 'تغییر زبان به فارسی';
   return (
     <header className="sticky top-0 z-10 border-b border-kumo-line bg-kumo-base">
       <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4">
@@ -44,9 +45,18 @@ export function PublicHeader({ settings }: { settings: PublicSettings | null }) 
           <Text variant="heading" as="span">{settings?.brandName || t('Status')}</Text>
         </a>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={switchLang} aria-label={lang === 'fa' ? 'Switch to English' : 'تغییر زبان به فارسی'}>
-            {lang === 'fa' ? 'English' : 'فارسی'}
-          </Button>
+          <Tooltip
+            content={languageLabel}
+            render={
+              <Button
+                variant="ghost"
+                shape="square"
+                icon={<TranslateIcon size={18} />}
+                aria-label={languageLabel}
+                onClick={switchLang}
+              />
+            }
+          />
           <ThemeToggle />
         </div>
       </div>

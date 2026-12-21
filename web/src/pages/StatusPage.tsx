@@ -49,7 +49,7 @@ export function usePublicSettings() {
 export function PublicHeader({ settings }: { settings: PublicSettings | null }) {
   return (
     <header className="sticky top-0 z-10 border-b border-kumo-line bg-kumo-base">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <a href="/" className="flex min-w-0 items-center gap-2.5 no-underline">
           {settings?.brandLogoUrl ? (
             <img src={settings.brandLogoUrl} alt="" className="h-7 w-7 shrink-0 rounded-md object-contain" />
@@ -118,7 +118,7 @@ export function StatusPage() {
   return (
     <div className="min-h-screen bg-kumo-canvas">
       <PublicHeader settings={settings} />
-      <main className="mx-auto grid grid-cols-1 max-w-6xl gap-8 px-4 py-8">
+      <main className="mx-auto grid grid-cols-1 max-w-6xl gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {!overview && (
           <div className="grid gap-4">
             <a href="/" className="w-fit text-sm text-kumo-subtle hover:underline">← Back to status</a>

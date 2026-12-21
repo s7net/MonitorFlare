@@ -90,17 +90,17 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
     return range + ' · ' + (b ? percent(100 * b.healthy / b.total) + ' · Failed checks ' + num(b.total - b.healthy) : 'No data');
   }
   const [statusText, statusTone] = STATUS_TEXT[s.lastStatus ?? 'pending'] ?? STATUS_TEXT.pending;
-  return <div className="mf-row grid min-w-0 gap-2.5 pt-3.5 pb-4 ps-[13px] pe-3">
+  return <div className="mf-row grid min-w-0 gap-3 py-4 ps-4 pe-3">
     <div className="flex min-w-0 items-center justify-between gap-3">
       <a href={`/monitoring/${s.id}`} className="group flex min-w-0 items-center gap-2 no-underline">
         <RowIcon status={s.lastStatus} />
         <Identity service={s} settings={settings} />
-        <span className="truncate text-[15px] transition-colors group-hover:text-kumo-brand">{s.name}</span>
+        <span className="truncate text-[15px] leading-5 transition-colors group-hover:text-kumo-brand">{s.name}</span>
       </a>
-      <div className="flex shrink-0 items-center gap-3">
-        <span className={`font-mono text-[13px] tracking-wide ${statusTone || 'text-kumo-subtle'}`}>{statusText}</span>
+      <div className="flex shrink-0 items-center gap-2">
+        <span className={`font-mono text-xs ${statusTone || 'text-kumo-subtle'}`}>{statusText}</span>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Details for ${s.name}`}
-          className="grid size-5 cursor-pointer place-items-center rounded text-kumo-subtle transition-colors hover:text-kumo-default">
+          className="-my-2 -me-2 grid size-8 cursor-pointer place-items-center rounded-lg text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2 focus-visible:outline-kumo-brand">
           <PlusIcon size={14} className={`transition-transform duration-300 ease-out ${open ? 'rotate-45' : ''}`} />
         </button>
       </div>
@@ -172,20 +172,20 @@ function Group({ name, list, history, days, children }: { name: string; list: Se
   const [label, tone] = groupState(list);
   return <section className="mf-fade">
     <button type="button" onClick={toggle} aria-expanded={open}
-      className="flex w-full cursor-pointer items-center justify-between gap-3 border-y-2 border-kumo-line py-4 ps-[11px] pe-3 text-start">
-      <span className="flex min-w-0 items-center gap-1.5">
-        <CaretDownIcon size={14} className={`shrink-0 text-kumo-subtle transition-transform duration-300 ease-out ${open ? '' : '-rotate-90'}`} />
-        <span className="truncate text-[17px]">{name}</span>
+      className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-y-2 border-kumo-line py-3 ps-3 pe-3 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kumo-brand">
+      <span className="flex min-w-0 items-center gap-2">
+        <CaretDownIcon size={16} className={`shrink-0 text-kumo-subtle transition-transform duration-300 ease-out ${open ? '' : '-rotate-90'}`} />
+        <span className="truncate text-base font-medium">{name}</span>
       </span>
-      <span className="flex shrink-0 items-center gap-3">
-        <span className={`font-mono text-[13px] tracking-wide ${tone || 'text-kumo-subtle'}`}>{label}</span>
-        <PlusIcon size={14} className="text-kumo-subtle" aria-hidden />
+      <span className="flex shrink-0 items-center gap-2">
+        <span className={`font-mono text-xs ${tone || 'text-kumo-subtle'}`}>{label}</span>
+        <span className="-me-2 grid size-8 place-items-center"><PlusIcon size={14} className="text-kumo-subtle" aria-hidden /></span>
       </span>
     </button>
     <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
       <div className="min-h-0 overflow-hidden" aria-hidden={!open} {...({ inert: open ? undefined : '' } as object)}>
-        <div className="ms-[18px] divide-y divide-kumo-line border-b border-kumo-line">{children}</div>
-        <div dir="ltr" className="ms-[18px] flex justify-between py-3 ps-[13px] pe-3 font-mono text-xs tracking-wide text-kumo-subtle">
+        <div className="ms-5 divide-y divide-kumo-line border-b border-kumo-line">{children}</div>
+        <div dir="ltr" className="ms-5 flex justify-between py-3 ps-4 pe-3 font-mono text-xs text-kumo-subtle">
           <span className="max-sm:hidden">{days === 1 ? '24 hours ago' : `${days} days ago`}</span>
           <span className="sm:hidden">{history ? spanLabel(MOBILE_BARS * history.width) : ''}</span>
           <span>Now</span>

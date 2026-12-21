@@ -110,7 +110,11 @@ export function AdminApp() {
       <Sidebar>
         <Sidebar.Header>
           <div className="flex items-center gap-2 px-2 py-1.5">
-            <PulseIcon size={20} className="shrink-0 text-kumo-brand" />
+            {settings?.brandLogoUrl ? (
+              <img src={settings.brandLogoUrl} alt="" className="size-6 shrink-0 rounded-md object-contain" />
+            ) : (
+              <PulseIcon size={20} className="shrink-0 text-kumo-brand" style={settings?.brandColor ? { color: settings.brandColor } : undefined} />
+            )}
             <Text variant="heading" as="span" truncate>{settings?.brandName || 'MonitorFlare'}</Text>
           </div>
         </Sidebar.Header>

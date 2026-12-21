@@ -1,3 +1,4 @@
+import { checkTcp } from './tcp';
 import { checkDns } from './dns';
 import type { Service, SystemSettings } from '@/shared/types';
 import type { HealthRepository } from './repository';
@@ -48,6 +49,12 @@ export class HealthChecker {
           ? 'Heartbeat ping never received'
           : `Heartbeat overdue by ${elapsedSec - intervalSec}s (Expected every ${intervalSec}s)`;
       }
+    } else if (service.checkType === 'tcp') {
+      const tcp = await checkTcp(service.url, service.timeout);
+      isHealthy = tcp.isHealthy;
+      responseTime = tcp.responseTime;
+      errorMsg = tcp.error;
+      region = 'TCP';
     } else if (service.checkType === 'dns') {
       const dns = await checkDns(service.url, service.method, service.keyword, service.timeout);
       isHealthy = dns.isHealthy;
@@ -64,6 +71,8 @@ export class HealthChecker {
         service.globalpingType || 'http'
       );
 
+      // Provider throttling is not a measurement of the target.
+      if (gpResult.error?.startsWith('Globalping API error: 429 ')) return;
       isHealthy = gpResult.isHealthy;
       responseTime = gpResult.responseTime;
       statusCode = gpResult.statusCode || undefined;
@@ -110,6 +119,11 @@ export class HealthChecker {
         errorMsg = error instanceof Error ? error.message : 'Connection failed';
         isHealthy = false;
       }
+    }
+
+    if (errorMsg?.includes('Too many subrequests by single Worker invocation')) {
+      console.warn('[Monitoring] Worker subrequest limit reached, skipped', service.id);
+      return;
     }
 
     // Retries & Consecutive Failures Evaluation

@@ -1,4 +1,4 @@
-export type CheckType = 'direct' | 'globalping' | 'heartbeat' | 'dns';
+export type CheckType = 'direct' | 'tcp' | 'globalping' | 'heartbeat' | 'dns';
 
 export interface Service {
   id: string;

@@ -9,7 +9,7 @@ export interface CheckResult {
   isHealthy: boolean;
   status: 'healthy' | 'unhealthy';
   responseTime: number;
-  statusCode: number;
+  statusCode: number | null;
   region?: string;
   error?: string | null;
 }
@@ -23,7 +23,7 @@ export function TestResult({ result }: { result: CheckResult }) {
             {result.isHealthy ? 'Healthy' : 'Unhealthy'}
           </Badge>
           <Text variant="secondary" size="sm">
-            {result.responseTime} ms · status {result.statusCode || '—'}
+            {result.responseTime} ms{result.statusCode ? ` · status ${result.statusCode}` : ''}
             {result.region ? ` · ${result.region}` : ''}
           </Text>
         </div>
@@ -34,7 +34,7 @@ export function TestResult({ result }: { result: CheckResult }) {
 }
 
 export function TesterSection() {
-  const [engine, setEngine] = useState<'direct' | 'globalping'>('direct');
+  const [engine, setEngine] = useState<'direct' | 'tcp' | 'globalping'>('direct');
   const [protocol, setProtocol] = useState<'http' | 'ping'>('http');
   const [url, setUrl] = useState('');
   const [method, setMethod] = useState('GET');
@@ -83,22 +83,22 @@ export function TesterSection() {
             <Select
               label="Check engine"
               value={engine}
-              onValueChange={(v) => setEngine((v as 'direct' | 'globalping') ?? 'direct')}
-              items={{ direct: 'Direct from Worker', globalping: 'Globalping multi-region' }}
+              onValueChange={(v) => setEngine((v as 'direct' | 'tcp' | 'globalping') ?? 'direct')}
+              items={{ direct: 'Direct from Worker', tcp: 'TCP Ping (Direct)', globalping: 'Globalping multi-region' }}
             />
             {engine === 'globalping' && (
               <Select label="Protocol" value={protocol} onValueChange={(v) => setProtocol((v as 'http' | 'ping') ?? 'http')} items={PROTOCOLS} />
             )}
           </div>
           <Input
-            label={isPing ? 'Host' : 'URL'}
+            label={engine === 'tcp' ? 'Host and port' : isPing ? 'Host' : 'URL'}
             required
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder={isPing ? 'example.com' : 'https://api.example.com/health'}
+            placeholder={engine === 'tcp' ? 'example.com:443' : isPing ? 'example.com' : 'https://api.example.com/health'}
           />
           <div className="grid items-start gap-4 md:grid-cols-3">
-            {!isPing && (
+            {engine !== 'tcp' && !isPing && (
               <>
                 <Select label="Method" value={method} onValueChange={(v) => setMethod((v as string) ?? 'GET')} items={METHODS} />
                 <Input label="Expected status" type="number" value={expected} onChange={(e) => setExpected(e.target.value)} />

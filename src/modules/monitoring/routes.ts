@@ -1,4 +1,6 @@
 import type { Service as ServiceRecord } from '@/shared/types';
+import { checkTcp } from '../health/tcp';
+import { Validator } from '@/shared/validation';
 import { checkDns } from '../health/dns';
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
@@ -105,7 +107,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
           `"${(s.groupName || 'Default').replace(/"/g, '""')}"`,
           `"${(s.url || '').replace(/"/g, '""')}"`,
           `"${s.checkType.toUpperCase()}"`,
-          `"${(s.globalpingType || 'http').toUpperCase()}"`,
+          `"${s.checkType === 'tcp' ? 'TCP' : (s.globalpingType || 'http').toUpperCase()}"`,
           `"${s.lastStatus || 'healthy'}"`,
           `"${uptime.toFixed(2)}%"`,
           `"${s.lastCheckedAt ? new Date(s.lastCheckedAt).toISOString() : 'Never'}"`
@@ -145,6 +147,16 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
       const regionsArray = Array.isArray(checkRegions)
         ? checkRegions
         : (typeof checkRegions === 'string' ? checkRegions.split(',').map((s: string) => s.trim()).filter(Boolean) : []);
+
+      if (checkType === 'tcp') {
+        try {
+          Validator.validateServiceData({ url, timeout, checkType });
+        } catch (err) {
+          return ResponseHelper.error(err instanceof Error ? err.message : 'Invalid TCP target', 400);
+        }
+        const result = await checkTcp(url, timeout);
+        return { success: true, ...result, status: result.isHealthy ? 'healthy' : 'unhealthy', statusCode: null, region: 'TCP' };
+      }
 
       if (checkType === 'dns') {
         const dns = await checkDns(url, method, (body as any).keyword, timeout);
@@ -290,7 +302,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
         const uptime = await healthRepository.calculateUptime(s.id);
         const latestChecks = await healthRepository.getHealthChecks(s.id, 1);
         const latestCheck = latestChecks && latestChecks.length > 0 ? latestChecks[0] : null;
-        const currentLastStatus = s.lastStatus === 'maintenance' ? 'maintenance' : latestCheck ? latestCheck.status : (s.lastStatus || 'healthy');
+        const currentLastStatus = s.lastStatus === 'maintenance' ? 'maintenance' : latestCheck ? latestCheck.status : s.lastStatus;
         const displayUrl = s.showUrl ? s.url : undefined;
 
         return {
@@ -348,6 +360,31 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
         500
       );
     }
+  })
+
+  .delete('/admin/monitoring/:id/history/:scope', async ({ headers, params, store, authService }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const db = (store as unknown as Env).DB;
+    const all = params.scope === 'all';
+    if (!all && params.scope !== 'quota') return ResponseHelper.error('Invalid history scope', 400);
+    const quota = `(status_code = 429 AND error LIKE 'Globalping API error: 429 %')
+      OR error LIKE 'Too many subrequests by single Worker invocation%'`;
+    const filter = all ? '1' : quota;
+    // Restore the previous reading only if the most recent check is being removed.
+    const [, deleted] = await db.batch([
+      db.prepare(`UPDATE services SET
+        last_status = CASE WHEN last_status IN ('paused','maintenance') THEN last_status ELSE
+          (SELECT status FROM health_checks WHERE service_id = ? AND NOT COALESCE((${filter}),0)
+           ORDER BY timestamp DESC, rowid DESC LIMIT 1) END,
+        last_checked_at = CASE WHEN check_type = 'heartbeat' THEN last_checked_at ELSE
+          (SELECT MAX(timestamp) FROM health_checks WHERE service_id = ? AND NOT COALESCE((${filter}),0)) END,
+        consecutive_fails = 0
+        WHERE id = ? AND (? OR (SELECT ${filter} FROM health_checks WHERE service_id = ?
+          ORDER BY timestamp DESC, rowid DESC LIMIT 1))`)
+        .bind(params.id, params.id, params.id, Number(all), params.id),
+      db.prepare(`DELETE FROM health_checks WHERE service_id = ? AND (${filter})`).bind(params.id),
+    ]);
+    return { success: true, removed: deleted.meta.changes };
   })
 
   .put('/admin/monitoring/:id', async ({ headers, params, body, authService, monitoringRepository }) => {

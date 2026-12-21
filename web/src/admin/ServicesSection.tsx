@@ -23,11 +23,12 @@ import { TestResult, type CheckResult } from './TesterSection';
 
 export const ENGINES: Record<CheckType, string> = {
   direct: 'Direct from Worker',
+  tcp: 'TCP Ping (Direct)',
   globalping: 'Globalping multi-region',
   heartbeat: 'Heartbeat (passive ping)',
   dns: 'DNS resolution',
 };
-const ENGINE_SHORT: Record<CheckType, string> = { direct: 'Direct', globalping: 'Globalping', heartbeat: 'Heartbeat', dns: 'DNS' };
+const ENGINE_SHORT: Record<CheckType, string> = { direct: 'Direct', tcp: 'TCP', globalping: 'Globalping', heartbeat: 'Heartbeat', dns: 'DNS' };
 export const METHODS = { GET: 'GET', POST: 'POST', HEAD: 'HEAD' };
 export const DNS_RECORDS = { A: 'A (IPv4)', AAAA: 'AAAA (IPv6)', CNAME: 'CNAME', MX: 'MX (mail)', TXT: 'TXT', NS: 'NS' };
 export const PROTOCOLS = { http: 'HTTP / HTTPS', ping: 'ICMP ping' };
@@ -124,10 +125,11 @@ function ServiceDialog({
   const isHeartbeat = form.checkType === 'heartbeat';
   const isPing = form.checkType === 'globalping' && form.globalpingType === 'ping';
   const isDns = form.checkType === 'dns';
-  const showHttp = !isHeartbeat && !isPing && !isDns;
+  const isTcp = form.checkType === 'tcp';
+  const showHttp = !isTcp && !isHeartbeat && !isPing && !isDns;
 
   const headersInvalid = (() => {
-    if (!form.headers.trim()) return false;
+    if (isTcp || !form.headers.trim()) return false;
     try {
       JSON.parse(form.headers);
       return false;
@@ -146,12 +148,12 @@ function ServiceDialog({
     maxRetries: toInt(form.maxRetries, 1),
     checkType: form.checkType,
     globalpingType: form.globalpingType,
-    keyword: form.keyword,
-    headers: form.headers,
+    keyword: isTcp ? '' : form.keyword,
+    headers: isTcp ? '' : form.headers,
     heartbeatInterval: toInt(form.heartbeatInterval, 300),
     checkRegions: form.checkRegions,
     showUrl: form.showUrl,
-    sslCheck: !isHeartbeat && form.sslCheck,
+    sslCheck: !isTcp && !isHeartbeat && form.sslCheck,
   });
 
   const submit = async (e: FormEvent) => {
@@ -183,6 +185,17 @@ function ServiceDialog({
       setResult({ isHealthy: false, status: 'unhealthy', responseTime: 0, statusCode: 0, error: errorMessage(err) });
     } finally {
       setTesting(false);
+    }
+  };
+
+  const clearHistory = async (scope: 'quota' | 'all') => {
+    if (!service) return;
+    try {
+      const { removed } = await api<{ removed: number }>(`/api/admin/monitoring/${service.id}/history/${scope}`, { method: 'DELETE' });
+      toast.success('History updated', `${removed} records removed.`);
+      onSaved();
+    } catch (err) {
+      toast.error('Could not clear history', errorMessage(err));
     }
   };
 
@@ -246,11 +259,12 @@ function ServiceDialog({
             ) : (
               <>
                 <Input
-                  label={isPing || isDns ? 'Domain' : 'URL'}
+                  description={isTcp ? 'Use a public host and an open TCP port. IPv6 example [2001:db8::1]:443' : undefined}
+                  label={isTcp ? 'Host and port' : isPing || isDns ? 'Domain' : 'URL'}
                   required
                   value={form.url}
                   onChange={(e) => set('url', e.target.value)}
-                  placeholder={isPing || isDns ? 'example.com' : 'https://api.example.com/health'}
+                  placeholder={isTcp ? 'example.com:443' : isPing || isDns ? 'example.com' : 'https://api.example.com/health'}
                 />
                 {isDns && (
                   <div className="grid items-start gap-4 md:grid-cols-2">
@@ -317,16 +331,16 @@ function ServiceDialog({
                   </div>
                 )}
                 <Checkbox
-                  label={isDns ? 'Show the domain on the public status page' : 'Show the URL on the public status page'}
+                  label={isTcp ? 'Show the host and port on the public status page' : isDns ? 'Show the domain on the public status page' : 'Show the URL on the public status page'}
                   checked={form.showUrl}
                   onCheckedChange={(v) => set('showUrl', Boolean(v))}
                 />
-                <Checkbox
+                {!isTcp && <Checkbox
                   label="Alert before the SSL certificate expires (14, 7, 3 and 1 days ahead)"
                   checked={form.sslCheck}
                   disabled={!/^https:\/\//i.test(form.url.trim())}
                   onCheckedChange={(v) => set('sslCheck', Boolean(v))}
-                />
+                />}
                 {service && (
                   <div className="grid gap-1.5">
                     <Text bold size="sm">Status badge</Text>
@@ -349,6 +363,21 @@ function ServiceDialog({
               </>
             )}
           </form>
+          {service && <div className="mt-5 grid gap-3 border-t border-kumo-line pt-4">
+            <Text bold size="sm">Monitoring history</Text>
+            <div className="flex flex-wrap gap-2">
+              <ConfirmButton title={`Remove monitoring limit errors for ${service.name}?`}
+                description="Only Globalping API rate limits and Worker subrequest limit errors will be deleted. Responses from the target are kept. This cannot be undone."
+                confirmLabel="Remove quota errors" onConfirm={() => clearHistory('quota')}>
+                Remove monitoring limit errors
+              </ConfirmButton>
+              <ConfirmButton title={`Clear all history for ${service.name}?`}
+                description="Permanently delete all check results and uptime statistics for this service. Monitoring settings are kept."
+                confirmLabel="Delete all checks" onConfirm={() => clearHistory('all')}>
+                Clear all history
+              </ConfirmButton>
+            </div>
+          </div>}
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel="Cancel">
           <LayerDialog.Action type="submit" form="service-form" loading={saving} disabled={headersInvalid}>
@@ -488,7 +517,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
     <>
       <PageHeader
         title="Services"
-        description="HTTP, ping and heartbeat monitors. Checks run every minute."
+        description="HTTP, TCP, ping and heartbeat monitors. Checks run every minute."
         action={
           <div className="flex gap-2">
             <Button icon={<DownloadSimpleIcon />} onClick={() => (location.href = '/api/admin/export/csv')}>

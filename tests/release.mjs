@@ -1,4 +1,5 @@
 // Run with node tests/release.mjs /path/to/wrangler-dry-run/index.js
+import { createServer } from 'node:net';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { Miniflare, Response } from 'miniflare';
@@ -13,7 +14,7 @@ let fallback = 0;
 let feedAvailable = true;
 let uploads = 0;
 const secret = process.argv.includes('--legacy') ? '' : 'test-worker-secret';
-const mf = new Miniflare({
+const options = {
   modules: [{ type: 'ESModule', path: 'index.js', contents: script }], compatibilityDate: '2024-09-23', compatibilityFlags: ['nodejs_compat_v2'],
   d1Databases: ['DB'], bindings: { ADMIN_PASSWORD: 'local-test-only', CF_API_TOKEN: secret },
   async outboundService(request) {
@@ -44,7 +45,8 @@ const mf = new Miniflare({
     }
     throw new Error('Unexpected request');
   },
-});
+};
+const mf = new Miniflare(options);
 try {
   const db = await mf.getD1Database('DB');
   for (const name of readdirSync('migrations').filter(n => n.endsWith('.sql')).sort()) {
@@ -86,6 +88,39 @@ try {
   const login = await json('/auth/login', { method: 'POST', headers, body: JSON.stringify({ username: 'admin', password: 'local-test-only' }) });
   headers.cookie = 'auth=' + login.token;
   const post = (path, data) => json(path, { method: 'POST', headers, body: JSON.stringify(data) });
+  // Miniflare's HTTP mock intercepts socket connections. Use a separate local runtime.
+  const local = new Miniflare({ ...options, outboundService: undefined });
+  try {
+    const localDb = await local.getD1Database('DB');
+    for (const name of readdirSync('migrations').filter(n => n.endsWith('.sql')).sort()) {
+      const sql = readFileSync('migrations/' + name, 'utf8').replace(/--.*$/gm, '');
+      for (const stmt of sql.split(';')) if (stmt.trim()) await localDb.prepare(stmt).run();
+    }
+    const json = async (path, init) => (await local.dispatchFetch('http://localhost/api' + path, init)).json();
+    const headers = { 'Content-Type': 'application/json' };
+    const post = (path, data) => json(path, { method: 'POST', headers, body: JSON.stringify(data) });
+    headers.cookie = 'auth=' + (await post('/auth/login', { username: 'admin', password: 'local-test-only' })).token;
+    const server = createServer(socket => socket.end());
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const tcp = { name: 'Local TCP', checkType: 'tcp', url: '127.0.0.1:' + server.address().port, timeout: 1500 };
+    try {
+      const test = await post('/admin/test-check', tcp);
+      assert.equal(test.isHealthy, true, JSON.stringify(test));
+      assert.equal(test.region, 'TCP');
+      assert.ok(test.responseTime >= 0);
+      const { service } = await post('/services', tcp);
+      assert.equal((await json('/services/' + service.id + '/checks'))[0].status, 'healthy');
+      await json('/services/' + service.id, { method: 'DELETE', headers });
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+    assert.equal((await post('/admin/test-check', tcp)).isHealthy, false);
+  } finally {
+    await local.dispose();
+  }
+  for (const url of ['example.com', 'example.com:0', 'example.com:65536', 'example.com:25', 'https://example.com:443']) {
+    await assert.rejects(post('/admin/test-check', { checkType: 'tcp', url }));
+  }
   assert.equal((await fetch('/api/admin/passkeys')).status, 401);
   await assert.rejects(post('/admin/passkeys/options', { name: 'Test', password: 'wrong' }));
   const registration = await post('/admin/passkeys/options', { name: 'Test', password: 'local-test-only' });
@@ -106,6 +141,14 @@ try {
     assert.ok(!JSON.stringify(await json('/admin/backup', { headers })).includes(secret));
     assert.ok(!JSON.stringify(saved).includes(secret));
   }
+  const historyPath = '/admin/monitoring/s/history/';
+  assert.equal((await fetch('/api' + historyPath + 'all', { method: 'DELETE' })).status, 401);
+  await db.prepare(`INSERT INTO health_checks(id, service_id, status, response_time, status_code, error, timestamp)
+    VALUES ('target','s','unhealthy',1,429,'Expected status 200, got 429',unixepoch()+1),
+           ('limit','s','unhealthy',0,NULL,'Too many subrequests by single Worker invocation.',unixepoch()+3),
+           ('quota','s','unhealthy',0,429,'Globalping API error: 429 {}',unixepoch()+2)`).run();
+  assert.equal((await json(historyPath + 'quota', { method: 'DELETE', headers })).removed, 2);
+  assert.equal((await json('/services/s/checks'))[0].id, 'target');
   const put = (path, data) => json(path, { method: 'PUT', headers, body: JSON.stringify(data) });
   const group = (name, previous) => put('/admin/groups', { name, previous });
   const admin = () => json('/admin/settings', { headers });
@@ -131,6 +174,10 @@ try {
   assert.equal((await json('/services', { headers })).find(s => s.id === service.id).paused, false);
   assert.equal((await json('/services?summary=1')).find(s => s.id === service.id).displayUrl, undefined);
   assert.equal((await json('/services?summary=1')).find(s => s.id === 's').displayUrl, 'https://example.com');
+  const clear = await json('/admin/monitoring/' + service.id + '/history/all', { method: 'DELETE', headers });
+  assert.equal(clear.removed, beforePause);
+  assert.equal(await historyCount(), 0);
+  assert.equal((await json('/services/s/checks')).length, 6);
   const groupOf = async id => (await json('/services?summary=1')).find(s => s.id === id).groupName;
   assert.equal(await groupOf(service.id), 'Core');
   const reorder = order => put('/admin/groups', { order });
@@ -170,7 +217,7 @@ try {
   assert.equal(await groupOf(service.id), null);
   assert.equal(await groupOf('s'), 'Legacy');
   await group(null, 'Legacy');
-  assert.equal((await json('/services/s/checks')).length, 5);
+  assert.equal((await json('/services/s/checks')).length, 6);
   await put('/admin/settings', { baseUrl: 'Status.Example.com/' });
   assert.equal((await admin()).baseUrl, 'https://status.example.com');
   assert.equal((await admin()).cfWorkerName, 'test');

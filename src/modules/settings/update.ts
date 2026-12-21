@@ -21,6 +21,18 @@ async function latestCommit(): Promise<string | undefined> {
   return undefined;
 }
 
+// The public feed is served independently of the REST API's shared IP quota.
+async function feedCommit(): Promise<string | undefined> {
+  try {
+    const res = await fetch(`https://github.com/${REPO}/commits/main.atom`, {
+      headers: { 'User-Agent': 'MonitorFlare', Accept: 'application/atom+xml' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) return (await res.text()).match(/<id>tag:github\.com,2008:Grit::Commit\/([0-9a-f]{40})<\/id>/)?.[1];
+  } catch {}
+  return undefined;
+}
+
 export interface Release {
   code: string;
   buildId: string;
@@ -51,7 +63,7 @@ async function downloadRelease(commit?: string): Promise<Release> {
 }
 
 export async function fetchLatestRelease(): Promise<Release> {
-  const commit = await latestCommit();
+  const commit = await latestCommit() ?? await feedCommit();
   if (commit) {
     try {
       return await downloadRelease(commit);

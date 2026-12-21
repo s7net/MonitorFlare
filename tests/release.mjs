@@ -10,6 +10,7 @@ const [build] = markers;
 let bundle = script;
 let unavailable = false;
 let fallback = 0;
+let feedAvailable = true;
 let uploads = 0;
 const mf = new Miniflare({
   modules: [{ type: 'ESModule', path: 'index.js', contents: script }], compatibilityDate: '2024-09-23', compatibilityFlags: ['nodejs_compat_v2'],
@@ -17,6 +18,9 @@ const mf = new Miniflare({
   async outboundService(request) {
     const { hostname, pathname } = new URL(request.url);
     if (hostname === 'api.github.com') return unavailable ? new Response('', { status: 403 }) : new Response('a'.repeat(40));
+    if (hostname === 'github.com' && pathname.endsWith('/commits/main.atom')) {
+      return new Response(feedAvailable ? '<entry><id>tag:github.com,2008:Grit::Commit/' + 'a'.repeat(40) + '</id></entry>' : '');
+    }
     if (hostname === 'raw.githubusercontent.com') {
       if (pathname.includes('/main/')) {
         fallback++;
@@ -97,6 +101,9 @@ try {
   bundle = 'invalid';
   await assert.rejects(version);
   unavailable = true;
+  bundle = next.replace(builtAt, new Date(Date.parse(builtAt) + 60000).toISOString());
+  assert.equal((await version()).commit, 'a'.repeat(40));
+  feedAvailable = false;
   bundle = script;
   assert.equal((await version()).upToDate, true);
   assert.equal((await update()).buildId, build);

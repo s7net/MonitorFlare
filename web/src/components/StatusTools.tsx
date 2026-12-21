@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BellIcon, BellRingingIcon, CaretDownIcon, CheckCircleIcon, RssIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
+import { BellIcon, BellRingingIcon, CaretDownIcon, CheckCircleIcon, PlusIcon, RssIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api } from '../api';
 import { ms, num, percent } from '../format';
 import type { PublicSettings, Service } from '../types';
@@ -72,8 +72,12 @@ export function Identity({ service, settings }: { service: Service; settings: Pu
   </>;
 }
 
+// Phones show only the most recent bars; the rest would be too thin to tap.
+const MOBILE_BARS = 40;
+
 function Row({ s, history, settings, compact }: { compact: boolean; s: Service; history?: History; settings: PublicSettings | null }) {
   const [selected, setSelected] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
   const rows = history?.rows.filter(row => row.service === s.id) || [];
   const total = rows.reduce((n, r) => n + r.total, 0);
   const healthy = rows.reduce((n, r) => n + r.healthy, 0);
@@ -85,34 +89,44 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
     const range = formatTime(start * 1000) + ' – ' + formatTime((start + history.width) * 1000);
     return range + ' · ' + (b ? percent(100 * b.healthy / b.total) + ' · Failed checks ' + num(b.total - b.healthy) : 'No data');
   }
-  return <div className="mf-row grid min-w-0 gap-3 px-5 py-4 transition-colors duration-300 hover:bg-kumo-fill/40">
-    <a href={`/monitoring/${s.id}`} className="group flex min-w-0 items-center justify-between gap-3 no-underline">
-      <div className="flex min-w-0 items-center gap-2.5">
+  const [statusText, statusTone] = STATUS_TEXT[s.lastStatus ?? 'pending'] ?? STATUS_TEXT.pending;
+  return <div className="mf-row grid min-w-0 gap-2.5 pt-3.5 pb-4 ps-[13px] pe-3">
+    <div className="flex min-w-0 items-center justify-between gap-3">
+      <a href={`/monitoring/${s.id}`} className="group flex min-w-0 items-center gap-2 no-underline">
         <RowIcon status={s.lastStatus} />
         <Identity service={s} settings={settings} />
-        <div className="grid min-w-0">
-          <span className="truncate font-medium transition-colors group-hover:text-kumo-brand">{s.name}</span>
-          {s.displayUrl && <span dir="ltr" className="truncate text-xs text-kumo-subtle">{s.displayUrl}</span>}
-        </div>
+        <span className="truncate text-[15px] transition-colors group-hover:text-kumo-brand">{s.name}</span>
+      </a>
+      <div className="flex shrink-0 items-center gap-3">
+        <span className={`font-mono text-[13px] tracking-wide ${statusTone || 'text-kumo-subtle'}`}>{statusText}</span>
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Details for ${s.name}`}
+          className="grid size-5 cursor-pointer place-items-center rounded text-kumo-subtle transition-colors hover:text-kumo-default">
+          <PlusIcon size={14} className={`transition-transform duration-300 ease-out ${open ? 'rotate-45' : ''}`} />
+        </button>
       </div>
-      <div className="flex shrink-0 items-center gap-3 font-mono text-xs tabular-nums text-kumo-subtle">
-        {!compact && s.latency != null && s.lastStatus === 'healthy' && <span title="Response time">{ms(s.latency)}</span>}
-        {total > 0 && <span title="Uptime" className="hidden sm:inline">{percent(healthy * 100 / total)}</span>}
-        <span className={STATUS_TEXT[s.lastStatus ?? 'pending']?.[1]}>{STATUS_TEXT[s.lastStatus ?? 'pending']?.[0] ?? 'Pending'}</span>
-      </div>
-    </a>
-    {history && <div dir="ltr" className="flex h-8 gap-[3px]">
+    </div>
+    {history && <div dir="ltr" className="flex h-4 gap-[2px]">
       {Array.from({ length: history.slots }, (_, i) => {
         const b = buckets.get(i);
         const label = detail(i);
         return <button type="button" key={i}
-          className={`mf-bar min-w-0 flex-1 cursor-pointer rounded-[3px] ${barColor(b)} ${selected === i ? 'ring-2 ring-kumo-brand ring-offset-1' : ''}`}
-          style={{ animationDelay: `${Math.min(i * 12, 600)}ms` }}
+          className={`mf-bar min-w-0 flex-1 cursor-pointer rounded-[2px] ${barColor(b)} ${i < history.slots - MOBILE_BARS ? 'max-sm:hidden' : ''} ${selected === i ? 'outline-2 outline-offset-1 outline-kumo-brand' : ''}`}
+          style={{ animationDelay: `${Math.min(i * 8, 500)}ms` }}
           aria-label={label} aria-pressed={selected === i} title={label}
           onClick={() => setSelected(i === selected ? null : i)} />;
       })}
     </div>}
-    {selected !== null && history && <p role="status" className="mf-fade text-xs text-kumo-subtle">{detail(selected)}</p>}
+    {selected !== null && history && <p role="status" className="mf-fade font-mono text-xs text-kumo-subtle">{detail(selected)}</p>}
+    <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+      <div className="min-h-0 overflow-hidden" aria-hidden={!open}>
+        <dl className="flex flex-wrap gap-x-6 gap-y-1 pt-1 font-mono text-xs text-kumo-subtle">
+          {total > 0 && <div className="flex gap-1.5"><dt>Uptime</dt><dd className="text-kumo-default">{percent(healthy * 100 / total)}</dd></div>}
+          {!compact && s.latency != null && s.lastStatus === 'healthy' && <div className="flex gap-1.5"><dt>Response</dt><dd className="text-kumo-default">{ms(s.latency)}</dd></div>}
+          {s.displayUrl && <div className="flex min-w-0 gap-1.5"><dt>Address</dt><dd dir="ltr" className="truncate text-kumo-default">{s.displayUrl}</dd></div>}
+          <a href={`/monitoring/${s.id}`} className="text-kumo-brand hover:underline">Full history →</a>
+        </dl>
+      </div>
+    </div>
   </div>;
 }
 
@@ -123,27 +137,32 @@ const STATUS_TEXT: Record<string, [string, string]> = {
   pending: ['Pending', ''],
 };
 
-/** Share of healthy checks in a bar: full, small dip, partial outage, mostly down. */
+/** Share of healthy checks in a bar (15 one-minute checks in 24 hours): full, a few failed minutes, partial outage, mostly down. */
 function barColor(b?: Bucket) {
   if (!b) return 'bg-kumo-fill';
   const ratio = b.healthy / b.total;
-  return ratio === 1 ? 'bg-kumo-success' : ratio >= 0.95 ? 'bg-amber-400' : ratio >= 0.5 ? 'bg-orange-500' : 'bg-kumo-danger';
+  return ratio === 1 ? 'bg-[#0a9c63]' : ratio >= 0.8 ? 'bg-[#f0b100]' : ratio >= 0.5 ? 'bg-[#ff6a00]' : 'bg-[#e5000e]';
 }
 
 function RowIcon({ status }: { status?: Service['lastStatus'] }) {
-  if (status === 'unhealthy') return <WarningCircleIcon size={18} weight="fill" className="shrink-0 text-kumo-danger" />;
-  if (status === 'maintenance') return <WrenchIcon size={18} className="shrink-0 text-kumo-info" />;
-  return <CheckCircleIcon size={18} className="shrink-0 text-kumo-subtle" />;
+  if (status === 'unhealthy') return <WarningCircleIcon size={15} weight="fill" className="shrink-0 text-[#e5000e]" />;
+  if (status === 'maintenance') return <WrenchIcon size={15} className="shrink-0 text-kumo-info" />;
+  return <CheckCircleIcon size={15} className="shrink-0 text-kumo-subtle opacity-60" />;
 }
 
 function groupState(list: Service[]): [string, string] {
   const down = list.filter(s => s.lastStatus === 'unhealthy').length;
-  if (down) return [down === list.length ? 'Down' : `${num(down)} down`, 'text-kumo-danger'];
+  if (down) return [down === list.length ? 'Down' : `${num(down)} down`, 'text-[#e5000e]'];
   if (list.some(s => s.lastStatus === 'maintenance')) return ['Maintenance', 'text-kumo-info'];
   return [`${num(list.length)} ${list.length === 1 ? 'service' : 'services'}`, ''];
 }
 
-function Group({ name, list, days, children }: { name: string; list: Service[]; days: number; children: React.ReactNode }) {
+function spanLabel(seconds: number) {
+  const hours = Math.round(seconds / 3600);
+  return hours < 48 ? `${hours} hours ago` : `${Math.round(hours / 24)} days ago`;
+}
+
+function Group({ name, list, history, days, children }: { name: string; list: Service[]; history?: History; days: number; children: React.ReactNode }) {
   const key = 'mf-group:' + name;
   const [open, setOpen] = useState(() => localStorage.getItem(key) !== 'closed');
   const toggle = () => {
@@ -151,20 +170,24 @@ function Group({ name, list, days, children }: { name: string; list: Service[]; 
     setOpen(!open);
   };
   const [label, tone] = groupState(list);
-  return <section className="mf-fade overflow-hidden rounded-2xl border border-kumo-line bg-kumo-base shadow-sm">
+  return <section className="mf-fade">
     <button type="button" onClick={toggle} aria-expanded={open}
-      className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-4 text-start transition-colors duration-300 hover:bg-kumo-fill/40">
-      <span className="flex min-w-0 items-center gap-2.5">
-        <CaretDownIcon size={16} className={`shrink-0 text-kumo-subtle transition-transform duration-300 ease-out ${open ? '' : '-rotate-90'}`} />
-        <span className="truncate font-medium">{name}</span>
+      className="flex w-full cursor-pointer items-center justify-between gap-3 border-y-2 border-kumo-line py-4 ps-[11px] pe-3 text-start">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <CaretDownIcon size={14} className={`shrink-0 text-kumo-subtle transition-transform duration-300 ease-out ${open ? '' : '-rotate-90'}`} />
+        <span className="truncate text-[17px]">{name}</span>
       </span>
-      <span className={`shrink-0 font-mono text-xs ${tone || "text-kumo-subtle"}`}>{label}</span>
+      <span className="flex shrink-0 items-center gap-3">
+        <span className={`font-mono text-[13px] tracking-wide ${tone || 'text-kumo-subtle'}`}>{label}</span>
+        <PlusIcon size={14} className="text-kumo-subtle" aria-hidden />
+      </span>
     </button>
     <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
-      <div className="min-h-0 overflow-hidden" aria-hidden={!open} {...({ inert: open ? undefined : "" } as object)}>
-        <div className="divide-y divide-kumo-line border-t border-kumo-line">{children}</div>
-        <div dir="ltr" className="flex justify-between border-t border-kumo-line px-5 py-2.5 font-mono text-xs text-kumo-subtle">
-          <span>{days === 1 ? '24 hours ago' : `${days} days ago`}</span>
+      <div className="min-h-0 overflow-hidden" aria-hidden={!open} {...({ inert: open ? undefined : '' } as object)}>
+        <div className="ms-[18px] divide-y divide-kumo-line border-b border-kumo-line">{children}</div>
+        <div dir="ltr" className="ms-[18px] flex justify-between py-3 ps-[13px] pe-3 font-mono text-xs tracking-wide text-kumo-subtle">
+          <span className="max-sm:hidden">{days === 1 ? '24 hours ago' : `${days} days ago`}</span>
+          <span className="sm:hidden">{history ? spanLabel(MOBILE_BARS * history.width) : ''}</span>
           <span>Now</span>
         </div>
       </div>
@@ -200,7 +223,7 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
     if (![s.name, group, s.displayUrl].join(' ').toLowerCase().includes(search.trim().toLowerCase())) continue;
     groups.set(group, [...(groups.get(group) || []), s]);
   }
-  return <div className="grid min-w-0 gap-5">
+  return <div className="grid min-w-0 gap-6">
     {!compact && <>
     <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       {Object.entries(filters).map(([value, label]) => {
@@ -222,14 +245,14 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
     {failed && <p role="alert">Refresh failed</p>}
     {!groups.size && <p>No matching services</p>}
     {[...groups].map(([group, list]) => (
-      <Group key={group} name={group} list={list} days={days}>
+      <Group key={group} name={group} list={list} history={history} days={days}>
         {list.map(s => <Row key={s.id + ':' + days} s={s} settings={settings} history={history} compact={compact} />)}
       </Group>
     ))}
     {!compact && <div className="flex flex-wrap gap-4 text-xs text-kumo-subtle">
       {['Operational', 'Minor issues', 'Partial outage', 'Down', 'No data'].map((label, i) =>
         <span key={label} className="flex items-center gap-1.5"><span className={'size-2.5 rounded-sm ' +
-          ['bg-kumo-success','bg-amber-400','bg-orange-500','bg-kumo-danger','bg-kumo-fill'][i]} />{label}</span>)}
+          ['bg-[#0a9c63]','bg-[#f0b100]','bg-[#ff6a00]','bg-[#e5000e]','bg-kumo-fill'][i]} />{label}</span>)}
     </div>}
   </div>;
 }

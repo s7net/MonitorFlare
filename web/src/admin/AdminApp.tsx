@@ -29,12 +29,13 @@ import { AppearanceSection, TemplatesSection } from './SettingsSections';
 import { SecuritySection } from './SecuritySection';
 import { BackupSection } from './BackupSection';
 import { UpdatesSection } from './UpdatesSection';
-import { UpdateBar } from './UpdateBar';
+import { useUpdate } from './UpdateBar';
 
 export interface SettingsProps {
   settings: Settings;
   save: (patch: Partial<Settings>, successMessage?: string) => Promise<boolean>;
   reload: () => Promise<void>;
+  update: ReturnType<typeof useUpdate>;
 }
 
 type SectionDef = {
@@ -64,6 +65,7 @@ const sectionFromHash = () => SECTIONS.find((s) => `#${s.id}` === location.hash)
 export function AdminApp() {
   const toast = useToast();
   const [active, setActive] = useState(sectionFromHash);
+  const update = useUpdate(active === 'updates');
   const [settings, setSettings] = useState<Settings | null>(null);
 
   useEffect(() => {
@@ -112,7 +114,7 @@ export function AdminApp() {
     <Sidebar.Provider defaultOpen collapsible="icon" className="h-svh bg-kumo-canvas">
       <Sidebar>
         <Sidebar.Header>
-          <div className="flex items-center gap-2 px-2 py-1.5">
+          <div className="mf-sidebar-brand flex w-full min-w-0 items-center gap-2 px-2 py-1.5" title={settings?.brandName || 'MonitorFlare'}>
             {settings?.brandLogoUrl ? (
               <img src={settings.brandLogoUrl} alt="" className="size-6 shrink-0 rounded-md object-contain" />
             ) : (
@@ -161,11 +163,10 @@ export function AdminApp() {
           </div>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8">
-          {settings ? current.render({ settings, save, reload }) : (
+          {settings ? current.render({ settings, save, reload, update }) : (
             <div className="flex justify-center py-20"><Loader /></div>
           )}
         </main>
-        <UpdateBar canUpdate={!!settings?.cfApiToken} />
       </div>
     </Sidebar.Provider>
   );

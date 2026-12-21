@@ -12,9 +12,10 @@ let unavailable = false;
 let fallback = 0;
 let feedAvailable = true;
 let uploads = 0;
+const secret = process.argv.includes('--legacy') ? '' : 'test-worker-secret';
 const mf = new Miniflare({
   modules: [{ type: 'ESModule', path: 'index.js', contents: script }], compatibilityDate: '2024-09-23', compatibilityFlags: ['nodejs_compat_v2'],
-  d1Databases: ['DB'], bindings: { ADMIN_PASSWORD: 'local-test-only' },
+  d1Databases: ['DB'], bindings: { ADMIN_PASSWORD: 'local-test-only', CF_API_TOKEN: secret },
   async outboundService(request) {
     const { hostname, pathname } = new URL(request.url);
     if (hostname === 'api.github.com') return unavailable ? new Response('', { status: 403 }) : new Response('a'.repeat(40));
@@ -31,9 +32,12 @@ const mf = new Miniflare({
       return new Response(bundle);
     }
     if (hostname === 'api.cloudflare.com') {
+      assert.equal(request.headers.get('authorization'), 'Bearer ' + (secret || 'fake'));
       if (request.method === 'PUT') {
         const body = await request.text();
         assert.ok(body.includes('filename="index.js"') && body.includes('keep_bindings'));
+        assert.ok(body.includes('secret_text'));
+        if (secret) assert.ok(!body.includes(secret));
         uploads++;
       }
       return Response.json({ success: true, result: { bindings: [{ type: 'd1', name: 'DB', id: 'local' }] } });
@@ -86,6 +90,14 @@ try {
     serviceAppearance, cfApiToken: 'fake', cfAccountId: 'local', cfWorkerName: 'test',
   }) });
   assert.deepEqual((await json('/settings')).serviceAppearance, serviceAppearance);
+  const saved = await json('/admin/settings', { headers });
+  assert.equal(saved.hasWorkerToken, Boolean(secret));
+  if (secret) {
+    assert.equal(saved.cfApiToken, undefined);
+    assert.equal(await db.prepare("SELECT value FROM settings WHERE key='cf_api_token'").first(), null);
+    assert.ok(!JSON.stringify(await json('/admin/backup', { headers })).includes(secret));
+    assert.ok(!JSON.stringify(saved).includes(secret));
+  }
   const put = (path, data) => json(path, { method: 'PUT', headers, body: JSON.stringify(data) });
   const group = (name, previous) => put('/admin/groups', { name, previous });
   const admin = () => json('/admin/settings', { headers });
@@ -118,6 +130,7 @@ try {
   const version = () => json('/admin/version?refresh=1', { headers });
   const update = () => json('/admin/system-update', { method: 'POST', headers: { cookie: headers.cookie } });
   assert.equal((await version()).upToDate, true);
+  assert.equal((await version()).canUpdate, true);
   assert.equal((await update()).buildId, build);
   assert.equal(uploads, 0);
   assert.equal(fallback, 0);

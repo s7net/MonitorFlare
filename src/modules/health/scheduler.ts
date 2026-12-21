@@ -7,7 +7,7 @@ import { IncidentsRepository } from '../incidents/repository';
 import { HealthChecker } from './checker';
 import { NotificationService } from '../notifications/service';
 import type { Env } from '@/shared/types';
-import { updateWorkerFromGithub } from '../settings/update';
+import { updateToken, updateWorkerFromGithub } from '../settings/update';
 import { listWindows } from '../maintenance';
 import { checkCertificates } from './ssl';
 import { claimPeriodic } from '@/shared/kv';
@@ -99,10 +99,11 @@ export class HealthScheduler {
     }
 
     // Auto-update from GitHub: hourly, and only when the published bundle changed.
-    if (settings.autoUpdateGithub && settings.cfApiToken && (await claimPeriodic(this.env.DB, 'update_last_run', HOUR))) {
+    const apiToken = updateToken(this.env, settings);
+    if (settings.autoUpdateGithub && apiToken && (await claimPeriodic(this.env.DB, 'update_last_run', HOUR))) {
       try {
         const result = await updateWorkerFromGithub({
-          apiToken: settings.cfApiToken.trim(),
+          apiToken,
           accountId: settings.cfAccountId?.trim() || undefined,
           scriptName: (settings.cfWorkerName || '').trim(),
         });

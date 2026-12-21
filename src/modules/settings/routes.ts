@@ -1,4 +1,4 @@
-import { fetchLatestRelease, updateWorkerFromGithub } from './update';
+import { fetchLatestRelease, updateToken, updateWorkerFromGithub } from './update';
 import { BUILD_ID, BUILD_TIME } from '@/version.generated';
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
@@ -16,10 +16,12 @@ import type { Env } from '@/shared/types';
 const HIDDEN = ['adminPasswordHash', 'totpSecret'] as const;
 const PROTECTED = ['adminPasswordHash', 'totpSecret', 'totpEnabled'] as const;
 
-function withoutSecrets<T extends object>(settings: T) {
+function withoutSecrets<T extends object>(settings: T, env: Env) {
   const copy: any = { ...settings };
   for (const key of HIDDEN) delete copy[key];
-  return copy as Omit<T, (typeof HIDDEN)[number]>;
+  const hasWorkerToken = Boolean(env.CF_API_TOKEN?.trim());
+  if (hasWorkerToken) delete copy.cfApiToken;
+  return { ...copy, hasWorkerToken };
 }
 
 function normalizeDomain(value: unknown): string {
@@ -40,12 +42,13 @@ function writable(body: unknown) {
   return copy;
 }
 
-async function saveSettings(repo: SettingsRepository, body: unknown) {
+async function saveSettings(repo: SettingsRepository, body: unknown, env: Env) {
   let patch;
   try { patch = writable(body); }
   catch { return ResponseHelper.error('Enter a domain such as status.example.com without a path or port.', 400); }
+  if (env.CF_API_TOKEN?.trim()) delete patch.cfApiToken;
   const updated = await repo.updateSettings(patch);
-  return { success: true, settings: withoutSecrets(updated) };
+  return { success: true, settings: withoutSecrets(updated, env) };
 }
 
 // The release check downloads the whole bundle (~2 MB), so keep the answer for a minute.
@@ -95,7 +98,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
   })
 
   // Admin: running build vs the latest release on GitHub
-  .get('/admin/version', async ({ headers, query, settingsRepo, authService, set }) => {
+  .get('/admin/version', async ({ headers, query, settingsRepo, authService, set, env }) => {
     set.headers['Cache-Control'] = 'no-store';
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
     const settings = await settingsRepo.getAllSettings();
@@ -113,29 +116,29 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       latest: latestCache.buildId ?? null,
       commit: latestCache.commit ?? null,
       upToDate: latestCache.buildId === BUILD_ID,
-      canUpdate: Boolean(settings.cfApiToken),
+      canUpdate: Boolean(updateToken(env, settings)),
     };
   })
 
   // Admin: Get all settings including templates & backup config
-  .get('/admin/settings', async ({ headers, settingsRepo, authService }) => {
+  .get('/admin/settings', async ({ env, headers, settingsRepo, authService }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
-    return withoutSecrets(await settingsRepo.getAllSettings());
+    return withoutSecrets(await settingsRepo.getAllSettings(), env);
   })
 
   // Admin: Update settings (Supports both PUT and POST methods)
-  .put('/admin/settings', async ({ headers, body, settingsRepo, authService }) => {
+  .put('/admin/settings', async ({ env, headers, body, settingsRepo, authService }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
-    return saveSettings(settingsRepo, body);
+    return saveSettings(settingsRepo, body, env);
   })
-  .post('/admin/settings', async ({ headers, body, settingsRepo, authService }) => {
+  .post('/admin/settings', async ({ env, headers, body, settingsRepo, authService }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
-    return saveSettings(settingsRepo, body);
+    return saveSettings(settingsRepo, body, env);
   })
 
   .put('/admin/groups', async ({ headers, body, settingsRepo, authService, env }) => {
@@ -269,7 +272,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
 
     try {
       const settings = await settingsRepo.getAllSettings();
-      const apiToken = (settings.cfApiToken || (env as any).CF_API_TOKEN || '').trim();
+      const apiToken = updateToken(env, settings);
       if (!apiToken) {
         return ResponseHelper.error('Cloudflare API Token not found. Please enter and save your token in Cloudflare Update Authorization section first.', 400);
       }

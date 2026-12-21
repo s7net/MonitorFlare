@@ -44,3 +44,11 @@ button.mf-control { cursor: pointer; }
 }
 @keyframes mf-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes mf-grow { from { opacity: 0; transform: scaleY(.3); } to { opacity: 1; transform: none; } }
+
+[data-sidebar="sidebar"][data-state="collapsed"] .mf-sidebar-brand {
+  justify-content: center;
+  padding-inline: 0;
+}
+[data-sidebar="sidebar"][data-state="collapsed"] .mf-sidebar-brand > span {
+  display: none;
+}

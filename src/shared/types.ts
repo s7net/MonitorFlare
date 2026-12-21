@@ -1,5 +1,6 @@
 export interface Env {
   DB: D1Database;
+  CF_API_TOKEN?: string;
   ADMIN_PASSWORD?: string;
   ADMIN_PASSWORD_HASH?: string;
   SESSION_SECRET?: string;

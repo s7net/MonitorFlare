@@ -77,6 +77,7 @@ export interface Settings extends PublicSettings {
   autoBackupChatId?: string;
   lastBackupAt?: string | null;
   totpEnabled?: boolean;
+  hasWorkerToken?: boolean;
   cfApiToken?: string;
   cfAccountId?: string;
   baseUrl?: string;

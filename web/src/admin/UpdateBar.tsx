@@ -23,7 +23,8 @@ const EXPECTED = 'mf-update-expected';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function UpdateBar({ canUpdate }: { canUpdate: boolean }) {
+// Keep an in-flight installation alive when the user switches admin sections.
+export function useUpdate(active: boolean) {
   const [state, setState] = useState<State>({ kind: 'checking' });
 
   const check = useCallback(async (refresh = false) => {
@@ -71,18 +72,27 @@ export function UpdateBar({ canUpdate }: { canUpdate: boolean }) {
       return () => clearTimeout(timer);
     }
     sessionStorage.removeItem(EXPECTED);
-    check();
-  }, [check]);
+  }, []);
+
+  useEffect(() => {
+    if (active && state.kind !== 'updating' && !sessionStorage.getItem(EXPECTED)) void check();
+  }, [active, check]);
+
+  return { state, check, update };
+}
+
+export function UpdateStatus({ controller, canUpdate }: { controller: ReturnType<typeof useUpdate>; canUpdate: boolean }) {
+  const { state, check, update } = controller;
 
   return (
-    <div className="sticky bottom-0 z-10 border-t border-kumo-line bg-kumo-base" role="status" aria-live="polite">
+    <div className="grid gap-3" role="status" aria-live="polite">
       {state.kind === 'updating' && (
         <div className="h-1 bg-kumo-fill">
           <div className="h-full bg-kumo-brand transition-[width] duration-500" style={{ width: `${(state.step / 3) * 100}%` }} />
         </div>
       )}
-      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 md:px-8">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {state.kind === 'checking' && (
             <>
               <Loader size="sm" />
@@ -106,11 +116,6 @@ export function UpdateBar({ canUpdate }: { canUpdate: boolean }) {
             <>
               <CloudArrowDownIcon size={16} weight="fill" className="shrink-0 text-kumo-brand" />
               <Text size="sm">A new version is available</Text>
-              {!canUpdate && (
-                <Text variant="secondary" size="sm">
-                  · add a Cloudflare token in <a href="#updates">Updates</a> to install it
-                </Text>
-              )}
             </>
           )}
           {state.kind === 'updating' && (

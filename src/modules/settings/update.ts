@@ -1,5 +1,10 @@
 import { BUILD_ID, BUILD_TIME } from '@/version.generated';
 
+// Installations predating the Worker secret may have an update token in D1.
+export function updateToken(env: { CF_API_TOKEN?: string }, settings: { cfApiToken?: string }) {
+  return env.CF_API_TOKEN?.trim() || settings.cfApiToken?.trim() || '';
+}
+
 const REPO = 's7net/MonitorFlare-installer';
 const BUNDLE_PATH = 'public/worker-bundle.js';
 

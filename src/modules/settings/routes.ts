@@ -1,4 +1,5 @@
-import { updateWorkerFromGithub } from './update';
+import { fetchLatestRelease, updateWorkerFromGithub } from './update';
+import { BUILD_ID, BUILD_TIME } from '@/version.generated';
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
 import { SettingsRepository } from './repository';
@@ -26,6 +27,9 @@ function writable(body: unknown) {
   for (const key of PROTECTED) delete copy[key];
   return copy;
 }
+
+// The release check downloads the whole bundle (~2 MB), so keep the answer for a minute.
+let latestCache: { at: number; buildId?: string; commit?: string } | undefined;
 
 export const settingsRoutes = new Elysia({ prefix: '/api' })
   .derive(({ store }) => {
@@ -60,6 +64,31 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       customCss: s.customCss,
       customJs: s.customJs,
       statusLanguage: s.statusLanguage,
+    };
+  })
+
+  // Public: build running right now (polled while an update rolls out)
+  .get('/version', () => ({ build: BUILD_ID, builtAt: BUILD_TIME }))
+
+  // Admin: running build vs the latest release on GitHub
+  .get('/admin/version', async ({ headers, query, settingsRepo, authService }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const settings = await settingsRepo.getAllSettings();
+    try {
+      if (!latestCache || query.refresh || Date.now() - latestCache.at > 60_000) {
+        const { buildId, commit } = await fetchLatestRelease();
+        latestCache = { at: Date.now(), buildId, commit };
+      }
+    } catch (err: any) {
+      return ResponseHelper.error(err.message || 'Could not check GitHub', 502);
+    }
+    return {
+      current: BUILD_ID,
+      builtAt: BUILD_TIME,
+      latest: latestCache.buildId ?? null,
+      commit: latestCache.commit ?? null,
+      upToDate: latestCache.buildId === BUILD_ID,
+      canUpdate: Boolean(settings.cfApiToken),
     };
   })
 
@@ -204,6 +233,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       }
       const accountId = (settings.cfAccountId || (env as any).CF_ACCOUNT_ID || '').trim() || undefined;
       const result = await updateWorkerFromGithub(env.DB, { apiToken, accountId, scriptName });
+      latestCache = undefined;
       return { success: true, message: 'MonitorFlare updated to the latest release.', scriptName: result.scriptName };
     } catch (err: any) {
       return ResponseHelper.error(err.message || 'System update error', 500);

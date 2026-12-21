@@ -1,4 +1,4 @@
-import { getSetting, setSetting } from '@/shared/kv';
+import { BUILD_ID } from '@/version.generated';
 
 const REPO = 's7net/MonitorFlare-installer';
 const BUNDLE_PATH = 'public/worker-bundle.js';
@@ -7,17 +7,34 @@ const BUNDLE_PATH = 'public/worker-bundle.js';
  * raw.githubusercontent.com caches /main/ for up to 5 minutes, so an update right after a
  * push could install the previous release. Pin to the latest commit SHA, whose URL never changes.
  */
-async function latestBundleUrl(): Promise<string> {
+async function latestCommit(): Promise<string | undefined> {
   try {
     const res = await fetch(`https://api.github.com/repos/${REPO}/commits/main`, {
       headers: { 'User-Agent': 'MonitorFlare', Accept: 'application/vnd.github.sha' },
     });
     const sha = (await res.text()).trim();
-    if (res.ok && /^[0-9a-f]{40}$/.test(sha)) return `https://raw.githubusercontent.com/${REPO}/${sha}/${BUNDLE_PATH}`;
+    if (res.ok && /^[0-9a-f]{40}$/.test(sha)) return sha;
   } catch {}
-  // shortcut: GitHub API unavailable or rate-limited (60/h per IP); fall back to the cached branch URL.
-  return `https://raw.githubusercontent.com/${REPO}/main/${BUNDLE_PATH}`;
+  return undefined;
 }
+
+export interface Release {
+  code: string;
+  /** The "mf-build-…" marker inside the bundle; undefined for releases older than this feature. */
+  buildId?: string;
+  commit?: string;
+}
+
+export async function fetchLatestRelease(): Promise<Release> {
+  const commit = await latestCommit();
+  // shortcut: GitHub API unavailable or rate-limited (60/h per IP); fall back to the cached branch URL.
+  const url = `https://raw.githubusercontent.com/${REPO}/${commit ?? 'main'}/${BUNDLE_PATH}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not download the release bundle (HTTP ${res.status})`);
+  const code = await res.text();
+  return { code, buildId: code.match(/mf-build-[0-9a-f]{12}/)?.[0], commit };
+}
+
 const CF = 'https://api.cloudflare.com/client/v4';
 
 export interface UpdateTarget {
@@ -35,15 +52,11 @@ async function cfJson(url: string, apiToken: string): Promise<any> {
   return data.result;
 }
 
-async function sha256(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 /**
  * Replaces the Worker script with the latest bundle from GitHub, keeping its D1 binding,
- * compatibility date and flags. With onlyIfChanged, does nothing when the bundle hash
- * matches the last one installed.
+ * compatibility date and flags. With onlyIfChanged, does nothing when the latest release
+ * is the build already running.
  */
 export async function updateWorkerFromGithub(
   db: D1Database,
@@ -53,11 +66,9 @@ export async function updateWorkerFromGithub(
   const { apiToken, scriptName } = target;
   if (!scriptName) throw new Error('Worker name is not set. Enter it in Updates settings.');
 
-  const bundleRes = await fetch(await latestBundleUrl());
-  if (!bundleRes.ok) throw new Error(`Could not download the release bundle (HTTP ${bundleRes.status})`);
-  const bundleCode = await bundleRes.text();
-  const hash = await sha256(bundleCode);
-  if (onlyIfChanged && hash === (await getSetting(db, 'applied_bundle_hash'))) return { updated: false, scriptName };
+  const release = await fetchLatestRelease();
+  if (onlyIfChanged && release.buildId === BUILD_ID) return { updated: false, scriptName };
+  const bundleCode = release.code;
 
   let accountId = target.accountId;
   if (!accountId) {
@@ -95,6 +106,5 @@ export async function updateWorkerFromGithub(
     throw new Error(upload?.errors?.[0]?.message || `Upload failed (HTTP ${uploadRes.status})`);
   }
 
-  await setSetting(db, 'applied_bundle_hash', hash);
   return { updated: true, scriptName };
 }

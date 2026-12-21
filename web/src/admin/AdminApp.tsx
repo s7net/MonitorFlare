@@ -27,6 +27,7 @@ import { AppearanceSection, TemplatesSection } from './SettingsSections';
 import { SecuritySection } from './SecuritySection';
 import { BackupSection } from './BackupSection';
 import { UpdatesSection } from './UpdatesSection';
+import { UpdateBar } from './UpdateBar';
 
 export interface SettingsProps {
   settings: Settings;
@@ -152,11 +153,12 @@ export function AdminApp() {
             </Button>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-5xl px-4 py-6 md:px-8">
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8">
           {settings ? current.render({ settings, save, reload }) : (
             <div className="flex justify-center py-20"><Loader /></div>
           )}
         </main>
+        <UpdateBar />
       </div>
     </Sidebar.Provider>
   );

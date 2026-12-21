@@ -224,7 +224,8 @@ function ServiceDialog({
                   onChange={(e) => set('heartbeatInterval', e.target.value)}
                   description="The service is marked down if no ping arrives within this time."
                 />
-                <div className="grid content-start gap-1.5">
+                {/* contain: long copy fields must not widen the dialog (its scroll area sizes to content) */}
+                <div className="grid min-w-0 content-start gap-1.5 [contain:inline-size]">
                   <Text bold size="sm">Ping URL</Text>
                   {heartbeatUrl ? (
                     <ClipboardText text={heartbeatUrl} />
@@ -322,7 +323,7 @@ function ServiceDialog({
                     <Text bold size="sm">Status badge</Text>
                     <div className="flex flex-wrap items-center gap-3">
                       <img src={`/badge/${service.id}.svg`} alt="" className="h-5" />
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 [contain:inline-size]">
                         <ClipboardText text={`[![${service.name}](${location.origin}/badge/${service.id}.svg)](${location.origin}/monitoring/${service.id})`} />
                       </div>
                     </div>

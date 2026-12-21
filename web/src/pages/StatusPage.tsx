@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Banner, Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
 import { CheckCircleIcon, InfoIcon, PulseIcon, WarningCircleIcon, WarningIcon, WrenchIcon } from '@phosphor-icons/react';
-import { api } from '../api';
+import { api, boot } from '../api';
 import { Alerts, Connection, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
 import { ThemeToggle, formatTime } from '../components/common';
 import { phrases } from '../format';
+
+const overview = boot.view === 'status';
+const incidentPage = boot.view === 'incidents';
+const pageTitle = incidentPage ? 'Incidents & alerts' : boot.view === 'uptime' ? 'Uptime' : '';
 
 const REFRESH_MS = 20_000;
 
@@ -16,7 +20,7 @@ export function usePublicSettings() {
   }, []);
   useEffect(() => {
     if (!settings) return;
-    document.title = settings.brandName || 'Status';
+    document.title = [pageTitle, settings.brandName || 'Status'].filter(Boolean).join(' · ');
     if (/^#[0-9a-f]{6}$/i.test(settings.brandColor)) {
       document.documentElement.style.setProperty('--mf-brand', settings.brandColor);
     }
@@ -80,9 +84,9 @@ export function StatusPage() {
       try {
         const [list, active, windows, past] = await Promise.all([
           api<Service[]>('/api/services?summary=1'),
-          api<Incident[]>('/api/incidents'),
+          boot.view === 'uptime' ? [] : api<Incident[]>('/api/incidents'),
           api<MaintenanceWindow[]>('/api/maintenance'),
-          api<Incident[]>('/api/incidents/history'),
+          incidentPage ? api<Incident[]>('/api/incidents/history') : [],
         ]);
         if (!alive) return;
         setServices(list.map(s => windows.some(w => Date.parse(w.startAt) <= Date.now() && Date.now() < Date.parse(w.endAt)
@@ -111,6 +115,12 @@ export function StatusPage() {
     <div className="min-h-screen bg-kumo-canvas">
       <PublicHeader settings={settings} />
       <main className="mx-auto grid grid-cols-1 max-w-4xl gap-8 px-4 py-8">
+        {!overview && (
+          <div className="grid gap-4">
+            <a href="/" className="w-fit text-sm text-kumo-subtle hover:underline">← Back to status</a>
+            <h1 className="text-xl font-semibold">{pageTitle}</h1>
+          </div>
+        )}
         {incidents.map((inc) => {
           const Icon = INCIDENT_ICON[inc.severity];
           return (
@@ -127,6 +137,7 @@ export function StatusPage() {
         {maintenance.map((w) => {
           const now = Date.now();
           const active = Date.parse(w.startAt) <= now;
+          if (!incidentPage && (!overview || !active)) return null;
           const range = phrases.range(formatTime(w.startAt), formatTime(w.endAt));
           return (
             <Banner
@@ -144,11 +155,23 @@ export function StatusPage() {
           <div className="flex justify-center py-20">
             <Loader />
           </div>
+        ) : incidentPage ? (
+          <>
+            <Alerts services={services} />
+            <section className="grid gap-3">
+              <h2 className="font-medium">Incident history</h2>
+              {history.length === 0 && <p className="text-sm text-kumo-subtle">No past incidents</p>}
+              {history.map(i => <details key={i.id} className="rounded-lg border border-kumo-line bg-kumo-base p-4">
+                <summary className="cursor-pointer">{i.title} · {formatTime(i.startAt)} {i.endAt && ' – ' + formatTime(i.endAt)}</summary>
+                <p className="mt-2 whitespace-pre-wrap text-sm">{i.message}</p>
+              </details>)}
+            </section>
+          </>
         ) : services.length === 0 ? (
           <Empty icon={<PulseIcon size={48} />} title="No services yet" description="Services added in the admin panel will appear here." />
         ) : (
           <>
-            <LayerCard>
+            {overview && <LayerCard>
               <LayerCard.Primary className="flex-row items-center gap-3 px-5 py-4">
                 {allHealthy ? (
                   <CheckCircleIcon size={28} weight="fill" className="text-kumo-success" />
@@ -162,20 +185,16 @@ export function StatusPage() {
                   <Connection updated={updatedAt} failed={failed} />
                 </div>
               </LayerCard.Primary>
-            </LayerCard>
+            </LayerCard>}
 
-            <ServiceList services={services} settings={settings} />
-            <section className="grid gap-3">
-              <h2 className="font-medium">Incident history</h2>
-              {history.length === 0 && <p className="text-sm text-kumo-subtle">No past incidents</p>}
-              {history.map(i => <details key={i.id} className="rounded-lg border border-kumo-line bg-kumo-base p-4">
-                <summary className="cursor-pointer">{i.title} · {formatTime(i.startAt)} {i.endAt && ' – ' + formatTime(i.endAt)}</summary>
-                <p className="mt-2 whitespace-pre-wrap text-sm">{i.message}</p>
-              </details>)}
-            </section>
-            <Alerts services={services} />
+            <ServiceList services={services} settings={settings} compact={overview} />
+            <Alerts services={services} hidden />
           </>
         )}
+        <nav aria-label="Status pages" className="flex justify-center gap-6 text-sm text-kumo-subtle">
+          {boot.view !== 'uptime' && <a href="/uptime" className="hover:underline">Uptime</a>}
+          {!incidentPage && <a href="/incidents" className="hover:underline">Incidents &amp; alerts</a>}
+        </nav>
       </main>
     </div>
   );

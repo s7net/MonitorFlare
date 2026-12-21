@@ -45,6 +45,11 @@ try {
     ('e','s','healthy',34,unixepoch()-864000)`).run();
   const fetch = (path, init) => mf.dispatchFetch('http://localhost' + path, init);
   const html = await (await fetch('/')).text();
+  for (const view of ['uptime', 'incidents']) {
+    const page = await fetch('/' + view);
+    assert.equal(page.status, 200);
+    assert.ok((await page.text()).includes('"view":"' + view + '"'));
+  }
   assert.match(html, /lang="en" dir="ltr"/);
   assert.doesNotMatch(html, /vazirmatn/);
   const json = async (path, init) => {

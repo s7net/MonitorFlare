@@ -8,7 +8,7 @@ import { IncidentsRepository } from '../incidents/repository';
 import { badgeState, badgeSvg, incidentsRss } from './feeds';
 import type { Env } from '@/shared/types';
 
-type View = 'status' | 'service' | 'login' | 'admin';
+type View = 'status' | 'uptime' | 'incidents' | 'service' | 'login' | 'admin';
 
 // The UI is a React app (web/) embedded as strings; every page is the same shell with a boot payload.
 function shell(view: View, adminPath: string, title: string, serviceId?: string) {
@@ -19,7 +19,7 @@ function shell(view: View, adminPath: string, title: string, serviceId?: string)
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${title}</title>
-<link rel="stylesheet" href="/_app/app.css?v=${UI_VERSION}" />${view === 'status' || view === 'service' ? '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
+<link rel="stylesheet" href="/_app/app.css?v=${UI_VERSION}" />${view !== 'admin' && view !== 'login' ? '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
 <script>window.__MF__=${boot};</script>
 <script type="module" src="/_app/app.js?v=${UI_VERSION}"></script>
 </head>
@@ -93,5 +93,7 @@ export const uiRoutes = new Elysia({ aot: false })
       return isAdmin ? shell('admin', adminPath, `Admin · ${title}`) : redirect(loginPath);
     }
 
+    if (cleanPath === '/uptime') return shell('uptime', adminPath, title);
+    if (cleanPath === '/incidents') return shell('incidents', adminPath, title);
     return new Response('404 Not Found', { status: 404 });
   });

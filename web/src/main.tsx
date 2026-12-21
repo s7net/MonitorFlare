@@ -9,7 +9,7 @@ import { ServicePage } from './pages/ServicePage';
 import { LoginPage } from './pages/LoginPage';
 import { AdminApp } from './admin/AdminApp';
 
-const VIEWS = { status: StatusPage, service: ServicePage, login: LoginPage, admin: AdminApp };
+const VIEWS = { status: StatusPage, uptime: StatusPage, incidents: StatusPage, service: ServicePage, login: LoginPage, admin: AdminApp };
 const View = VIEWS[boot.view] ?? StatusPage;
 
 createRoot(document.getElementById('root')!).render(

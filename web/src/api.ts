@@ -1,5 +1,5 @@
 export interface Boot {
-  view: 'status' | 'service' | 'login' | 'admin';
+  view: 'status' | 'uptime' | 'incidents' | 'service' | 'login' | 'admin';
   adminPath: string;
   serviceId?: string;
 }

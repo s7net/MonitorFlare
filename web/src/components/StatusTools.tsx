@@ -21,7 +21,7 @@ export function Connection({ updated, failed }: { updated: Date | null; failed: 
   </div>;
 }
 
-export function Alerts({ services }: { services: Service[] }) {
+export function Alerts({ services, hidden = false }: { services: Service[]; hidden?: boolean }) {
   const [enabled, setEnabled] = useState(() => 'Notification' in window && Notification.permission === 'granted' && localStorage.getItem('mf-alerts') === 'yes');
   const [error, setError] = useState(false);
   const previous = useRef(new Map<string, Service['lastStatus']>());
@@ -48,6 +48,7 @@ export function Alerts({ services }: { services: Service[] }) {
       setError(false);
     } catch { setError(true); }
   }
+  if (hidden) return null;
   const Icon = enabled ? BellRingingIcon : BellIcon;
   return <div className="flex flex-wrap items-center gap-3 text-sm">
     <button type="button" className="mf-control" onClick={toggle} aria-pressed={enabled}>
@@ -71,7 +72,7 @@ export function Identity({ service, settings }: { service: Service; settings: Pu
   </>;
 }
 
-function Row({ s, history, settings }: { s: Service; history?: History; settings: PublicSettings | null }) {
+function Row({ s, history, settings, compact }: { compact: boolean; s: Service; history?: History; settings: PublicSettings | null }) {
   const [selected, setSelected] = useState<number | null>(null);
   const rows = history?.rows.filter(row => row.service === s.id) || [];
   const total = rows.reduce((n, r) => n + r.total, 0);
@@ -94,8 +95,8 @@ function Row({ s, history, settings }: { s: Service; history?: History; settings
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
-        {s.latency != null && s.lastStatus === 'healthy' && <span title="Response time">{ms(s.latency)}</span>}
-        {total > 0 && <span title="Uptime">{percent(healthy * 100 / total)}</span>}
+        {!compact && s.latency != null && s.lastStatus === 'healthy' && <span title="Response time">{ms(s.latency)}</span>}
+        {total > 0 && <span title="Uptime">{percent(healthy * 100 / total)}{compact && ' uptime'}</span>}
         <StatusBadge status={s.lastStatus} />
       </div>
     </a>
@@ -115,7 +116,7 @@ function Row({ s, history, settings }: { s: Service; history?: History; settings
 
 const filters = { all: 'All services', healthy: 'Operational', unhealthy: 'Down', maintenance: 'Maintenance', pending: 'Pending' };
 
-export function ServiceList({ services, settings }: { services: Service[]; settings: PublicSettings | null }) {
+export function ServiceList({ services, settings, compact }: { compact: boolean; services: Service[]; settings: PublicSettings | null }) {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [days, setDays] = useState(1);
@@ -142,6 +143,7 @@ export function ServiceList({ services, settings }: { services: Service[]; setti
     groups.set(group, [...(groups.get(group) || []), s]);
   }
   return <div className="grid min-w-0 gap-5">
+    {!compact && <>
     <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       {Object.entries(filters).map(([value, label]) => {
         const count = services.filter(s => value === 'all' || (s.lastStatus || 'pending') === value).length;
@@ -158,18 +160,31 @@ export function ServiceList({ services, settings }: { services: Service[]; setti
           onClick={() => setDays(d)}>{d === 1 ? '24 hours' : d === 7 ? '7 days' : '30 days'}</button>)}
       </div>
     </div>
+    </>}
     {failed && <p role="alert">Refresh failed</p>}
     {!groups.size && <p>No matching services</p>}
-    {[...groups].map(([group, list]) => <details key={group} open>
-      <summary className="mb-3 cursor-pointer font-medium">{group} · {num(list.length)}</summary>
-      <div className="divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
-        {list.map(s => <Row key={s.id + ':' + days} s={s} settings={settings} history={history} />)}
-      </div>
-    </details>)}
-    <div className="flex flex-wrap gap-4 text-xs text-kumo-subtle">
+    {[...groups].map(([group, list]) => {
+      const rows = (
+        <div className="divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
+          {list.map(s => <Row key={s.id + ':' + days} s={s} settings={settings} history={history} compact={compact} />)}
+        </div>
+      );
+      return compact ? (
+        <section key={group}>
+          <h2 className="mb-3 font-medium">{group}</h2>
+          {rows}
+        </section>
+      ) : (
+        <details key={group} open>
+          <summary className="mb-3 cursor-pointer font-medium">{group} · {num(list.length)}</summary>
+          {rows}
+        </details>
+      );
+    })}
+    {!compact && <div className="flex flex-wrap gap-4 text-xs text-kumo-subtle">
       {['Operational', 'Partial outage', 'Down', 'No data'].map((label, i) =>
         <span key={label} className="flex items-center gap-1.5"><span className={'size-2.5 rounded-sm ' +
           ['bg-kumo-success','bg-kumo-warning','bg-kumo-danger','bg-kumo-fill'][i]} />{label}</span>)}
-    </div>
+    </div>}
   </div>;
 }

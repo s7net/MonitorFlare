@@ -1,3 +1,4 @@
+import { ensureIndexes } from '@/shared/database/indexes';
 import { createDatabase } from '@/shared/database';
 import { MonitoringRepository } from '../monitoring/repository';
 import { NotificationRepository } from '../notifications/repository';
@@ -21,6 +22,7 @@ export class HealthScheduler {
   async run(): Promise<void> {
     console.log('[CRON] Running monitor checks at:', new Date().toISOString());
 
+    await ensureIndexes(this.env.DB);
     const db = createDatabase(this.env.DB);
     const monitoringRepo = new MonitoringRepository(db);
     const healthRepo = new HealthRepository(db);

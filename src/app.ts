@@ -8,6 +8,7 @@ import { incidentRoutes } from '@/modules/incidents/routes';
 import { uiRoutes } from '@/modules/ui';
 import { maintenanceRoutes } from '@/modules/maintenance';
 import type { Env } from '@/shared/types';
+import { ensureIndexes } from '@/shared/database/indexes';
 
 export const createApp = (env: Env) =>
   new Elysia({ aot: false, name: 'monitorflare' })
@@ -20,6 +21,7 @@ export const createApp = (env: Env) =>
     .state('TELEGRAM_BOT_TOKEN', env.TELEGRAM_BOT_TOKEN || '')
     .state('TELEGRAM_CHAT_ID', env.TELEGRAM_CHAT_ID || '')
     .state('TELEGRAM_BACKUP_CHAT_ID', env.TELEGRAM_BACKUP_CHAT_ID || '')
+    .onBeforeHandle(() => ensureIndexes(env.DB))
     .use(cors({ credentials: true, origin: true }))
     .use(authRoutes)
     .use(monitoringRoutes)

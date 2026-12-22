@@ -279,10 +279,12 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     services.sort((a, b) => groupRank(a) - groupRank(b) || rank(a) - rank(b));
 
     if (query.summary === '1') {
-      // SQLite takes bare columns from the row containing the single MAX.
+      // One indexed lookup per service; a GROUP BY over health_checks reads every stored check.
       const { results } = await (store as unknown as Env).DB.prepare(`
-        SELECT service_id, status, response_time, MAX(timestamp) AS checked
-        FROM health_checks GROUP BY service_id
+        SELECT s.id AS service_id, h.status, h.response_time
+        FROM services s JOIN health_checks h ON h.id = (
+          SELECT id FROM health_checks WHERE service_id = s.id ORDER BY timestamp DESC LIMIT 1
+        )
       `).all<{ service_id: string; status: string; response_time: number }>();
       const latest = new Map(results.map(row => [row.service_id, row]));
       return services.map(s => {

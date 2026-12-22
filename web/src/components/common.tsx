@@ -54,7 +54,7 @@ export function timeAgo(value?: string | number | Date | null) {
   return phrases.ago(Math.round(seconds / 86400), 'd');
 }
 
-/** One bar per check, oldest on the left; empty slots pad to `slots` so rows line up. */
+/** One bar per check (or quarter-hour), oldest on the left; empty slots pad to `slots` so rows line up. */
 export function UptimeBars({ checks, slots = 90 }: { checks: HealthCheck[]; slots?: number }) {
   const [selected, select] = useState<string>();
   const current = checks.find(c => c.id === selected);
@@ -81,7 +81,7 @@ export function UptimeBars({ checks, slots = 90 }: { checks: HealthCheck[]; slot
 
 /** Response-time line chart drawn as plain SVG (the Kumo chart pulls in ECharts, ~1 MB). */
 export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
-  const points = checks.slice(0, 90).reverse();
+  const points = checks.slice(0, 96).reverse();
   if (points.length < 2) {
     return <p className="py-10 text-center text-sm text-kumo-subtle">Not enough checks yet to draw a chart.</p>;
   }

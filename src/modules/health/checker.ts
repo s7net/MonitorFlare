@@ -13,19 +13,24 @@ export class HealthChecker {
     private monitoringRepository: MonitoringRepository,
     private notificationService: NotificationService,
     private settings: SystemSettings,
-    private maintenance: MaintenanceWindow[] = []
+    private maintenance: MaintenanceWindow[] = [],
+    // The cron collects every check's writes into one batch (D1 free allows 50 queries per run).
+    private queue?: D1PreparedStatement[]
   ) {}
+
+  private async write(statements: D1PreparedStatement[]) {
+    if (this.queue) this.queue.push(...statements);
+    else await this.healthRepository.run(statements);
+  }
 
   async checkService(service: Service, baseUrl: string): Promise<void> {
     if (service.paused) return;
     // During maintenance: no check, no history (uptime is unaffected) and no alerts. Afterwards the
     // previous status is 'maintenance', so a service still down gets a fresh down alert.
     if (activeWindowFor(this.maintenance, service.id)) {
-      await this.monitoringRepository.updateService(service.id, {
-        lastStatus: 'maintenance',
-        consecutiveFails: 0,
-        ...(service.checkType === 'heartbeat' ? {} : { lastCheckedAt: new Date() }),
-      });
+      if (service.lastStatus !== 'maintenance' || service.consecutiveFails) {
+        await this.write([this.healthRepository.saveState(service.id, 'maintenance', 0)]);
+      }
       return;
     }
 
@@ -140,23 +145,13 @@ export class HealthChecker {
     const isEffectivelyUnhealthy = !isHealthy && consecutiveFails >= maxRetries;
     const currentStatus: 'healthy' | 'unhealthy' = isEffectivelyUnhealthy ? 'unhealthy' : 'healthy';
 
-    // Update service last checked state & consecutive failures count
-    const active = await this.monitoringRepository.updateService(service.id, {
-      lastCheckedAt: service.checkType === 'heartbeat' && service.lastCheckedAt ? service.lastCheckedAt : new Date(),
-      lastStatus: currentStatus,
-      consecutiveFails: consecutiveFails,
-    });
-
-    if (!active) return;
-    // Record health check log
-    await this.healthRepository.createHealthCheck(
-      service.id,
-      isHealthy ? 'healthy' : 'unhealthy',
-      responseTime,
-      statusCode,
-      errorMsg,
-      region
-    );
+    // The service row changes only with its state; the time of the last check lives in check_slots.
+    const statements = this.healthRepository.record(service.id, { healthy: isHealthy, responseTime, statusCode, error: errorMsg, region });
+    if (service.lastStatus !== currentStatus || (service.consecutiveFails || 0) !== consecutiveFails) {
+      statements.push(this.healthRepository.saveState(service.id, currentStatus, consecutiveFails,
+        service.checkType === 'heartbeat' ? undefined : new Date()));
+    }
+    await this.write(statements);
 
     // Detect status transitions and trigger alerts
     const previousStatus = service.lastStatus;

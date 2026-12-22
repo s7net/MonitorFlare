@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Badge, Button, Empty, LayerCard, Loader, Table, Text } from '@cloudflare/kumo';
 import { ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
-import type { HealthCheck, Service } from '../types';
+import type { CheckHistory, HealthCheck, Service } from '../types';
 import { LatencyChart, StatusBadge, UptimeBars, formatTime, timeAgo } from '../components/common';
 import { PublicHeader, usePublicSettings } from './StatusPage';
 import { Identity } from '../components/StatusTools';
@@ -24,30 +24,40 @@ export function ServicePage() {
   const settings = usePublicSettings();
   const id = boot.serviceId ?? location.pathname.split('/').pop() ?? '';
   const [service, setService] = useState<Service | null | undefined>(undefined);
-  const [checks, setChecks] = useState<HealthCheck[]>([]);
+  const [history, setHistory] = useState<CheckHistory>({ slots: [], failures: [] });
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const [list, history] = await Promise.all([api<Service[]>('/api/services'), api<HealthCheck[]>(`/api/services/${id}/checks`)]);
+        const [list, data] = await Promise.all([api<Service[]>('/api/services'), api<CheckHistory>(`/api/services/${id}/checks`)]);
         if (!alive) return;
         setService(list.find((s) => s.id === id) ?? null);
-        setChecks(history);
+        setHistory(data);
       } catch {
         if (alive) setService(null);
       }
     };
     load();
-    const timer = setInterval(load, 20_000);
+    // History is kept per quarter-hour, so a minute is often enough.
+    const timer = setInterval(load, 60_000);
     return () => {
       alive = false;
       clearInterval(timer);
     };
   }, [id]);
 
-  const avg = checks.length ? Math.round(checks.reduce((a, c) => a + c.responseTime, 0) / checks.length) : 0;
-  const failures = checks.filter((c) => c.status === 'unhealthy');
+  const { slots, failures } = history;
+  const total = slots.reduce((a, s) => a + s.total, 0);
+  const failed = slots.reduce((a, s) => a + s.total - s.healthy, 0);
+  const timed = slots.filter((s) => s.avg !== null);
+  const avg = timed.length ? Math.round(timed.reduce((a, s) => a + s.avg! * s.healthy, 0) / Math.max(1, timed.reduce((a, s) => a + s.healthy, 0))) : 0;
+  // Quarter-hours drawn as checks: red when any check in it failed.
+  const checks: HealthCheck[] = slots.map((s) => ({
+    id: String(s.time), serviceId: id, timestamp: new Date(s.time * 1000).toISOString(),
+    status: s.healthy === s.total ? 'healthy' : 'unhealthy', responseTime: s.avg ?? 0,
+    error: s.healthy === s.total ? null : `${num(s.total - s.healthy)} of ${num(s.total)} checks failed`,
+  }));
 
   return (
     <div className="min-h-screen bg-kumo-canvas">
@@ -81,17 +91,17 @@ export function ServicePage() {
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Stat label="Uptime" value={percent(service.uptime ?? 0)} />
               <Stat label="Average response" value={ms(avg)} />
-              <Stat label="Checks recorded" value={num(checks.length)} />
-              <Stat label="Failed checks" value={num(failures.length)} />
+              <Stat label="Checks, 24 hours" value={num(total)} />
+              <Stat label="Failed, 24 hours" value={num(failed)} />
             </div>
 
             <Heatmap id={id} />
 
             <section className="grid gap-3">
-              <Text variant="heading" as="h2">Recent checks</Text>
+              <Text variant="heading" as="h2">Last 24 hours</Text>
               <LayerCard>
                 <LayerCard.Primary className="px-5 py-4">
-                  <UptimeBars checks={checks} />
+                  <UptimeBars checks={checks} slots={96} />
                 </LayerCard.Primary>
               </LayerCard>
             </section>
@@ -100,7 +110,7 @@ export function ServicePage() {
               <Text variant="heading" as="h2">Response time</Text>
               <LayerCard>
                 <LayerCard.Primary className="px-5 py-4">
-                  <LatencyChart checks={checks} />
+                  <LatencyChart checks={checks.filter((_, i) => slots[i].avg !== null)} />
                 </LayerCard.Primary>
               </LayerCard>
             </section>

@@ -40,6 +40,19 @@ export interface HealthCheck {
   timestamp: string;
 }
 
+/** One quarter-hour of checks; avg is the mean response of the healthy ones. */
+export interface CheckSlot {
+  time: number;
+  total: number;
+  healthy: number;
+  avg: number | null;
+}
+
+export interface CheckHistory {
+  slots: CheckSlot[];
+  failures: HealthCheck[];
+}
+
 export interface Incident {
   id: string;
   title: string;

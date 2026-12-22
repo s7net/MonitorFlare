@@ -22,7 +22,7 @@ export function Heatmap({ id }: { id: string }) {
       } catch { if (active) setFailed(true); }
     }
     load();
-    const timer = setInterval(load, 60000);
+    const timer = setInterval(load, 15 * 60_000);
     return () => { active = false; clearInterval(timer); };
   }, [id]);
 

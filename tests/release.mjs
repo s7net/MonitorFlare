@@ -109,7 +109,7 @@ try {
       assert.equal(test.region, 'TCP');
       assert.ok(test.responseTime >= 0);
       const { service } = await post('/services', tcp);
-      assert.equal((await json('/services/' + service.id + '/checks'))[0].status, 'healthy');
+      assert.equal((await json('/services/' + service.id + '/checks')).slots[0].healthy, 1);
       await json('/services/' + service.id, { method: 'DELETE', headers });
     } finally {
       await new Promise(resolve => server.close(resolve));
@@ -143,12 +143,22 @@ try {
   }
   const historyPath = '/admin/monitoring/s/history/';
   assert.equal((await fetch('/api' + historyPath + 'all', { method: 'DELETE' })).status, 401);
-  await db.prepare(`INSERT INTO health_checks(id, service_id, status, response_time, status_code, error, timestamp)
-    VALUES ('target','s','unhealthy',1,429,'Expected status 200, got 429',unixepoch()+1),
-           ('limit','s','unhealthy',0,NULL,'Too many subrequests by single Worker invocation.',unixepoch()+3),
-           ('quota','s','unhealthy',0,429,'Globalping API error: 429 {}',unixepoch()+2)`).run();
+  // The first request moved health_checks into check_slots and check_failures.
+  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE name='health_checks'").first(), null);
+  const now = Math.floor(Date.now() / 1000);
+  for (const [id, code, error, at] of [['target', 429, 'Expected status 200, got 429', now + 1],
+    ['limit', null, 'Too many subrequests by single Worker invocation.', now + 3], ['quota', 429, 'Globalping API error: 429 {}', now + 2]]) {
+    await db.batch([
+      db.prepare("INSERT INTO check_failures(service_id,timestamp,id,response_time,status_code,error) VALUES ('s',?,?,0,?,?)").bind(at, id, code, error),
+      db.prepare(`INSERT INTO check_slots(service_id,slot,total,down) VALUES ('s',?,1,1)
+        ON CONFLICT DO UPDATE SET total = total + 1, down = down + 1`).bind(Math.floor(at / 900)),
+    ]);
+  }
   assert.equal((await json(historyPath + 'quota', { method: 'DELETE', headers })).removed, 2);
-  assert.equal((await json('/services/s/checks'))[0].id, 'target');
+  const checksOf = async id => json('/services/' + id + '/checks');
+  const totalOf = history => history.slots.reduce((n, slot) => n + slot.total, 0);
+  assert.equal((await checksOf('s')).failures[0].id, 'target');
+  assert.equal(totalOf(await checksOf('s')), 4);
   const put = (path, data) => json(path, { method: 'PUT', headers, body: JSON.stringify(data) });
   const group = (name, previous) => put('/admin/groups', { name, previous });
   const admin = () => json('/admin/settings', { headers });
@@ -163,7 +173,7 @@ try {
   }) });
   assert.equal(service.showUrl, false);
   const pause = paused => put('/admin/monitoring/' + service.id, { paused });
-  const historyCount = async () => (await json('/services/' + service.id + '/checks')).length;
+  const historyCount = async () => totalOf(await checksOf(service.id));
   const beforePause = await historyCount();
   await pause(true);
   assert.equal((await json('/services', { headers })).find(s => s.id === service.id).paused, true);
@@ -175,9 +185,9 @@ try {
   assert.equal((await json('/services?summary=1')).find(s => s.id === service.id).displayUrl, undefined);
   assert.equal((await json('/services?summary=1')).find(s => s.id === 's').displayUrl, 'https://example.com');
   const clear = await json('/admin/monitoring/' + service.id + '/history/all', { method: 'DELETE', headers });
-  assert.equal(clear.removed, beforePause);
+  assert.ok(beforePause > 0 && clear.removed > 0);
   assert.equal(await historyCount(), 0);
-  assert.equal((await json('/services/s/checks')).length, 6);
+  assert.equal(totalOf(await checksOf('s')), 4);
   const groupOf = async id => (await json('/services?summary=1')).find(s => s.id === id).groupName;
   assert.equal(await groupOf(service.id), 'Core');
   const reorder = order => put('/admin/groups', { order });
@@ -217,7 +227,7 @@ try {
   assert.equal(await groupOf(service.id), null);
   assert.equal(await groupOf('s'), 'Legacy');
   await group(null, 'Legacy');
-  assert.equal((await json('/services/s/checks')).length, 6);
+  assert.equal(totalOf(await checksOf('s')), 4);
   await put('/admin/settings', { baseUrl: 'Status.Example.com/' });
   assert.equal((await admin()).baseUrl, 'https://status.example.com');
   assert.equal((await admin()).cfWorkerName, 'test');

@@ -1,4 +1,4 @@
-import { ensureIndexes } from '@/shared/database/indexes';
+import { ensureStorage } from '@/shared/database/storage';
 import { createDatabase } from '@/shared/database';
 import { MonitoringRepository } from '../monitoring/repository';
 import { NotificationRepository } from '../notifications/repository';
@@ -22,10 +22,10 @@ export class HealthScheduler {
   async run(): Promise<void> {
     console.log('[CRON] Running monitor checks at:', new Date().toISOString());
 
-    await ensureIndexes(this.env.DB);
+    await ensureStorage(this.env.DB);
     const db = createDatabase(this.env.DB);
     const monitoringRepo = new MonitoringRepository(db);
-    const healthRepo = new HealthRepository(db);
+    const healthRepo = new HealthRepository(this.env.DB);
     const notificationRepo = new NotificationRepository(db);
     const settingsRepo = new SettingsRepository(db);
     const incidentsRepo = new IncidentsRepository(db);
@@ -33,16 +33,20 @@ export class HealthScheduler {
     const settings = await settingsRepo.getAllSettings();
     const notificationService = new NotificationService(notificationRepo, this.env, settings);
     const maintenance = await listWindows(this.env.DB);
-    const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance);
+    const writes: D1PreparedStatement[] = [];
+    const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance, writes);
 
     const services = (await monitoringRepo.getAllServices()).filter(s => !s.paused);
     console.log(`[CRON] Checking ${services.length} service(s)...`);
 
-    await Promise.all(
+    // allSettled: one failing check must not drop the others' batched writes.
+    const outcomes = await Promise.allSettled(
       services.map(service =>
         healthChecker.checkService(service, settings.baseUrl || '')
       )
     );
+    for (const o of outcomes) if (o.status === 'rejected') console.error('[CRON] Check failed:', o.reason);
+    await healthRepo.run(writes);
 
     // Keep 30 days of check history (hourly, so the delete does not run every minute).
     if (await claimPeriodic(this.env.DB, 'cleanup_last_run', HOUR)) {

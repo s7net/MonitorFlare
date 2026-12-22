@@ -32,13 +32,30 @@ function hideTarget(text: string, target: string): string {
   return [target.trim(), host].filter(Boolean).reduce((t, v) => t.split(v).join('[hidden]'), text);
 }
 
+/** Latest check, 24-hour uptime and last-checked time for every service, from cached quarter-hours. */
+async function checkState(db: D1Database, repo: HealthRepository) {
+  const [latest, day] = await Promise.all([repo.latest(), uptimeHistory(db, 1)]);
+  const totals = new Map<string, [number, number]>();
+  for (const row of day.rows) {
+    const t = totals.get(row.service) ?? [0, 0];
+    t[0] += row.healthy;
+    t[1] += row.total;
+    totals.set(row.service, t);
+  }
+  return {
+    latest,
+    uptime: (id: string) => { const t = totals.get(id); return t && t[1] ? (t[0] / t[1]) * 100 : 100; },
+    lastChecked: (s: ServiceRecord) => s.checkType === 'heartbeat' ? s.lastCheckedAt : latest.get(s.id)?.at ?? s.lastCheckedAt,
+  };
+}
+
 export const monitoringRoutes = new Elysia({ prefix: '/api' })
   .derive(async ({ store }) => {
     const env = store as unknown as Env;
     const db = createDatabase(env.DB);
     const repository = new MonitoringRepository(db);
     const service = new MonitoringService(repository);
-    const healthRepository = new HealthRepository(db);
+    const healthRepository = new HealthRepository(env.DB);
     const authService = new AuthService(env);
     let groupParents: Record<string, string> = {};
     let groupOrder: string[] = [];
@@ -65,19 +82,11 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
       if (!service) return ResponseHelper.error('Invalid heartbeat token', 404);
 
       const now = new Date();
-      await healthRepository.createHealthCheck(
-        service.id,
-        'healthy',
-        0,
-        200,
-        undefined,
-        'Heartbeat'
-      );
-
-      await monitoringRepository.updateService(service.id, {
-        lastCheckedAt: now,
-        lastStatus: 'healthy',
-      });
+      // consecutive_fails is left as is; the next cron run evaluates it, as before.
+      await healthRepository.run([
+        ...healthRepository.record(service.id, { healthy: true, responseTime: 0, statusCode: 200, region: 'Heartbeat' }, now),
+        healthRepository.saveState(service.id, 'healthy', service.consecutiveFails || 0, now),
+      ]);
 
       return {
         success: true,
@@ -89,18 +98,20 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
-  .get('/admin/export/csv', async ({ headers, monitoringService, healthRepository, authService }) => {
+  .get('/admin/export/csv', async ({ headers, monitoringService, healthRepository, authService, store }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
     try {
       const services = await monitoringService.getAllServices();
+      const state = await checkState((store as unknown as Env).DB, healthRepository);
       const rows = [
         ['ID', 'Name', 'Group', 'Target URL / Host', 'Check Engine', 'Protocol', 'Status', '24h Uptime (%)', 'Last Checked'].join(',')
       ];
 
       for (const s of services) {
-        const uptime = await healthRepository.calculateUptime(s.id);
+        const uptime = state.uptime(s.id);
+        const lastChecked = state.lastChecked(s);
         const line = [
           `"${s.id}"`,
           `"${(s.name || '').replace(/"/g, '""')}"`,
@@ -110,7 +121,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
           `"${s.checkType === 'tcp' ? 'TCP' : (s.globalpingType || 'http').toUpperCase()}"`,
           `"${s.lastStatus || 'healthy'}"`,
           `"${uptime.toFixed(2)}%"`,
-          `"${s.lastCheckedAt ? new Date(s.lastCheckedAt).toISOString() : 'Never'}"`
+          `"${lastChecked ? new Date(lastChecked).toISOString() : 'Never'}"`
         ].join(',');
         rows.push(line);
       }
@@ -279,14 +290,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     services.sort((a, b) => groupRank(a) - groupRank(b) || rank(a) - rank(b));
 
     if (query.summary === '1') {
-      // One indexed lookup per service; a GROUP BY over health_checks reads every stored check.
-      const { results } = await (store as unknown as Env).DB.prepare(`
-        SELECT s.id AS service_id, h.status, h.response_time
-        FROM services s JOIN health_checks h ON h.id = (
-          SELECT id FROM health_checks WHERE service_id = s.id ORDER BY timestamp DESC LIMIT 1
-        )
-      `).all<{ service_id: string; status: string; response_time: number }>();
-      const latest = new Map(results.map(row => [row.service_id, row]));
+      const latest = await healthRepository.latest();
       return services.map(s => {
         const check = latest.get(s.id);
         return {
@@ -294,29 +298,22 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
           id: s.id, name: s.name, groupName: s.groupName, checkType: s.checkType,
           displayUrl: s.showUrl ? s.url : undefined,
           lastStatus: s.lastStatus === 'maintenance' ? 'maintenance' : check?.status ?? s.lastStatus,
-          latency: s.checkType !== 'heartbeat' && check?.status === 'healthy' ? check.response_time : null,
+          latency: s.checkType !== 'heartbeat' && check?.status === 'healthy' ? check.responseTime : null,
         };
       });
     }
 
-    const servicesWithUptime = await Promise.all(
-      services.map(async (s) => {
-        const uptime = await healthRepository.calculateUptime(s.id);
-        const latestChecks = await healthRepository.getHealthChecks(s.id, 1);
-        const latestCheck = latestChecks && latestChecks.length > 0 ? latestChecks[0] : null;
-        const currentLastStatus = s.lastStatus === 'maintenance' ? 'maintenance' : latestCheck ? latestCheck.status : s.lastStatus;
-        const displayUrl = s.showUrl ? s.url : undefined;
-
-        return {
-          ...(isAdmin ? s : publicService(s)),
-          lastStatus: currentLastStatus,
-          displayUrl,
-          uptime,
-        };
-      })
-    );
-
-    return servicesWithUptime;
+    const state = await checkState((store as unknown as Env).DB, healthRepository);
+    return services.map((s) => {
+      const latestCheck = state.latest.get(s.id);
+      return {
+        ...(isAdmin ? s : publicService(s)),
+        lastStatus: s.lastStatus === 'maintenance' ? 'maintenance' : latestCheck ? latestCheck.status : s.lastStatus,
+        lastCheckedAt: state.lastChecked(s),
+        displayUrl: s.showUrl ? s.url : undefined,
+        uptime: state.uptime(s.id),
+      };
+    });
   })
 
   .get('/services/:id', async ({ headers, params, monitoringService, authService }) => {
@@ -336,25 +333,21 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
-  .get('/services/:id/hourly', async ({ store, params }) => {
-    // Quarter-hours also align with local hour boundaries in half/quarter-hour zones.
-    // Count a failed minute only once, even when a manual check repeats it.
-    const { results } = await (store as unknown as Env).DB.prepare(`
-      SELECT (timestamp / 900) * 900 AS time,
-             COUNT(DISTINCT CASE WHEN status = 'unhealthy' THEN timestamp / 60 END) AS down
-      FROM health_checks WHERE service_id = ? AND timestamp >= ?
-      GROUP BY timestamp / 900 ORDER BY time
-    `).bind(params.id, Math.floor(Date.now() / 1000) - 8 * 86400).all();
-    return results;
-  })
+  // Quarter-hours also align with local hour boundaries in half/quarter-hour zones.
+  .get('/services/:id/hourly', ({ params, healthRepository }) =>
+    healthRepository.downtime(params.id, Math.floor(Date.now() / 1000) - 8 * 86400))
 
   .get('/services/:id/checks', async ({ headers, params, healthRepository, monitoringService, authService }) => {
     try {
-      const checks = await healthRepository.getHealthChecks(params.id);
-      if (await authService.verifyCookie(headers.cookie)) return checks;
+      // The last 24 hours in quarter-hours, newest first, and the latest failed checks.
+      const [slots, failures] = await Promise.all([
+        healthRepository.slots(params.id, Math.floor(Date.now() / 1000) - 86400),
+        healthRepository.failures(params.id),
+      ]);
+      if (await authService.verifyCookie(headers.cookie)) return { slots, failures };
       const service = await monitoringService.getServiceById(params.id);
-      if (!service || service.showUrl) return checks;
-      return checks.map((c: any) => ({ ...c, error: c.error ? hideTarget(c.error, service.url) : c.error }));
+      if (!service || service.showUrl) return { slots, failures };
+      return { slots, failures: failures.map((c) => ({ ...c, error: c.error ? hideTarget(c.error, service.url) : c.error })) };
     } catch (error) {
       console.error('[Monitoring] Get checks error:', error);
       return ResponseHelper.error(
@@ -364,27 +357,29 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
-  .delete('/admin/monitoring/:id/history/:scope', async ({ headers, params, store, authService }) => {
+  .delete('/admin/monitoring/:id/history/:scope', async ({ headers, params, store, authService, healthRepository }) => {
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
     const db = (store as unknown as Env).DB;
     const all = params.scope === 'all';
     if (!all && params.scope !== 'quota') return ResponseHelper.error('Invalid history scope', 400);
     const quota = `(status_code = 429 AND error LIKE 'Globalping API error: 429 %')
       OR error LIKE 'Too many subrequests by single Worker invocation%'`;
-    const filter = all ? '1' : quota;
-    // Restore the previous reading only if the most recent check is being removed.
-    const [, deleted] = await db.batch([
-      db.prepare(`UPDATE services SET
-        last_status = CASE WHEN last_status IN ('paused','maintenance') THEN last_status ELSE
-          (SELECT status FROM health_checks WHERE service_id = ? AND NOT COALESCE((${filter}),0)
-           ORDER BY timestamp DESC, rowid DESC LIMIT 1) END,
-        last_checked_at = CASE WHEN check_type = 'heartbeat' THEN last_checked_at ELSE
-          (SELECT MAX(timestamp) FROM health_checks WHERE service_id = ? AND NOT COALESCE((${filter}),0)) END,
-        consecutive_fails = 0
-        WHERE id = ? AND (? OR (SELECT ${filter} FROM health_checks WHERE service_id = ?
-          ORDER BY timestamp DESC, rowid DESC LIMIT 1))`)
-        .bind(params.id, params.id, params.id, Number(all), params.id),
-      db.prepare(`DELETE FROM health_checks WHERE service_id = ? AND (${filter})`).bind(params.id),
+    const id = params.id;
+    const reset = db.prepare(`UPDATE services SET consecutive_fails = 0,
+      last_status = CASE WHEN last_status IN ('paused','maintenance') THEN last_status END WHERE id = ?`).bind(id);
+    if (all) {
+      const [, slots, failures] = await db.batch([reset, ...healthRepository.deleteForService(id)]);
+      return { success: true, removed: (slots.meta.changes ?? 0) + (failures.meta.changes ?? 0) };
+    }
+    // Take the removed failures out of their quarter-hour totals too; the next check sets the status again.
+    const matching = `SELECT COUNT(*) FROM check_failures f WHERE f.service_id = check_slots.service_id
+      AND f.timestamp / 900 = check_slots.slot AND (${quota})`;
+    const [, , deleted] = await db.batch([
+      db.prepare(`UPDATE check_slots SET total = total - (${matching}), down = MAX(down - (${matching}), 0)
+        WHERE service_id = ?`).bind(id),
+      db.prepare('DELETE FROM check_slots WHERE service_id = ? AND total <= 0').bind(id),
+      db.prepare(`DELETE FROM check_failures WHERE service_id = ? AND (${quota})`).bind(id),
+      reset,
     ]);
     return { success: true, removed: deleted.meta.changes };
   })
@@ -436,12 +431,13 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
-  .delete('/services/:id', async ({ headers, params, monitoringService, authService }) => {
+  .delete('/services/:id', async ({ headers, params, monitoringService, healthRepository, authService }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
     try {
       await monitoringService.deleteService(params.id);
+      await healthRepository.run(healthRepository.deleteForService(params.id));
       return { success: true };
     } catch (error) {
       console.error('[Monitoring] Delete error:', error);

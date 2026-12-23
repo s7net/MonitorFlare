@@ -9,7 +9,6 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
   const [cfApiToken, setToken] = useState(settings.cfApiToken || '');
   const [cfAccountId, setAccount] = useState(settings.cfAccountId || '');
   const [cfWorkerName, setWorker] = useState(settings.cfWorkerName || '');
-  const [corsProxyUrl, setProxy] = useState(settings.corsProxyUrl || '');
   const [autoUpdateGithub, setAuto] = useState(Boolean(settings.autoUpdateGithub));
   const [saving, setSaving] = useState(false);
 
@@ -21,7 +20,6 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
         ...(!settings.hasWorkerToken && { cfApiToken: cfApiToken.trim() }),
         cfAccountId: cfAccountId.trim(),
         cfWorkerName: cfWorkerName.trim(),
-        corsProxyUrl: corsProxyUrl.trim(),
         autoUpdateGithub,
       },
       t('Update settings saved'),
@@ -53,13 +51,6 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
               <Input label={t('Account ID')} required={false} value={cfAccountId} onChange={(e) => setAccount(e.target.value)} placeholder={t('Detected automatically')} />
               <Input label={t('Worker name')} required={false} value={cfWorkerName} onChange={(e) => setWorker(e.target.value)} placeholder="my-status-worker" description={t('Use the actual Worker script name, even on a custom domain.')} />
             </div>
-            <Input
-              label={t('CORS proxy URL')}
-              required={false}
-              value={corsProxyUrl}
-              onChange={(e) => setProxy(e.target.value)}
-              placeholder="https://monitorflare-cors-proxy.example.workers.dev"
-            />
             <Switch
               label={t('Install new releases automatically every hour')}
               checked={autoUpdateGithub}

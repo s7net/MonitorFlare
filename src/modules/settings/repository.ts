@@ -94,7 +94,6 @@ export class SettingsRepository {
         cfApiToken: map.get('cf_api_token') || '',
         cfAccountId: map.get('cf_account_id') || '',
         cfWorkerName: map.get('cf_worker_name') || '',
-        corsProxyUrl: map.get('cors_proxy_url') || 'https://monitorflare-cors-proxy.glynet.org',
         autoUpdateGithub: map.get('auto_update_github') === 'true',
         reminderMinutes: parseInt(map.get('reminder_minutes') || '0', 10) || 0,
       };

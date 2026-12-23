@@ -4,7 +4,7 @@ import { ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import type { CheckHistory, HealthCheck, Service } from '../types';
 import { LatencyChart, StatusBadge, UptimeBars, formatTime, timeAgo } from '../components/common';
-import { PublicHeader, usePublicSettings } from './StatusPage';
+import { COLUMN, PublicFooter, PublicHeader, usePublicSettings } from './StatusPage';
 import { Identity } from '../components/StatusTools';
 import { Heatmap } from '../components/Heatmap';
 import { ms, num, percent, phrases } from '../format';
@@ -61,9 +61,9 @@ export function ServicePage() {
   }));
 
   return (
-    <div className="min-h-screen bg-kumo-canvas">
+    <div className="flex min-h-screen flex-col bg-kumo-base">
       <PublicHeader settings={settings} />
-      <main className="mx-auto grid grid-cols-1 max-w-6xl gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <main className={`${COLUMN} grid flex-1 grid-cols-1 content-start gap-8 py-8 sm:py-12`}>
         <div>
           <Button variant="ghost" size="sm" icon={<ArrowLeftIcon />} onClick={() => (location.href = '/')}>
             {t('All services')}
@@ -83,7 +83,7 @@ export function ServicePage() {
                   <Text variant="heading" size="lg" as="h1">{service.name}</Text>
                   {service.groupName && <Badge variant="neutral">{service.groupName}</Badge>}
                 </div>
-                {service.displayUrl && <span dir="ltr" className="text-start"><Text variant="mono-secondary">{service.displayUrl}</Text></span>}
+                {service.displayUrl && <p dir="ltr" className="truncate font-mono text-sm text-kumo-subtle rtl:text-right">{service.displayUrl}</p>}
                 <Text variant="secondary" size="sm">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</Text>
               </div>
               <StatusBadge status={service.lastStatus} />
@@ -150,6 +150,7 @@ export function ServicePage() {
           </>
         )}
       </main>
+      <PublicFooter />
     </div>
   );
 }

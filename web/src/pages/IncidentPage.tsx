@@ -5,7 +5,7 @@ import { api, boot } from '../api';
 import type { Incident } from '../types';
 import { formatTime } from '../components/common';
 import { AffectedList, StageBadge, Timeline } from '../components/Incidents';
-import { PublicHeader, usePublicSettings } from './StatusPage';
+import { COLUMN, PublicFooter, PublicHeader, usePublicSettings } from './StatusPage';
 import { t } from '../i18n';
 
 /** One announcement at /incidents/<uuid>: current stage and the full timeline. */
@@ -23,9 +23,9 @@ export function IncidentPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-kumo-canvas">
+    <div className="flex min-h-screen flex-col bg-kumo-base">
       <PublicHeader settings={settings} />
-      <main className="mx-auto grid max-w-3xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <main className={`${COLUMN} grid flex-1 grid-cols-1 content-start gap-6 py-8 sm:py-12`}>
         <a href="/incidents" className="w-fit text-sm text-kumo-subtle hover:underline">{t('← All announcements')}</a>
         {incident === undefined ? (
           <div className="flex justify-center py-20"><Loader /></div>
@@ -56,6 +56,7 @@ export function IncidentPage() {
           </>
         )}
       </main>
+      <PublicFooter />
     </div>
   );
 }

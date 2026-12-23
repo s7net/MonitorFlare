@@ -1,4 +1,4 @@
-import { Badge, LayerCard, Text } from '@cloudflare/kumo';
+import { Badge } from '@cloudflare/kumo';
 import { CaretRightIcon } from '@phosphor-icons/react';
 import type { Incident, IncidentStage, IncidentUpdate } from '../types';
 import { formatTime, timeAgo } from './common';
@@ -23,34 +23,33 @@ export function AffectedList({ affected, limit }: { affected?: Incident['affecte
   return (
     <ul className="flex flex-wrap items-center gap-1.5" aria-label={t('Affected services')}>
       {shown.map((s) => (
-        <li key={s.id} dir="auto" className="rounded-md border border-kumo-line bg-kumo-base px-2 py-0.5 text-xs text-kumo-default">{s.name}</li>
+        <li key={s.id} dir="auto" className="rounded-md bg-kumo-fill px-2 py-0.5 text-xs text-kumo-default">{s.name}</li>
       ))}
       {affected.length > shown.length && <li className="text-xs text-kumo-subtle">+{num(affected.length - shown.length)}</li>}
     </ul>
   );
 }
 
-/** One announcement: colored by its current stage, links to its own page. */
+/** One announcement as a row of a bordered list: stage color, title, latest update; links to its own page. */
 export function IncidentCard({ incident }: { incident: Incident }) {
   const latest = incident.updates[incident.updates.length - 1];
+  const stage = STAGES[incident.status];
   return (
-    <a href={`/incidents/${incident.id}`} className="group block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2">
-      <LayerCard className={`border-s-4 ${STAGES[incident.status].bar}`}>
-        <LayerCard.Primary className="grid gap-2 px-5 py-4">
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <Text bold as="h2"><span dir="auto" className="group-hover:underline">{incident.title}</span></Text>
-            <div className="flex shrink-0 items-center gap-2">
-              <StageBadge stage={incident.status} />
-              <CaretRightIcon size={16} className="text-kumo-subtle rtl:rotate-180" />
-            </div>
-          </div>
-          <AffectedList affected={incident.affected} limit={4} />
-          {latest && <p dir="auto" className="line-clamp-2 whitespace-pre-wrap text-sm text-kumo-subtle">{latest.message}</p>}
-          <p className="font-mono text-xs text-kumo-subtle">
-            {latest ? t('Updated') + ' ' + formatTime(latest.createdAt) : formatTime(incident.startAt)}
-          </p>
-        </LayerCard.Primary>
-      </LayerCard>
+    <a href={`/incidents/${incident.id}`}
+      className="group grid gap-2 px-4 py-4 no-underline transition-colors hover:bg-kumo-fill/40 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span aria-hidden className={`size-2 shrink-0 rounded-full ${stage.dot}`} />
+        <h3 dir="auto" className="min-w-0 truncate font-medium text-kumo-default">{incident.title}</h3>
+        <span className={`shrink-0 text-xs font-medium ${stage.text}`}>{t(stage.label)}</span>
+        <CaretRightIcon size={14} className="ms-auto shrink-0 text-kumo-subtle transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
+      </div>
+      {latest && <p dir="auto" className="line-clamp-2 whitespace-pre-wrap ps-[18px] text-sm leading-6 text-kumo-subtle">{latest.message}</p>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 ps-[18px]">
+        <AffectedList affected={incident.affected} limit={4} />
+        <span className="text-xs text-kumo-subtle">
+          {latest ? t('Updated') + ' ' + timeAgo(latest.createdAt) : formatTime(incident.startAt)}
+        </span>
+      </div>
     </a>
   );
 }

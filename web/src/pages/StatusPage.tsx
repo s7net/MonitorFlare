@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Banner, Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
+import { Banner, Empty, Loader } from '@cloudflare/kumo';
 import { IncidentCard } from '../components/Incidents';
-import { ClockCounterClockwiseIcon, MegaphoneIcon, CheckCircleIcon, PulseIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ClockCounterClockwiseIcon, MegaphoneIcon, PulseIcon, RssIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import { Alerts, Connection, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
@@ -11,7 +11,10 @@ import { isFa, t } from '../i18n';
 
 const brandOf = (s: { brandName: string; brandNameFa?: string }) => (isFa && s.brandNameFa?.trim()) || s.brandName || t('Status');
 
-const TOOL = 'grid size-8 place-items-center rounded-md text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default aria-[current=page]:bg-kumo-fill aria-[current=page]:text-kumo-default focus-visible:outline-2';
+const TOOL = 'grid size-8 place-items-center rounded-md text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default aria-[current=page]:text-kumo-default focus-visible:outline-2';
+
+/** The public pages share one centered column. */
+export const COLUMN = 'mx-auto w-full max-w-4xl px-4 sm:px-6';
 
 const overview = boot.view === 'status';
 const incidentPage = boot.view === 'incidents';
@@ -54,17 +57,17 @@ export function usePublicSettings() {
 
 export function PublicHeader({ settings }: { settings: PublicSettings | null }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-kumo-line bg-kumo-base">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-10 border-b border-kumo-line bg-kumo-base/80 backdrop-blur-md">
+      <div className={`${COLUMN} flex h-14 items-center justify-between gap-3`}>
         <a href="/" className="flex min-w-0 items-center gap-2.5 no-underline">
           {settings?.brandLogoUrl ? (
-            <img src={settings.brandLogoUrl} alt="" className="h-7 w-7 shrink-0 rounded-md object-contain" />
+            <img src={settings.brandLogoUrl} alt="" className="size-6 shrink-0 rounded-md object-contain" />
           ) : (
-            <PulseIcon size={22} className="shrink-0 text-kumo-brand" style={{ color: 'var(--mf-brand)' }} />
+            <PulseIcon size={20} className="shrink-0 text-kumo-brand" style={{ color: 'var(--mf-brand)' }} />
           )}
-          <span className="mf-display truncate text-lg">{settings ? brandOf(settings) : t('Status')}</span>
+          <span className="truncate text-[15px] font-semibold">{settings ? brandOf(settings) : t('Status')}</span>
         </a>
-        <nav className="flex shrink-0 items-center gap-0.5 rounded-lg border border-kumo-line bg-kumo-base p-0.5">
+        <nav className="-me-1.5 flex shrink-0 items-center gap-0.5">
           <a href="/incidents" aria-label={t('Announcements & alerts')} title={t('Announcements & alerts')}
             aria-current={incidentPage ? 'page' : undefined} className={TOOL}>
             <MegaphoneIcon size={16} />
@@ -72,7 +75,7 @@ export function PublicHeader({ settings }: { settings: PublicSettings | null }) 
           <a href="/incidents#history" aria-label={t('History')} title={t('History')} className={TOOL}>
             <ClockCounterClockwiseIcon size={16} />
           </a>
-          <span aria-hidden className="mx-0.5 h-4 w-px bg-kumo-line" />
+          <span aria-hidden className="mx-1 h-4 w-px bg-kumo-line" />
           <LangToggle className={TOOL} />
           <ThemeToggle className={TOOL} />
         </nav>
@@ -123,35 +126,22 @@ export function StatusPage() {
 
   const down = services?.filter((s) => s.lastStatus === 'unhealthy') ?? [];
   const allHealthy = services?.every(s => s.lastStatus === 'healthy');
+  const tone = allHealthy ? 'ok' : down.length ? 'down' : 'warn';
+  const activeMaintenance = maintenance.filter((w) => Date.parse(w.startAt) <= Date.now());
 
   return (
-    <div className="min-h-screen bg-kumo-canvas">
+    <div className="flex min-h-screen flex-col bg-kumo-base">
       <PublicHeader settings={settings} />
-      <main className="mx-auto grid grid-cols-1 max-w-6xl gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <main className={`${COLUMN} grid flex-1 grid-cols-1 content-start gap-10 py-8 sm:py-12`}>
         {!overview && (
-          <div className="grid gap-4">
-            <a href="/" className="w-fit text-sm text-kumo-subtle hover:underline">{t('← Back to status')}</a>
+          <div className="grid gap-3">
+            <a href="/" className="w-fit text-sm text-kumo-subtle no-underline hover:text-kumo-default">{t('← Back to status')}</a>
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <h1 className="text-xl font-semibold">{pageTitle}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight">{pageTitle}</h1>
               {incidentPage && <Alerts services={services ?? []} />}
             </div>
           </div>
         )}
-        {!overview && maintenance.map((w) => {
-          const now = Date.now();
-          const active = Date.parse(w.startAt) <= now;
-          if (!incidentPage && (!overview || !active)) return null;
-          const range = phrases.range(formatTime(w.startAt), formatTime(w.endAt));
-          return (
-            <Banner
-              key={w.id}
-              variant="default"
-              icon={<WrenchIcon weight="fill" />}
-              title={`${active ? t('Maintenance in progress') : t('Scheduled maintenance')}: ${w.title}`}
-              description={w.message ? `${w.message} (${range})` : range}
-            />
-          );
-        })}
 
         {failed && <Banner variant="alert" title={t('Refresh failed')} />}
         {services === null ? (!failed &&
@@ -160,54 +150,96 @@ export function StatusPage() {
           </div>
         ) : incidentPage ? (
           <>
-            {incidents.length > 0 && <section className="grid gap-3">
-              <h2 className="font-medium">{t('Pinned')}</h2>
-              {incidents.map(i => <IncidentCard key={i.id} incident={i} />)}
+            {(incidents.length > 0 || maintenance.length > 0) && <section className="grid gap-3">
+              <SectionTitle>{t('Pinned')}</SectionTitle>
+              <div className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line">
+                {maintenance.map(w => <MaintenanceRow key={w.id} window={w} />)}
+                {incidents.map(i => <IncidentCard key={i.id} incident={i} />)}
+              </div>
             </section>}
             <section id="history" className="grid scroll-mt-20 gap-3">
-              <h2 className="font-medium">{t('History')}</h2>
-              {history.length === 0 && <p className="text-sm text-kumo-subtle">{t('No past announcements')}</p>}
-              {history.map(i => <IncidentCard key={i.id} incident={i} />)}
+              <SectionTitle>{t('History')}</SectionTitle>
+              {history.length === 0 ? <p className="text-sm text-kumo-subtle">{t('No past announcements')}</p> : (
+                <div className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line">
+                  {history.map(i => <IncidentCard key={i.id} incident={i} />)}
+                </div>
+              )}
             </section>
           </>
         ) : services.length === 0 ? (
           <Empty icon={<PulseIcon size={48} />} title={t('No services yet')} description={t('Services added in the admin panel will appear here.')} />
         ) : (
           <>
-            {overview && <LayerCard>
-              <LayerCard.Primary className="flex-row items-center gap-3 px-5 py-4">
-                {allHealthy ? (
-                  <CheckCircleIcon size={28} weight="fill" className="text-kumo-success" />
-                ) : (
-                  <WarningCircleIcon size={28} weight="fill" className={down.length ? "text-kumo-danger" : "text-kumo-warning"} />
-                )}
-                <div className="grid gap-0.5">
-                  <Text variant="heading" size="lg" as="h1">
+            {overview && (
+              <section className="grid gap-2">
+                <div className="flex items-center gap-3">
+                  <span aria-hidden className={`size-3 shrink-0 rounded-full ring-4 ${TONE[tone]}`} />
+                  <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
                     {allHealthy ? t('All systems operational') : down.length ? phrases.servicesDown(down.length, services.length) : t('Service status')}
-                  </Text>
+                  </h1>
+                </div>
+                <div className="ps-6">
                   <Connection updated={updatedAt} failed={failed} />
                 </div>
-              </LayerCard.Primary>
-            </LayerCard>}
+              </section>
+            )}
 
-            {/* Pinned announcements and maintenance sit right under the overall status. */}
-            {overview && incidents.map(i => <IncidentCard key={i.id} incident={i} />)}
-            {overview && maintenance.map((w) => {
-              const now = Date.now();
-              const active = Date.parse(w.startAt) <= now;
-              if (!active) return null;
-              const range = phrases.range(formatTime(w.startAt), formatTime(w.endAt));
-              return (
-                <Banner key={w.id} variant="default" icon={<WrenchIcon weight="fill" />}
-                  title={`${t('Maintenance in progress')}: ${w.title}`} description={w.message ? `${w.message} (${range})` : range} />
-              );
-            })}
+            {/* Pinned announcements and running maintenance come right after the overall status. */}
+            {overview && (incidents.length > 0 || activeMaintenance.length > 0) && (
+              <section className="grid gap-3">
+                <SectionTitle>{t('Announcements')}</SectionTitle>
+                <div className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line">
+                  {activeMaintenance.map(w => <MaintenanceRow key={w.id} window={w} />)}
+                  {incidents.map(i => <IncidentCard key={i.id} incident={i} />)}
+                </div>
+              </section>
+            )}
 
             <ServiceList services={services} settings={settings} compact={overview} />
             <Alerts services={services} hidden />
           </>
         )}
       </main>
+      <PublicFooter />
     </div>
+  );
+}
+
+const TONE = {
+  ok: 'bg-[#0a9c63] ring-[#0a9c63]/15',
+  warn: 'bg-kumo-warning ring-kumo-warning/20',
+  down: 'bg-[#e5000e] ring-[#e5000e]/15',
+};
+
+export function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-sm font-medium text-kumo-subtle">{children}</h2>;
+}
+
+/** A maintenance window in the same row style as announcements. */
+function MaintenanceRow({ window: w }: { window: MaintenanceWindow }) {
+  const active = Date.parse(w.startAt) <= Date.now();
+  return (
+    <div className="grid gap-1.5 px-4 py-4 sm:px-5">
+      <div className="flex min-w-0 items-center gap-2">
+        <WrenchIcon size={14} className="shrink-0 text-kumo-info" />
+        <span dir="auto" className="min-w-0 truncate font-medium">{w.title}</span>
+        <span className="shrink-0 text-xs text-kumo-info">{active ? t('Maintenance in progress') : t('Scheduled maintenance')}</span>
+      </div>
+      {w.message && <p dir="auto" className="text-sm text-kumo-subtle">{w.message}</p>}
+      <p className="text-xs text-kumo-subtle">{phrases.range(formatTime(w.startAt), formatTime(w.endAt))}</p>
+    </div>
+  );
+}
+
+export function PublicFooter() {
+  return (
+    <footer className="border-t border-kumo-line">
+      <div className={`${COLUMN} flex h-14 items-center justify-between gap-3 text-xs text-kumo-subtle`}>
+        <a href="https://github.com/s7net/MonitorFlare" target="_blank" rel="noreferrer" className="no-underline hover:text-kumo-default">
+          {t('Powered by')} MonitorFlare
+        </a>
+        <a href="/incidents.rss" className="flex items-center gap-1 no-underline hover:text-kumo-default"><RssIcon size={14} />RSS</a>
+      </div>
+    </footer>
   );
 }

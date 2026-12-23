@@ -22,8 +22,8 @@ const options = {
   d1Databases: ['DB'], bindings: { ADMIN_PASSWORD: 'local-test-only', CF_API_TOKEN: secret },
   async outboundService(request) {
     const { hostname, pathname } = new URL(request.url);
-    if (hostname === 'push.example') {
-      pushes.push({ auth: request.headers.get('authorization'), encoding: request.headers.get('content-encoding'), body: new Uint8Array(await request.arrayBuffer()) });
+    if (hostname === 'push.example' || hostname === 'fcm.googleapis.com') {
+      pushes.push({ host: hostname, auth: request.headers.get('authorization'), encoding: request.headers.get('content-encoding'), body: new Uint8Array(await request.arrayBuffer()) });
       return new Response('', { status: pushStatus });
     }
     if (hostname === 'api.github.com') return unavailable ? new Response('', { status: 403 }) : new Response('a'.repeat(40));
@@ -137,6 +137,24 @@ try {
     await assert.rejects(post('/notifications/' + notification.id + '/test', {}));
     pushStatus = 201;
     await json('/notifications/' + notification.id, { method: 'DELETE', headers });
+
+    // Visitors: public subscribe, push on a new announcement and on its updates, forget a 410 browser.
+    const visitor = { endpoint: 'https://fcm.googleapis.com/fcm/send/visitor-1', keys: subscription.keys };
+    const anon = (path, method, data) => json(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    assert.equal((await json('/push/public-key')).publicKey, publicKey);
+    await assert.rejects(anon('/push/visitors', 'POST', { subscription: { ...visitor, endpoint: 'https://evil.example/x' } }));
+    assert.equal((await anon('/push/visitors', 'POST', { subscription: visitor })).success, true);
+    const toVisitors = () => pushes.filter(p => p.host === 'fcm.googleapis.com').length;
+    const { incident } = await post('/incidents', { title: 'Push test', message: 'Database is slow', type: 'incident', status: 'investigating', isActive: false });
+    assert.equal(toVisitors(), 1, 'new announcement pushed');
+    await post('/incidents/' + incident.id + '/updates', { status: 'resolved', message: 'Fixed' });
+    assert.equal(toVisitors(), 2, 'announcement update pushed');
+    pushStatus = 410;
+    await post('/incidents/' + incident.id + '/updates', { status: 'resolved', message: 'Fixed again' });
+    pushStatus = 201;
+    await post('/incidents/' + incident.id + '/updates', { status: 'resolved', message: 'Quiet' });
+    assert.equal(toVisitors(), 3, 'unsubscribed browser removed');
+    await json('/incidents/' + incident.id, { method: 'DELETE', headers });
   }
   // Miniflare's HTTP mock intercepts socket connections. Use a separate local runtime.
   const local = new Miniflare({ ...options, outboundService: undefined });

@@ -8,7 +8,8 @@ import { SlackProvider } from './providers/slack';
 import { SettingsRepository } from '../settings/repository';
 import { AuthService } from '../auth/service';
 import type { Service, Env } from '@/shared/types';
-import { WebPushProvider, vapidKeys, vapidSubject } from './providers/webpush';
+import { WebPushProvider, isPushEndpoint, vapidKeys, vapidSubject } from './providers/webpush';
+import { ensureStorage } from '@/shared/database/storage';
 
 export const notificationRoutes = new Elysia({ prefix: '/api' })
   .derive(({ store }) => {
@@ -164,4 +165,29 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
         error: error instanceof Error ? error.message : 'Unknown error',
       };
     }
+  });
+
+// Public: visitors subscribe their browser to announcement pushes from the status page.
+export const visitorPushRoutes = new Elysia({ prefix: '/api/push' })
+  .get('/public-key', async ({ store }) => ({ publicKey: (await vapidKeys((store as unknown as Env).DB)).publicKey }))
+  .post('/visitors', async ({ body, store }) => {
+    const db = (store as unknown as Env).DB;
+    const sub = (body as { subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } } })?.subscription;
+    const endpoint = sub?.endpoint ?? '';
+    const { p256dh = '', auth = '' } = sub?.keys ?? {};
+    if (endpoint.length > 1000 || !isPushEndpoint(endpoint) || !/^[\w-]{80,100}$/.test(p256dh) || !/^[\w-]{16,30}$/.test(auth)) {
+      return ResponseHelper.error('Invalid push subscription', 400);
+    }
+    await ensureStorage(db);
+    await db.prepare(`INSERT INTO push_subscribers (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`).bind(endpoint, p256dh, auth, Date.now()).run();
+    return { success: true };
+  })
+  .delete('/visitors', async ({ body, store }) => {
+    const endpoint = (body as { endpoint?: string })?.endpoint;
+    if (typeof endpoint !== 'string') return ResponseHelper.error('Missing endpoint', 400);
+    const db = (store as unknown as Env).DB;
+    await ensureStorage(db);
+    await db.prepare('DELETE FROM push_subscribers WHERE endpoint = ?').bind(endpoint).run();
+    return { success: true };
   });

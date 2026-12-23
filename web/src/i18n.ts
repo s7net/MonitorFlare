@@ -84,6 +84,8 @@ const FA: Record<string, string> = {
   'Connection lost': 'اتصال قطع شد',
   'Live': 'زنده',
   'Recent outages': 'اختلال‌های اخیر', 'No outages in the recorded history.': 'در بازه ثبت‌شده اختلالی نبوده است.', 'From': 'از', 'until now': 'تا این لحظه', 'to': 'تا',
+  'You will get new announcements even with this page closed.': 'از این به بعد اطلاعیه‌های جدید حتی با بسته بودن این صفحه هم به شما اطلاع داده می‌شود.',
+  'Get a notification for new announcements and status changes.': 'برای اطلاعیه‌های جدید و تغییر وضعیت سرویس‌ها اعلان بگیرید.',
   'Updated': 'به‌روزشده', 'Last checked': 'آخرین بررسی',
   'Alerts enabled': 'هشدارها فعال شد',
   'Keep this page open for alerts.': 'برای دریافت هشدار این صفحه را باز نگه دارید.',

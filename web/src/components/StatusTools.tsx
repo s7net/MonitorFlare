@@ -30,10 +30,30 @@ export function Connection({ updated, failed, checked }: { updated: Date | null;
   </div>;
 }
 
+/** Subscribes this browser to announcement pushes; false where the browser has no Web Push. */
+async function subscribeVisitor() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
+  const reg = await navigator.serviceWorker.register('/push-sw.js');
+  await navigator.serviceWorker.ready;
+  const { publicKey } = await api<{ publicKey: string }>('/api/push/public-key');
+  const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  await api('/api/push/visitors', { method: 'POST', json: { subscription: sub.toJSON() } });
+  return true;
+}
+
+/** Stops announcement pushes. The browser subscription stays: an admin on this browser may use it too. */
+async function unsubscribeVisitor() {
+  const sub = await (await navigator.serviceWorker?.getRegistration('/'))?.pushManager.getSubscription();
+  if (sub) await api('/api/push/visitors', { method: 'DELETE', json: { endpoint: sub.endpoint } });
+}
+
 export function Alerts({ services, hidden = false }: { services: Service[]; hidden?: boolean }) {
   const [enabled, setEnabled] = useState(() => 'Notification' in window && Notification.permission === 'granted' && localStorage.getItem('mf-alerts') === 'yes');
   const [error, setError] = useState(false);
   const previous = useRef(new Map<string, Service['lastStatus']>());
+  // Browsers that turned alerts on before pushes existed get subscribed quietly.
+  useEffect(() => { if (enabled && !hidden) subscribeVisitor().catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const before = previous.current;
     previous.current = new Map(services.map(s => [s.id, s.lastStatus]));
@@ -50,7 +70,10 @@ export function Alerts({ services, hidden = false }: { services: Service[]; hidd
     try {
       if (!enabled) {
         if (!('Notification' in window) || await Notification.requestPermission() !== 'granted') throw new Error();
-        new Notification(t('Alerts enabled'), { body: t('Keep this page open for alerts.') });
+        const pushed = await subscribeVisitor().catch(() => false);
+        new Notification(t('Alerts enabled'), { body: t(pushed ? 'You will get new announcements even with this page closed.' : 'Keep this page open for alerts.') });
+      } else {
+        await unsubscribeVisitor().catch(() => {});
       }
       localStorage.setItem('mf-alerts', enabled ? 'no' : 'yes');
       setEnabled(!enabled);
@@ -63,7 +86,7 @@ export function Alerts({ services, hidden = false }: { services: Service[]; hidd
   return <div className="grid justify-items-end gap-1">
     <div className="inline-flex divide-x divide-kumo-line overflow-hidden rounded-lg border border-kumo-line bg-kumo-base rtl:divide-x-reverse">
       <button type="button" className={`${seg} aria-pressed:bg-kumo-fill`} onClick={toggle} aria-pressed={enabled}
-        title={t('Keep this page open for alerts.')}>
+        title={t('Get a notification for new announcements and status changes.')}>
         <Icon size={16} className="text-kumo-subtle" />{t(enabled ? t('Disable alerts') : t('Browser alerts'))}
       </button>
       <a className={`${seg} no-underline`} href="/incidents.rss"><RssIcon size={16} className="text-kumo-subtle" />RSS</a>

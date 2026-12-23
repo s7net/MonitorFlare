@@ -37,8 +37,16 @@ async function hmac(key: Bytes, data: Bytes) {
   return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
 }
 
+let cachedKeys: VapidKeys | undefined;
+
 /** The instance's VAPID key pair, created once and kept in the settings table. */
 export async function vapidKeys(db: D1Database): Promise<VapidKeys> {
+  if (cachedKeys) return cachedKeys;
+  cachedKeys = await loadKeys(db);
+  return cachedKeys;
+}
+
+async function loadKeys(db: D1Database): Promise<VapidKeys> {
   const read = async () => {
     const row = await db.prepare("SELECT value FROM settings WHERE key = 'vapid_keys'").first<{ value: string }>();
     return row ? JSON.parse(row.value) as VapidKeys : null;
@@ -91,7 +99,7 @@ export async function encryptPayload(sub: PushSubscriptionConfig, payload: strin
 
 export const WebPushProvider = {
   /** Sends one notification. Returns 'gone' when the browser dropped the subscription. */
-  async send(db: D1Database, sub: PushSubscriptionConfig, message: { title: string; body: string; url?: string }, subject: string) {
+  async send(db: D1Database, sub: PushSubscriptionConfig, message: { title: string; body: string; url?: string; urgent?: boolean }, subject: string) {
     const keys = await vapidKeys(db);
     const res = await fetch(sub.endpoint, {
       method: 'POST',
@@ -112,3 +120,25 @@ export const WebPushProvider = {
 
 /** VAPID needs a contact; an https base URL works, otherwise a placeholder mailbox. */
 export const vapidSubject = (baseUrl: string) => /^https:\/\//.test(baseUrl) ? baseUrl : 'mailto:alerts@monitorflare.invalid';
+
+// Push services browsers use; visitors can only register endpoints on these hosts.
+const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
+export const isPushEndpoint = (endpoint: string) => {
+  try { const u = new URL(endpoint); return u.protocol === 'https:' && PUSH_HOSTS.test(u.hostname); } catch { return false; }
+};
+
+// shortcut: one Worker invocation may make 50 subrequests on the free plan, so an announcement
+// reaches the newest 40 visitor browsers; fan out through a Queue if more ever subscribe.
+const VISITOR_BATCH = 40;
+
+/** Sends an announcement to subscribed visitors and forgets browsers that unsubscribed. */
+export async function notifyVisitors(db: D1Database, baseUrl: string, message: { title: string; body: string; url?: string }) {
+  const { results } = await db.prepare('SELECT endpoint, p256dh, auth FROM push_subscribers ORDER BY created_at DESC LIMIT ?')
+    .bind(VISITOR_BATCH).all<PushSubscriptionConfig>();
+  const gone: string[] = [];
+  await Promise.allSettled(results.map(async (sub) => {
+    if (await WebPushProvider.send(db, sub, message, vapidSubject(baseUrl)) === 'gone') gone.push(sub.endpoint);
+  }));
+  if (gone.length) await db.batch(gone.map((e) => db.prepare('DELETE FROM push_subscribers WHERE endpoint = ?').bind(e)));
+  return results.length;
+}

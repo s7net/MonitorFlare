@@ -1,7 +1,7 @@
 import { Elysia } from 'elysia';
 import { cors } from '@elysiajs/cors';
 import { monitoringRoutes } from '@/modules/monitoring';
-import { notificationRoutes } from '@/modules/notifications';
+import { notificationRoutes, visitorPushRoutes } from '@/modules/notifications';
 import { authRoutes } from '@/modules/auth';
 import { settingsRoutes } from '@/modules/settings/routes';
 import { incidentRoutes } from '@/modules/incidents/routes';
@@ -25,6 +25,7 @@ export const createApp = (env: Env) =>
     .use(cors({ credentials: true, origin: true }))
     .use(authRoutes)
     .use(monitoringRoutes)
+    .use(visitorPushRoutes)
     .use(notificationRoutes)
     .use(settingsRoutes)
     .use(incidentRoutes)

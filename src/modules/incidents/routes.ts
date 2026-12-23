@@ -5,6 +5,27 @@ import { IncidentUpdates, STAGES, type Stage } from './updates';
 import { AuthService } from '../auth/service';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
+import { notifyVisitors } from '../notifications/providers/webpush';
+import { SettingsRepository } from '../settings/repository';
+
+const STAGE_FA: Record<Stage, string> = {
+  investigating: 'در حال بررسی', identified: 'علت پیدا شد', partial: 'بخشی برطرف شد', monitoring: 'زیر نظر', resolved: 'برطرف شد',
+};
+
+/** Tells subscribed visitors about an announcement; a failed push never fails the admin's request. */
+async function pushAnnouncement(env: Env, incidentId: string, title: string, stage: Stage, message: string) {
+  try {
+    const { baseUrl = '' } = await new SettingsRepository(createDatabase(env.DB)).getAllSettings();
+    const base = baseUrl.replace(/\/$/, '');
+    await notifyVisitors(env.DB, baseUrl, {
+      title: `${title} · ${STAGE_FA[stage]}`,
+      body: message.length > 180 ? message.slice(0, 177) + '…' : message,
+      url: base ? `${base}/incidents/${incidentId}` : `/incidents/${incidentId}`,
+    });
+  } catch (err) {
+    console.error('[Push] Announcement push failed:', err);
+  }
+}
 
 /** Affected service ids from a request body: strings only, at most 200. */
 const serviceIdsOf = (body: unknown): string[] => {
@@ -45,7 +66,7 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
   })
 
   // Admin: post a status update to the timeline.
-  .post('/incidents/:id/updates', async ({ headers, params, body, incidentsRepo, authService, timeline }) => {
+  .post('/incidents/:id/updates', async ({ headers, params, body, store, incidentsRepo, authService, timeline }) => {
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
     const { status, message } = (body ?? {}) as { status?: string; message?: string };
     if (!STAGES.includes(status as Stage)) return ResponseHelper.error('Choose a status for the update', 400);
@@ -58,6 +79,7 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
     const legacy = incident.updates.length === 1 && incident.updates[0].id === incident.id
       ? [timeline.add(incident.id, incident.updates[0].status, incident.message, new Date(incident.startAt))] : [];
     await timeline.run([...legacy, timeline.add(params.id, status as Stage, message.trim(), now), timeline.setEnd(params.id, status as Stage, now)]);
+    await pushAnnouncement(store as unknown as Env, incident.id, incident.title, status as Stage, message.trim());
     return { success: true };
   })
 
@@ -82,7 +104,7 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
   })
 
   // Admin: Create incident banner
-  .post('/incidents', async ({ headers, body, incidentsRepo, authService, timeline }) => {
+  .post('/incidents', async ({ headers, body, store, incidentsRepo, authService, timeline }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
@@ -91,6 +113,8 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
       const incident = await incidentsRepo.createIncident(body as any);
       await timeline.run([timeline.add(incident.id, status, incident.message, incident.startAt), timeline.setEnd(incident.id, status, incident.startAt),
         ...timeline.setAffected(incident.id, serviceIdsOf(body))]);
+      // Scheduled announcements stay quiet until they are shown on the page.
+      if (+new Date(incident.startAt) <= Date.now()) await pushAnnouncement(store as unknown as Env, incident.id, incident.title, status, incident.message);
       return { success: true, incident };
     } catch (err) {
       return ResponseHelper.error(err instanceof Error ? err.message : 'Error creating incident', 400);

@@ -40,6 +40,8 @@ const PUSH_SW = `self.addEventListener('push', (event) => {
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data && event.data.text() }; }
   event.waitUntil(self.registration.showNotification(data.title || 'MonitorFlare', {
     body: data.body || '', dir: 'auto', tag: data.url || 'monitorflare', renotify: true, data: { url: data.url || '/' },
+    // Outages stay on screen until dismissed; the sound itself is the operating system's setting.
+    silent: false, requireInteraction: !!data.urgent, vibrate: data.urgent ? [200, 100, 200] : [100],
   }));
 });
 self.addEventListener('notificationclick', (event) => {

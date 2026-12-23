@@ -106,6 +106,7 @@ export class NotificationService {
               title: `${down ? '🔴' : '🟢'} ${service.name} ${down ? 'قطع شد' : 'دوباره در دسترس است'}`,
               body: down ? (details.error || 'بررسی ناموفق بود') : `زمان پاسخ ${details.responseTime} میلی‌ثانیه`,
               url: baseUrl ? `${baseUrl.replace(/\/$/, '')}/monitoring/${service.id}` : undefined,
+              urgent: down,
             }, vapidSubject(baseUrl));
             // The browser unsubscribed or the user cleared site data: stop trying.
             if (result === 'gone') await this.repository.deleteNotification(notif.id);

@@ -34,6 +34,11 @@ export class IncidentsRepository {
     })) as Incident[];
   }
 
+  async getIncident(id: string): Promise<Incident | null> {
+    const [row] = await this.db.select().from(incidents).where(eq(incidents.id, id)).limit(1);
+    return row ? ({ ...row, isActive: Boolean(row.isActive) } as Incident) : null;
+  }
+
   async getActiveIncidents(): Promise<Incident[]> {
     const rows = await this.db
       .select()

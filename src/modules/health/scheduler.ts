@@ -1,3 +1,4 @@
+import { IncidentUpdates } from '../incidents/updates';
 import { ensureStorage } from '@/shared/database/storage';
 import { createDatabase } from '@/shared/database';
 import { MonitoringRepository } from '../monitoring/repository';
@@ -78,7 +79,7 @@ export class HealthScheduler {
           console.log('[CRON] Triggering scheduled Telegram system backup...');
           const allServices = await monitoringRepo.getAllServices();
           const allNotifs = await notificationRepo.getNotifications();
-          const allIncidents = await incidentsRepo.getAllIncidents();
+          const allIncidents = await new IncidentUpdates(this.env.DB).attach(await incidentsRepo.getAllIncidents());
 
           const backupData = {
             version: '3.0.0',

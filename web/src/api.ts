@@ -1,7 +1,8 @@
 export interface Boot {
-  view: 'status' | 'uptime' | 'incidents' | 'service' | 'login' | 'admin';
+  view: 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'login' | 'admin';
   adminPath: string;
   serviceId?: string;
+  incidentId?: string;
   /** Build that served this page (missing on releases before it was added). */
   build?: string;
 }

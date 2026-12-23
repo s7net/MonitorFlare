@@ -12,6 +12,12 @@ const FAILURES = `CREATE TABLE IF NOT EXISTS check_failures (
   response_time INTEGER NOT NULL, status_code INTEGER, error TEXT, region TEXT,
   PRIMARY KEY (service_id, timestamp, id)) WITHOUT ROWID`;
 
+// Status updates of an incident, oldest first; the newest one is its current status.
+const UPDATES = `CREATE TABLE IF NOT EXISTS incident_updates (
+  incident_id TEXT NOT NULL, created_at INTEGER NOT NULL, id TEXT NOT NULL,
+  status TEXT NOT NULL, message TEXT NOT NULL,
+  PRIMARY KEY (incident_id, created_at, id)) WITHOUT ROWID`;
+
 // One-time move of the old per-check table; DROP avoids paying a written row per deleted check.
 const MIGRATE = [
   `INSERT OR IGNORE INTO check_slots (service_id, slot, total, healthy, down, rt_sum, rt_count, last_at)
@@ -32,12 +38,12 @@ let ready: Promise<void> | undefined;
 
 async function prepare(db: D1Database) {
   const { results } = await db.prepare(
-    `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('health_checks', 'check_slots', 'check_failures')`,
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('health_checks', 'check_slots', 'check_failures', 'incident_updates')`,
   ).all<{ name: string }>();
   const has = new Set(results.map((r) => r.name));
-  if (has.has('check_slots') && has.has('check_failures') && !has.has('health_checks')) return;
+  if (has.has('check_slots') && has.has('check_failures') && has.has('incident_updates') && !has.has('health_checks')) return;
   // A batch is one transaction: if another isolate migrated first, this one rolls back and retries.
-  await db.batch([SLOTS, FAILURES, ...(has.has('health_checks') ? MIGRATE : [])].map((sql) => db.prepare(sql)));
+  await db.batch([SLOTS, FAILURES, UPDATES, ...(has.has('health_checks') ? MIGRATE : [])].map((sql) => db.prepare(sql)));
 }
 
 /** Runs once per isolate; a failure is retried on the next request. */

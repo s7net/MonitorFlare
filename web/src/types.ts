@@ -62,6 +62,18 @@ export interface Incident {
   startAt: string;
   endAt?: string | null;
   createdAt: string;
+  /** The newest update's stage; the card takes its color. */
+  status: IncidentStage;
+  updates: IncidentUpdate[];
+}
+
+export type IncidentStage = 'investigating' | 'identified' | 'monitoring' | 'resolved';
+
+export interface IncidentUpdate {
+  id: string;
+  status: IncidentStage;
+  message: string;
+  createdAt: string;
 }
 
 export interface Notification {

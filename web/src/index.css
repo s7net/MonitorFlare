@@ -59,3 +59,10 @@ button.mf-control { cursor: pointer; }
 [data-sidebar="sidebar"][data-state="collapsed"] .mf-sidebar-brand > span {
   display: none;
 }
+
+/* Persian: Vazirmatn everywhere, mono labels included (it has tabular digits). */
+:root:lang(fa) body,
+:root:lang(fa) .font-mono {
+  font-family: Vazirmatn, ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: 'tnum';
+}

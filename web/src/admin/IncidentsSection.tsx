@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Badge, Banner, Button, Checkbox, Empty, Input, InputArea, LayerCard, LayerDialog, Loader, Select, Table, Text } from '@cloudflare/kumo';
-import { MegaphoneIcon, PlusIcon } from '@phosphor-icons/react';
+import { Badge, Banner, Button, Checkbox, Empty, Input, InputArea, LayerCard, LayerDialog, Loader, Select, Text } from '@cloudflare/kumo';
+import { MegaphoneIcon, PlusIcon, PushPinIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
-import type { Incident } from '../types';
+import type { Incident, IncidentStage } from '../types';
+import { STAGES, StageBadge, Timeline } from '../components/Incidents';
 import { formatTime } from '../components/common';
+import { num } from '../format';
 import { ConfirmButton, PageHeader, useToast } from './ui';
 
 const SEVERITY = { info: 'Info', warning: 'Warning', critical: 'Critical outage' };
-const SEVERITY_BADGE = { info: 'info', warning: 'warning', critical: 'error' } as const;
+const STAGE_ITEMS = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.label])) as Record<IncidentStage, string>;
 
 function IncidentDialog({
   open,
@@ -25,6 +27,7 @@ function IncidentDialog({
   const [message, setMessage] = useState('');
   const [severity, setSeverity] = useState<Incident['severity']>('warning');
   const [isActive, setIsActive] = useState(true);
+  const [stage, setStage] = useState<IncidentStage>('investigating');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -34,6 +37,7 @@ function IncidentDialog({
       setMessage(incident?.message ?? '');
       setSeverity(incident?.severity ?? 'warning');
       setIsActive(incident?.isActive ?? true);
+      setStage('investigating');
       setError('');
     }
   }, [open, incident]);
@@ -45,9 +49,9 @@ function IncidentDialog({
     try {
       await api(incident ? `/api/incidents/${incident.id}` : '/api/incidents', {
         method: incident ? 'PUT' : 'POST',
-        json: { title: title.trim(), message: message.trim(), severity, isActive },
+        json: incident ? { title: title.trim(), severity, isActive } : { title: title.trim(), message: message.trim(), severity, isActive, status: stage },
       });
-      toast.success(incident ? 'Incident updated' : 'Incident published');
+      toast.success(incident ? 'Announcement saved' : 'Announcement published');
       onSaved();
       onClose();
     } catch (err) {
@@ -60,21 +64,80 @@ function IncidentDialog({
   return (
     <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <LayerDialog.Content>
-        <LayerDialog.Title>{incident ? 'Edit incident' : 'New incident'}</LayerDialog.Title>
-        <LayerDialog.Description>Active incidents show as a banner on the status page.</LayerDialog.Description>
+        <LayerDialog.Title>{incident ? 'Edit announcement' : 'New announcement'}</LayerDialog.Title>
+        <LayerDialog.Description>Pinned announcements show under the overall status; the rest are in the history.</LayerDialog.Description>
         <LayerDialog.Body>
           <form id="incident-form" onSubmit={submit} className="grid gap-4">
             {error && <Banner variant="error" size="sm" description={error} />}
             <Input label="Title" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Scheduled maintenance" />
-            <InputArea label="Message" required autoResize minRows={4} maxRows={12} value={message} onChange={(e) => setMessage(e.target.value)} />
+            {!incident && <>
+              <InputArea label="First update" required autoResize minRows={4} maxRows={12} value={message} onChange={(e) => setMessage(e.target.value)} />
+              <Select label="Status" value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? 'investigating')} items={STAGE_ITEMS} />
+            </>}
             <Select label="Severity" value={severity} onValueChange={(v) => setSeverity((v as Incident['severity']) ?? 'warning')} items={SEVERITY} />
-            <Checkbox label="Show on the status page" checked={isActive} onCheckedChange={(v) => setIsActive(Boolean(v))} />
+            <Checkbox label="Pin to the status page" checked={isActive} onCheckedChange={(v) => setIsActive(Boolean(v))} />
           </form>
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel="Cancel">
           <LayerDialog.Action type="submit" form="incident-form" loading={saving}>
-            {incident ? 'Save changes' : 'Publish incident'}
+            {incident ? 'Save changes' : 'Publish announcement'}
           </LayerDialog.Action>
+        </LayerDialog.Actions>
+      </LayerDialog.Content>
+    </LayerDialog.Root>
+  );
+}
+
+function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | null; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [stage, setStage] = useState<IncidentStage>('investigating');
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (incident) {
+      setStage(incident.status);
+      setMessage('');
+      setError('');
+    }
+  }, [incident]);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!incident) return;
+    setSaving(true);
+    setError('');
+    try {
+      await api(`/api/incidents/${incident.id}/updates`, { method: 'POST', json: { status: stage, message: message.trim() } });
+      toast.success(`${incident.title} marked ${STAGES[stage].label.toLowerCase()}`);
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <LayerDialog.Root open={Boolean(incident)} onOpenChange={(o) => !o && !saving && onClose()}>
+      <LayerDialog.Content>
+        <LayerDialog.Title>Post update</LayerDialog.Title>
+        <LayerDialog.Description>{incident?.title}</LayerDialog.Description>
+        <LayerDialog.Body>
+          <form id="update-form" onSubmit={submit} className="grid gap-4">
+            {error && <Banner variant="error" size="sm" description={error} />}
+            <Select label="Status" value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? stage)} items={STAGE_ITEMS} />
+            <InputArea label="What changed" required autoResize minRows={3} maxRows={10} value={message} onChange={(e) => setMessage(e.target.value)} />
+          </form>
+          {incident && <div className="mt-6 grid gap-3 border-t border-kumo-line pt-4">
+            <Text bold>Timeline</Text>
+            <Timeline updates={incident.updates} />
+          </div>}
+        </LayerDialog.Body>
+        <LayerDialog.Actions dismissLabel="Cancel">
+          <LayerDialog.Action type="submit" form="update-form" loading={saving}>Post update</LayerDialog.Action>
         </LayerDialog.Actions>
       </LayerDialog.Content>
     </LayerDialog.Root>
@@ -86,6 +149,7 @@ export function IncidentsSection() {
   const [items, setItems] = useState<Incident[] | null>(null);
   const [editing, setEditing] = useState<Incident | null>(null);
   const [open, setOpen] = useState(false);
+  const [updating, setUpdating] = useState<Incident | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -108,7 +172,7 @@ export function IncidentsSection() {
   const remove = async (i: Incident) => {
     try {
       await api(`/api/incidents/${i.id}`, { method: 'DELETE' });
-      toast.success('Incident deleted');
+      toast.success(`${i.title} deleted`);
       load();
     } catch (err) {
       toast.error('Delete failed', errorMessage(err));
@@ -118,65 +182,61 @@ export function IncidentsSection() {
   return (
     <>
       <PageHeader
-        title="Incidents"
-        description="Maintenance and outage notices shown on the status page."
-        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>New incident</Button>}
+        title="Announcements"
+        description="Outage and maintenance notices with a status timeline. Pinned ones show on the status page."
+        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>New announcement</Button>}
       />
       {items === null ? (
         <div className="flex justify-center py-20"><Loader /></div>
       ) : items.length === 0 ? (
         <Empty
           icon={<MegaphoneIcon size={48} />}
-          title="No incidents"
+          title="No announcements"
           description="Publish a notice when there is maintenance or an outage."
-          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>New incident</Button>}
+          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>New announcement</Button>}
         />
       ) : (
-        <LayerCard className="p-0">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>Incident</Table.Head>
-                <Table.Head>Severity</Table.Head>
-                <Table.Head>Started</Table.Head>
-                <Table.Head>Visibility</Table.Head>
-                <Table.Head><span className="sr-only">Actions</span></Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {items.map((i) => (
-                <Table.Row key={i.id}>
-                  <Table.Cell className="max-w-sm">
-                    <div className="grid gap-0.5">
-                      <Text bold truncate>{i.title}</Text>
-                      <Text variant="secondary" size="sm" truncate>{i.message}</Text>
+        <ul className="grid gap-3">
+          {items.map((i) => {
+            const latest = i.updates[i.updates.length - 1];
+            return (
+              <li key={i.id}>
+                <LayerCard className={`border-s-4 ${STAGES[i.status].bar}`}>
+                  <LayerCard.Primary className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <div className="grid min-w-0 gap-1.5">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <a href={`/incidents/${i.id}`} target="_blank" rel="noreferrer" dir="auto"
+                          className="truncate font-medium hover:underline">{i.title}</a>
+                        <StageBadge stage={i.status} />
+                        {i.isActive && <Badge variant="neutral"><PushPinIcon size={12} weight="fill" className="me-1 inline" />Pinned</Badge>}
+                      </div>
+                      {latest && <Text variant="secondary" size="sm" truncate><span dir="auto">{latest.message}</span></Text>}
+                      <p className="font-mono text-xs text-kumo-subtle">
+                        {num(i.updates.length)} {i.updates.length === 1 ? 'update' : 'updates'} · last {formatTime(latest?.createdAt ?? i.startAt)}
+                        {i.endAt ? ' · resolved ' + formatTime(i.endAt) : ''}
+                      </p>
                     </div>
-                  </Table.Cell>
-                  <Table.Cell><Badge variant={SEVERITY_BADGE[i.severity]}>{SEVERITY[i.severity]}</Badge></Table.Cell>
-                  <Table.Cell>{formatTime(i.startAt)}</Table.Cell>
-                  <Table.Cell>
-                    {i.isActive ? <Badge variant="success" appearance="dot">Shown</Badge> : <Badge variant="neutral" appearance="dot">Hidden</Badge>}
-                  </Table.Cell>
-                  <Table.Cell>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap gap-2 sm:justify-end">
+                      <Button size="sm" variant="primary" onClick={() => setUpdating(i)}>Post update</Button>
                       <Button size="sm" onClick={() => openDialog(i)}>Edit</Button>
                       <ConfirmButton
-                        title="Delete incident?"
-                        description="It is removed from the status page and from this list."
-                        confirmLabel="Delete incident"
+                        title={`Delete “${i.title}”?`}
+                        description="Its page and timeline are removed from the status page and from this list."
+                        confirmLabel="Delete announcement"
                         onConfirm={() => remove(i)}
                       >
                         Delete
                       </ConfirmButton>
                     </div>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-        </LayerCard>
+                  </LayerCard.Primary>
+                </LayerCard>
+              </li>
+            );
+          })}
+        </ul>
       )}
       <IncidentDialog open={open} incident={editing} onClose={() => setOpen(false)} onSaved={load} />
+      <UpdateDialog incident={updating} onClose={() => setUpdating(null)} onSaved={load} />
     </>
   );
 }

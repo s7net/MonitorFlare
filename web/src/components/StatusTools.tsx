@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { BellIcon, BellRingingIcon, CaretDownIcon, CheckCircleIcon, PlusIcon, RssIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api } from '../api';
-import { ms, num, percent } from '../format';
+import { ms, num, percent, phrases } from '../format';
 import type { PublicSettings, Service } from '../types';
 import { formatTime, timeAgo } from './common';
+import { t } from '../i18n';
 
 interface Bucket { service: string; slot: number; total: number; healthy: number }
 interface History { from: number; width: number; slots: number; rows: Bucket[] }
@@ -17,7 +18,7 @@ export function Connection({ updated, failed }: { updated: Date | null; failed: 
   const offline = failed || !updated || now - +updated > 45000;
   return <div className="flex flex-wrap items-center gap-2 text-xs text-kumo-subtle">
     {offline && <span className="size-2 rounded-full bg-kumo-warning" />}
-    {offline ? 'Connection lost' : 'Live'} {updated && <>· Updated {timeAgo(updated)}</>}
+    {t(offline ? 'Connection lost' : 'Live')} {updated && <>· {t('Updated')} {timeAgo(updated)}</>}
   </div>;
 }
 
@@ -33,7 +34,7 @@ export function Alerts({ services, hidden = false }: { services: Service[]; hidd
       const old = before.get(s.id);
       if (!old || old === s.lastStatus || (s.lastStatus !== 'unhealthy' && !(old === 'unhealthy' && s.lastStatus === 'healthy'))) continue;
       try {
-        new Notification(s.name, { body: s.lastStatus === 'healthy' ? 'Operational' : 'Down', tag: 'mf-' + s.id });
+        new Notification(s.name, { body: t(s.lastStatus === 'healthy' ? 'Operational' : 'Down'), tag: 'mf-' + s.id });
       } catch { setError(true); setEnabled(false); }
     }
   }, [services, enabled]);
@@ -41,7 +42,7 @@ export function Alerts({ services, hidden = false }: { services: Service[]; hidd
     try {
       if (!enabled) {
         if (!('Notification' in window) || await Notification.requestPermission() !== 'granted') throw new Error();
-        new Notification('Alerts enabled', { body: 'Keep this page open for alerts.' });
+        new Notification(t('Alerts enabled'), { body: t('Keep this page open for alerts.') });
       }
       localStorage.setItem('mf-alerts', enabled ? 'no' : 'yes');
       setEnabled(!enabled);
@@ -52,11 +53,11 @@ export function Alerts({ services, hidden = false }: { services: Service[]; hidd
   const Icon = enabled ? BellRingingIcon : BellIcon;
   return <div className="flex flex-wrap items-center gap-3 text-sm">
     <button type="button" className="mf-control" onClick={toggle} aria-pressed={enabled}>
-      <Icon size={16} />{enabled ? 'Disable alerts' : 'Browser alerts'}
+      <Icon size={16} />{t(enabled ? 'Disable alerts' : 'Browser alerts')}
     </button>
     <a className="flex items-center gap-1" href="/incidents.rss"><RssIcon />RSS</a>
     <span className="text-xs text-kumo-subtle" role="status">
-      {error ? 'Browser alerts unavailable' : 'Keep this page open for alerts.'}
+      {t(error ? 'Browser alerts unavailable' : 'Keep this page open for alerts.')}
     </span>
   </div>;
 }
@@ -87,7 +88,7 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
     const b = buckets.get(i);
     const start = history.from + i * history.width;
     const range = formatTime(start * 1000) + ' – ' + formatTime((start + history.width) * 1000);
-    return range + ' · ' + (b ? percent(100 * b.healthy / b.total) + ' · Failed checks ' + num(b.total - b.healthy) : 'No data');
+    return range + ' · ' + (b ? percent(100 * b.healthy / b.total) + ' · ' + t('Failed checks') + ' ' + num(b.total - b.healthy) : t('No data'));
   }
   const [statusText, statusTone] = STATUS_TEXT[s.lastStatus ?? 'pending'] ?? STATUS_TEXT.pending;
   return <div className="mf-row grid min-w-0 gap-2 rounded-lg py-4 ps-4 pe-3">
@@ -98,8 +99,8 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
         <span className="truncate text-[15px] leading-5 transition-colors group-hover:underline underline-offset-4">{s.name}</span>
       </a>
       <div className="flex shrink-0 items-center gap-2">
-        <span className={`font-mono text-xs ${statusTone || 'text-kumo-subtle'}`}>{statusText}</span>
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Details for ${s.name}`}
+        <span className={`font-mono text-xs ${statusTone || 'text-kumo-subtle'}`}>{t(statusText)}</span>
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${t('Details for')} ${s.name}`}
           className="-my-2 -me-2 grid size-8 cursor-pointer place-items-center rounded-lg text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2 focus-visible:outline-current">
           <PlusIcon size={14} className={`transition-transform duration-300 ease-out ${open ? 'rotate-45' : ''}`} />
         </button>
@@ -120,10 +121,10 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
     <div className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : '-mt-2 grid-rows-[0fr] opacity-0'}`}>
       <div className="min-h-0 overflow-hidden" aria-hidden={!open}>
         <dl className="flex flex-wrap gap-x-6 gap-y-1 pt-1 font-mono text-xs text-kumo-subtle">
-          {total > 0 && <div className="flex gap-1.5"><dt>Uptime</dt><dd className="text-kumo-default">{percent(healthy * 100 / total)}</dd></div>}
-          {!compact && s.latency != null && s.lastStatus === 'healthy' && <div className="flex gap-1.5"><dt>Response</dt><dd className="text-kumo-default">{ms(s.latency)}</dd></div>}
-          {s.displayUrl && <div className="flex min-w-0 gap-1.5"><dt>Address</dt><dd dir="ltr" className="truncate text-kumo-default">{s.displayUrl}</dd></div>}
-          <a href={`/monitoring/${s.id}`} className="text-kumo-default hover:underline">Full history →</a>
+          {total > 0 && <div className="flex gap-1.5"><dt>{t('Uptime')}</dt><dd className="text-kumo-default">{percent(healthy * 100 / total)}</dd></div>}
+          {!compact && s.latency != null && s.lastStatus === 'healthy' && <div className="flex gap-1.5"><dt>{t('Response')}</dt><dd className="text-kumo-default">{ms(s.latency)}</dd></div>}
+          {s.displayUrl && <div className="flex min-w-0 gap-1.5"><dt>{t('Address')}</dt><dd dir="ltr" className="truncate text-kumo-default">{s.displayUrl}</dd></div>}
+          <a href={`/monitoring/${s.id}`} className="text-kumo-default hover:underline">{t('Full history →')}</a>
         </dl>
       </div>
     </div>
@@ -152,14 +153,14 @@ function RowIcon({ status }: { status?: Service['lastStatus'] }) {
 
 function groupState(list: Service[]): [string, string] {
   const down = list.filter(s => s.lastStatus === 'unhealthy').length;
-  if (down) return [down === list.length ? 'Down' : `${num(down)} down`, 'text-[#e5000e]'];
-  if (list.some(s => s.lastStatus === 'maintenance')) return ['Maintenance', 'text-kumo-info'];
-  return [`${num(list.length)} ${list.length === 1 ? 'service' : 'services'}`, ''];
+  if (down) return [down === list.length ? t('Down') : phrases.down(down), 'text-[#e5000e]'];
+  if (list.some(s => s.lastStatus === 'maintenance')) return [t('Maintenance'), 'text-kumo-info'];
+  return [phrases.services(list.length), ''];
 }
 
 function spanLabel(seconds: number) {
   const hours = Math.round(seconds / 3600);
-  return hours < 48 ? `${hours} hours ago` : `${Math.round(hours / 24)} days ago`;
+  return hours < 48 ? phrases.hoursAgo(hours) : phrases.daysAgo(Math.round(hours / 24));
 }
 
 function Group({ subgroup, name, list, history, days, children, nested }: { subgroup: boolean; nested: React.ReactNode; name: string; list: Service[]; history?: History; days: number; children: React.ReactNode }) {
@@ -186,9 +187,9 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
         {children && <>
         <div className="divide-y divide-kumo-line">{children}</div>
         <div dir="ltr" className="flex justify-between pb-5 ps-4 pe-3 font-mono text-xs text-kumo-subtle">
-          <span className="max-sm:hidden">{days === 1 ? '24 hours ago' : `${days} days ago`}</span>
-          <span className="sm:hidden">{history ? spanLabel(MOBILE_BARS * history.width) : ''}</span>
-          <span>Now</span>
+          <span dir="auto" className="max-sm:hidden">{days === 1 ? phrases.hoursAgo(24) : phrases.daysAgo(days)}</span>
+          <span dir="auto" className="sm:hidden">{history ? spanLabel(MOBILE_BARS * history.width) : ''}</span>
+          <span dir="auto">{t('Now')}</span>
         </div>
         </>}
         {nested && <div className="space-y-2 pb-3 sm:ms-4">{nested}</div>}
@@ -197,7 +198,7 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
   </section>;
 }
 
-const filters = { all: 'All services', healthy: 'Operational', unhealthy: 'Down', maintenance: 'Maintenance', pending: 'Pending' };
+const filters = { all: t('All services'), healthy: t('Operational'), unhealthy: t('Down'), maintenance: t('Maintenance'), pending: t('Pending') };
 
 export function ServiceList({ services, settings, compact }: { compact: boolean; services: Service[]; settings: PublicSettings | null }) {
   const [filter, setFilter] = useState('all');
@@ -222,9 +223,9 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
   const children = new Map<string, Set<string>>();
   const totals = new Map<string, Service[]>();
   const named = new Set(services.flatMap(s => s.groupPath ?? [s.groupName]));
-  let ungrouped = 'Services';
+  let ungrouped = t('Services');
   for (let i = 1; named.has(ungrouped); i++) {
-    ungrouped = i === 1 ? 'Ungrouped' : 'Ungrouped ' + i;
+    ungrouped = i === 1 ? t('Ungrouped') : t('Ungrouped') + ' ' + num(i);
   }
   for (const s of services) {
     if (filter !== 'all' && (s.lastStatus || 'pending') !== filter) continue;
@@ -261,7 +262,7 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
       })}
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <input type="search" placeholder="Search services" aria-label="Search services"
+      <input type="search" placeholder={t('Search services')} aria-label={t('Search services')}
         className="mf-control min-w-0 flex-1 basis-44" value={search} onChange={e => setSearch(e.target.value)} />
       <div className="flex w-full justify-between gap-1 sm:w-auto">
         {[1, 7, 30].map(d => <button key={d} type="button" className="mf-control" aria-pressed={days === d}
@@ -269,13 +270,13 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
       </div>
     </div>
     </>}
-    {failed && <p role="alert">Refresh failed</p>}
-    {!groups.size && <p>No matching services</p>}
+    {failed && <p role="alert">{t('Refresh failed')}</p>}
+    {!groups.size && <p>{t('No matching services')}</p>}
     <div className="min-w-0">{renderGroups('')}</div>
     {!compact && <div className="flex flex-wrap gap-4 text-xs text-kumo-subtle">
       {['Operational', 'Minor issues', 'Partial outage', 'Down', 'No data'].map((label, i) =>
         <span key={label} className="flex items-center gap-1.5"><span className={'size-2.5 rounded-sm ' +
-          ['bg-[#0a9c63]','bg-[#f0b100]','bg-[#ff6a00]','bg-[#e5000e]','bg-kumo-fill'][i]} />{label}</span>)}
+          ['bg-[#0a9c63]','bg-[#f0b100]','bg-[#ff6a00]','bg-[#e5000e]','bg-kumo-fill'][i]} />{t(label)}</span>)}
     </div>}
   </div>;
 }

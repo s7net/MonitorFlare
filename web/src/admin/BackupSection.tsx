@@ -40,6 +40,20 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
     setSaving(false);
   };
 
+  const [testing, setTesting] = useState(false);
+  const sendTest = async () => {
+    setTesting(true);
+    try {
+      await api('/api/admin/backup/telegram', { method: 'POST', json: { botToken: botToken.trim(), chatId: chatId.trim() } });
+      toast.success('Test backup sent to Telegram');
+      reload();
+    } catch (err) {
+      toast.error('Test backup failed', errorMessage(err));
+    } finally {
+      setTesting(false);
+    }
+  };
+
   const sendNow = async () => {
     setSending(true);
     try {
@@ -91,7 +105,10 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
         <form onSubmit={saveSchedule}>
           <Section
             title="Scheduled backup to Telegram"
-            footer={<Button type="submit" variant="primary" loading={saving}>Save schedule</Button>}
+            footer={<>
+              <Button icon={<PaperPlaneTiltIcon />} loading={testing} onClick={sendTest}>Send test backup</Button>
+              <Button type="submit" variant="primary" loading={saving}>Save schedule</Button>
+            </>}
           >
             <Switch label="Send a backup automatically" checked={auto} onCheckedChange={(v) => setAuto(Boolean(v))} />
             {auto && (

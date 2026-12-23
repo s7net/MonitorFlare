@@ -6,10 +6,11 @@ import './theme';
 import { boot } from './api';
 import { StatusPage } from './pages/StatusPage';
 import { ServicePage } from './pages/ServicePage';
+import { IncidentPage } from './pages/IncidentPage';
 import { LoginPage } from './pages/LoginPage';
 import { AdminApp } from './admin/AdminApp';
 
-const VIEWS = { status: StatusPage, uptime: StatusPage, incidents: StatusPage, service: ServicePage, login: LoginPage, admin: AdminApp };
+const VIEWS = { status: StatusPage, uptime: StatusPage, incidents: StatusPage, incident: IncidentPage, service: ServicePage, login: LoginPage, admin: AdminApp };
 const View = VIEWS[boot.view] ?? StatusPage;
 
 createRoot(document.getElementById('root')!).render(

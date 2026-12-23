@@ -8,6 +8,7 @@ import { PublicHeader, usePublicSettings } from './StatusPage';
 import { Identity } from '../components/StatusTools';
 import { Heatmap } from '../components/Heatmap';
 import { ms, num, percent, phrases } from '../format';
+import { t } from '../i18n';
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -56,7 +57,7 @@ export function ServicePage() {
   const checks: HealthCheck[] = slots.map((s) => ({
     id: String(s.time), serviceId: id, timestamp: new Date(s.time * 1000).toISOString(),
     status: s.healthy === s.total ? 'healthy' : 'unhealthy', responseTime: s.avg ?? 0,
-    error: s.healthy === s.total ? null : `${num(s.total - s.healthy)} of ${num(s.total)} checks failed`,
+    error: s.healthy === s.total ? null : phrases.failedOf(s.total - s.healthy, s.total),
   }));
 
   return (
@@ -65,14 +66,14 @@ export function ServicePage() {
       <main className="mx-auto grid grid-cols-1 max-w-6xl gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <div>
           <Button variant="ghost" size="sm" icon={<ArrowLeftIcon />} onClick={() => (location.href = '/')}>
-            {'All services'}
+            {t('All services')}
           </Button>
         </div>
 
         {service === undefined ? (
           <div className="flex justify-center py-20"><Loader /></div>
         ) : service === null ? (
-          <Empty icon={<MagnifyingGlassIcon size={48} />} title="Service not found" description="It may have been removed." />
+          <Empty icon={<MagnifyingGlassIcon size={48} />} title={t('Service not found')} description={t('It may have been removed.')} />
         ) : (
           <>
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -89,16 +90,16 @@ export function ServicePage() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Stat label="Uptime" value={percent(service.uptime ?? 0)} />
-              <Stat label="Average response" value={ms(avg)} />
-              <Stat label="Checks, 24 hours" value={num(total)} />
-              <Stat label="Failed, 24 hours" value={num(failed)} />
+              <Stat label={t('Uptime')} value={percent(service.uptime ?? 0)} />
+              <Stat label={t('Average response')} value={ms(avg)} />
+              <Stat label={t('Checks, 24 hours')} value={num(total)} />
+              <Stat label={t('Failed, 24 hours')} value={num(failed)} />
             </div>
 
             <Heatmap id={id} />
 
             <section className="grid gap-3">
-              <Text variant="heading" as="h2">Last 24 hours</Text>
+              <Text variant="heading" as="h2">{t('Last 24 hours')}</Text>
               <LayerCard>
                 <LayerCard.Primary className="px-5 py-4">
                   <UptimeBars checks={checks} slots={96} />
@@ -107,7 +108,7 @@ export function ServicePage() {
             </section>
 
             <section className="grid gap-3">
-              <Text variant="heading" as="h2">Response time</Text>
+              <Text variant="heading" as="h2">{t('Response time')}</Text>
               <LayerCard>
                 <LayerCard.Primary className="px-5 py-4">
                   <LatencyChart checks={checks.filter((_, i) => slots[i].avg !== null)} />
@@ -116,19 +117,19 @@ export function ServicePage() {
             </section>
 
             <section className="grid gap-3">
-              <Text variant="heading" as="h2">Recent failures</Text>
+              <Text variant="heading" as="h2">{t('Recent failures')}</Text>
               {failures.length === 0 ? (
-                <Text variant="secondary">No failed checks in the recorded history.</Text>
+                <Text variant="secondary">{t('No failed checks in the recorded history.')}</Text>
               ) : (
                 <LayerCard className="p-0">
                   <Table>
                     <Table.Header>
                       <Table.Row>
-                        <Table.Head>Time</Table.Head>
-                        <Table.Head>Status code</Table.Head>
-                        <Table.Head>Response</Table.Head>
-                        <Table.Head>Region</Table.Head>
-                        <Table.Head>Error</Table.Head>
+                        <Table.Head>{t('Time')}</Table.Head>
+                        <Table.Head>{t('Status code')}</Table.Head>
+                        <Table.Head>{t('Response')}</Table.Head>
+                        <Table.Head>{t('Region')}</Table.Head>
+                        <Table.Head>{t('Error')}</Table.Head>
                       </Table.Row>
                     </Table.Header>
                     <Table.Body>

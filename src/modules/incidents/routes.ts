@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
 import { IncidentsRepository } from './repository';
+import { IncidentUpdates, STAGES, type Stage } from './updates';
 import { AuthService } from '../auth/service';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
@@ -11,33 +12,58 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
     const db = createDatabase(env.DB);
     const incidentsRepo = new IncidentsRepository(db);
     const authService = new AuthService(env);
-    return { incidentsRepo, authService };
+    return { incidentsRepo, authService, timeline: new IncidentUpdates(env.DB) };
   })
 
-  // Public: Active incidents for main page banner
-  .get('/incidents', async ({ incidentsRepo }) => {
-    return await incidentsRepo.getActiveIncidents();
-  })
+  // Public: pinned incidents (is_active) shown under the overall status.
+  .get('/incidents', async ({ incidentsRepo, timeline }) => timeline.attach(await incidentsRepo.getActiveIncidents()))
 
-  .get('/incidents/history', async ({ incidentsRepo }) => {
+  // Public: everything not pinned, newest first.
+  .get('/incidents/history', async ({ incidentsRepo, timeline }) => {
     const incidents = await incidentsRepo.getAllIncidents();
-    return incidents.filter(i => !i.isActive && +i.startAt <= Date.now()).slice(0, 10);
+    return timeline.attach(incidents.filter(i => !i.isActive && +i.startAt <= Date.now()).slice(0, 50));
   })
 
   // Admin: Get all incidents (active & past)
-  .get('/admin/incidents', async ({ headers, incidentsRepo, authService }) => {
+  .get('/admin/incidents', async ({ headers, incidentsRepo, authService, timeline }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
-    return await incidentsRepo.getAllIncidents();
+    return timeline.attach(await incidentsRepo.getAllIncidents());
+  })
+
+  // Public: one incident and its timeline, for its own page.
+  .get('/incidents/:id', async ({ params, incidentsRepo, timeline }) => {
+    const incident = await incidentsRepo.getIncident(params.id);
+    if (!incident || +incident.startAt > Date.now()) return ResponseHelper.error('Incident not found', 404);
+    return (await timeline.attach([incident]))[0];
+  })
+
+  // Admin: post a status update to the timeline.
+  .post('/incidents/:id/updates', async ({ headers, params, body, incidentsRepo, authService, timeline }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { status, message } = (body ?? {}) as { status?: string; message?: string };
+    if (!STAGES.includes(status as Stage)) return ResponseHelper.error('Choose a status for the update', 400);
+    if (!message?.trim()) return ResponseHelper.error('Write what changed', 400);
+    const found = await incidentsRepo.getIncident(params.id);
+    if (!found) return ResponseHelper.error('Incident not found', 404);
+    const [incident] = await timeline.attach([found]);
+    const now = new Date();
+    // An incident from before timelines keeps its original message as the first entry.
+    const legacy = incident.updates.length === 1 && incident.updates[0].id === incident.id
+      ? [timeline.add(incident.id, incident.updates[0].status, incident.message, new Date(incident.startAt))] : [];
+    await timeline.run([...legacy, timeline.add(params.id, status as Stage, message.trim(), now), timeline.setEnd(params.id, status as Stage, now)]);
+    return { success: true };
   })
 
   // Admin: Create incident banner
-  .post('/incidents', async ({ headers, body, incidentsRepo, authService }) => {
+  .post('/incidents', async ({ headers, body, incidentsRepo, authService, timeline }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
     try {
+      const status = STAGES.includes((body as any)?.status) ? (body as any).status as Stage : 'investigating';
       const incident = await incidentsRepo.createIncident(body as any);
+      await timeline.run([timeline.add(incident.id, status, incident.message, incident.startAt), timeline.setEnd(incident.id, status, incident.startAt)]);
       return { success: true, incident };
     } catch (err) {
       return ResponseHelper.error(err instanceof Error ? err.message : 'Error creating incident', 400);
@@ -58,12 +84,13 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
   })
 
   // Admin: Delete incident banner
-  .delete('/incidents/:id', async ({ headers, params, incidentsRepo, authService }) => {
+  .delete('/incidents/:id', async ({ headers, params, incidentsRepo, authService, timeline }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
     try {
       await incidentsRepo.deleteIncident(params.id);
+      await timeline.run([timeline.remove(params.id)]);
       return { success: true };
     } catch (err) {
       return ResponseHelper.error(err instanceof Error ? err.message : 'Error deleting incident', 400);

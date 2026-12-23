@@ -6,6 +6,7 @@ import { SettingsRepository } from './repository';
 import { MonitoringRepository } from '../monitoring/repository';
 import { NotificationRepository } from '../notifications/repository';
 import { IncidentsRepository } from '../incidents/repository';
+import { IncidentUpdates, STAGES, type Stage } from '../incidents/updates';
 import { NotificationService } from '../notifications/service';
 import { AuthService } from '../auth/service';
 import { ResponseHelper } from '@/shared/response';
@@ -220,7 +221,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
   })
 
   // Admin: Export backup JSON
-  .get('/admin/backup', async ({ headers, settingsRepo, monitoringRepo, notificationRepo, incidentsRepo, authService }) => {
+  .get('/admin/backup', async ({ headers, settingsRepo, monitoringRepo, notificationRepo, incidentsRepo, authService, env }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
@@ -230,7 +231,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       settings: await settingsRepo.getAllSettings(),
       services: await monitoringRepo.getAllServices(),
       notifications: await notificationRepo.getAllNotifications(),
-      incidents: await incidentsRepo.getAllIncidents(),
+      incidents: await new IncidentUpdates(env.DB).attach(await incidentsRepo.getAllIncidents()),
     };
 
     return new Response(JSON.stringify(backupData, null, 2), {
@@ -242,7 +243,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
   })
 
   // Admin: Restore backup JSON
-  .post('/admin/restore', async ({ headers, body, settingsRepo, monitoringRepo, notificationRepo, incidentsRepo, authService }) => {
+  .post('/admin/restore', async ({ headers, body, settingsRepo, monitoringRepo, notificationRepo, incidentsRepo, authService, env }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
@@ -290,8 +291,12 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
 
     // 4. Restore incidents
     if (Array.isArray(data.incidents)) {
+      const timeline = new IncidentUpdates(env.DB);
       for (const inc of data.incidents) {
-        await incidentsRepo.createIncident(inc);
+        const created = await incidentsRepo.createIncident(inc);
+        const updates = (Array.isArray(inc.updates) ? inc.updates : [])
+          .filter((u: any) => STAGES.includes(u?.status) && typeof u?.message === 'string' && !isNaN(Date.parse(u?.createdAt)));
+        if (updates.length) await timeline.run(updates.map((u: any) => timeline.add(created.id, u.status as Stage, u.message, new Date(u.createdAt))));
       }
     }
 
@@ -299,23 +304,31 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
   })
 
   // Admin: Manually trigger Telegram backup
-  .post('/admin/backup/telegram', async ({ headers, settingsRepo, monitoringRepo, notificationRepo, incidentsRepo, authService, notificationService }) => {
+  .post('/admin/backup/telegram', async ({ headers, body, settingsRepo, monitoringRepo, notificationRepo, incidentsRepo, authService, env }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
+    const settings = await settingsRepo.getAllSettings();
     const backupData = {
       version: '2.0.0',
       exportedAt: new Date().toISOString(),
-      settings: await settingsRepo.getAllSettings(),
+      settings,
       services: await monitoringRepo.getAllServices(),
       notifications: await notificationRepo.getAllNotifications(),
-      incidents: await incidentsRepo.getAllIncidents(),
+      incidents: await new IncidentUpdates(env.DB).attach(await incidentsRepo.getAllIncidents()),
     };
 
     const backupJson = JSON.stringify(backupData, null, 2);
     const filename = `monitorflare-manual-backup-${new Date().toISOString().slice(0, 10)}.json`;
 
-    const sent = await notificationService.sendBackupToTelegram(backupJson, filename);
+    // The schedule form's test button sends its unsaved bot token and chat ID; empty fields use the saved ones.
+    const { botToken, chatId } = (body ?? {}) as { botToken?: string; chatId?: string };
+    const sender = new NotificationService(notificationRepo, env, {
+      ...settings,
+      autoBackupBotToken: botToken?.trim() || settings.autoBackupBotToken,
+      autoBackupChatId: chatId?.trim() || settings.autoBackupChatId,
+    });
+    const sent = await sender.sendBackupToTelegram(backupJson, filename);
 
     if (sent) {
       await settingsRepo.updateSettings({ lastBackupAt: new Date().toISOString() });

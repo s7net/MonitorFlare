@@ -9,11 +9,11 @@ import { badgeState, badgeSvg, incidentsRss } from './feeds';
 import type { Env } from '@/shared/types';
 import { BUILD_ID } from '@/version.generated';
 
-type View = 'status' | 'uptime' | 'incidents' | 'service' | 'login' | 'admin';
+type View = 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'login' | 'admin';
 
 // The UI is a React app (web/) embedded as strings; every page is the same shell with a boot payload.
-function shell(view: View, adminPath: string, title: string, serviceId?: string) {
-  const boot = JSON.stringify({ view, adminPath, serviceId, build: BUILD_ID }).replace(/</g, '\\u003c');
+function shell(view: View, adminPath: string, title: string, id?: string) {
+  const boot = JSON.stringify({ view, adminPath, [view === 'incident' ? 'incidentId' : 'serviceId']: id, build: BUILD_ID }).replace(/</g, '\\u003c');
   const html = `<!doctype html>
 <html lang="en" dir="ltr">
 <head>
@@ -96,5 +96,7 @@ export const uiRoutes = new Elysia({ aot: false })
 
     if (cleanPath === '/uptime') return shell('uptime', adminPath, title);
     if (cleanPath === '/incidents') return shell('incidents', adminPath, title);
+    const incidentMatch = cleanPath.match(/^\/incidents\/([0-9a-f-]{36})$/i);
+    if (incidentMatch) return shell('incident', adminPath, title, incidentMatch[1]);
     return new Response('404 Not Found', { status: 404 });
   });

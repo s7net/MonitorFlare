@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Banner, Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
-import { BellIcon, CheckCircleIcon, InfoIcon, PulseIcon, WarningCircleIcon, WarningIcon, WrenchIcon } from '@phosphor-icons/react';
+import { IncidentCard } from '../components/Incidents';
+import { BellIcon, CheckCircleIcon, PulseIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import { Alerts, Connection, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
 import { ThemeToggle, formatTime } from '../components/common';
 import { phrases } from '../format';
+import { isFa, setLang, t } from '../i18n';
 
 const overview = boot.view === 'status';
 const incidentPage = boot.view === 'incidents';
-const pageTitle = incidentPage ? 'Incidents & alerts' : boot.view === 'uptime' ? 'Uptime' : '';
+const pageTitle = t(incidentPage ? 'Announcements & alerts' : boot.view === 'uptime' ? 'Uptime' : '');
 
 const REFRESH_MS = 20_000;
 
@@ -20,7 +22,7 @@ export function usePublicSettings() {
   }, []);
   useEffect(() => {
     if (!settings) return;
-    document.title = [pageTitle, settings.brandName || 'Status'].filter(Boolean).join(' · ');
+    document.title = [pageTitle, settings.brandName || t('Status')].filter(Boolean).join(' · ');
     if (/^#[0-9a-f]{6}$/i.test(settings.brandColor)) {
       document.documentElement.style.setProperty('--mf-brand', settings.brandColor);
     }
@@ -56,14 +58,20 @@ export function PublicHeader({ settings }: { settings: PublicSettings | null }) 
           ) : (
             <PulseIcon size={22} className="shrink-0 text-kumo-brand" style={{ color: 'var(--mf-brand)' }} />
           )}
-          <Text variant="heading" as="span" truncate>{settings?.brandName || 'Status'}</Text>
+          <Text variant="heading" as="span" truncate>{settings?.brandName || t('Status')}</Text>
         </a>
         <div className="flex shrink-0 items-center gap-1">
-          <a href="/incidents" aria-label="Incidents & alerts" title="Incidents & alerts"
+          <a href="/incidents" aria-label={t('Announcements & alerts')} title={t('Announcements & alerts')}
             aria-current={incidentPage ? 'page' : undefined}
             className="grid size-9 place-items-center rounded-lg text-kumo-default transition-colors hover:bg-kumo-fill aria-[current=page]:bg-kumo-fill">
             <BellIcon size={20} weight="fill" className="text-kumo-default" />
           </a>
+          {/* Shows the other language's name in that language, so it reads right to whoever needs it. */}
+          <button type="button" onClick={() => setLang(isFa ? 'en' : 'fa')} lang={isFa ? 'en' : 'fa'}
+            aria-label={isFa ? 'Switch to English' : 'تغییر زبان به فارسی'}
+            className="h-9 rounded-lg px-2.5 text-sm font-medium text-kumo-default transition-colors hover:bg-kumo-fill focus-visible:outline-2">
+            {isFa ? 'EN' : 'فا'}
+          </button>
           <ThemeToggle filled />
         </div>
       </div>
@@ -71,8 +79,6 @@ export function PublicHeader({ settings }: { settings: PublicSettings | null }) 
   );
 }
 
-const INCIDENT_VARIANT = { info: 'default', warning: 'alert', critical: 'error' } as const;
-const INCIDENT_ICON = { info: InfoIcon, warning: WarningIcon, critical: WarningCircleIcon };
 
 export function StatusPage() {
   const settings = usePublicSettings();
@@ -122,24 +128,11 @@ export function StatusPage() {
       <main className="mx-auto grid grid-cols-1 max-w-6xl gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {!overview && (
           <div className="grid gap-4">
-            <a href="/" className="w-fit text-sm text-kumo-subtle hover:underline">← Back to status</a>
+            <a href="/" className="w-fit text-sm text-kumo-subtle hover:underline">{t('← Back to status')}</a>
             <h1 className="text-xl font-semibold">{pageTitle}</h1>
           </div>
         )}
-        {incidents.map((inc) => {
-          const Icon = INCIDENT_ICON[inc.severity];
-          return (
-            <Banner
-              key={inc.id}
-              variant={INCIDENT_VARIANT[inc.severity]}
-              icon={<Icon weight="fill" />}
-              title={inc.title}
-              description={inc.message}
-            />
-          );
-        })}
-
-        {maintenance.map((w) => {
+        {!overview && maintenance.map((w) => {
           const now = Date.now();
           const active = Date.parse(w.startAt) <= now;
           if (!incidentPage && (!overview || !active)) return null;
@@ -149,31 +142,32 @@ export function StatusPage() {
               key={w.id}
               variant="default"
               icon={<WrenchIcon weight="fill" />}
-              title={`${active ? 'Maintenance in progress' : 'Scheduled maintenance'}: ${w.title}`}
+              title={`${t(active ? 'Maintenance in progress' : 'Scheduled maintenance')}: ${w.title}`}
               description={w.message ? `${w.message} (${range})` : range}
             />
           );
         })}
 
-        {failed && <Banner variant="alert" title="Refresh failed" />}
+        {failed && <Banner variant="alert" title={t('Refresh failed')} />}
         {services === null ? (!failed &&
           <div className="flex justify-center py-20">
             <Loader />
           </div>
         ) : incidentPage ? (
           <>
+            {incidents.length > 0 && <section className="grid gap-3">
+              <h2 className="font-medium">{t('Pinned')}</h2>
+              {incidents.map(i => <IncidentCard key={i.id} incident={i} />)}
+            </section>}
             <Alerts services={services} />
             <section className="grid gap-3">
-              <h2 className="font-medium">Incident history</h2>
-              {history.length === 0 && <p className="text-sm text-kumo-subtle">No past incidents</p>}
-              {history.map(i => <details key={i.id} className="rounded-lg border border-kumo-line bg-kumo-base p-4">
-                <summary className="cursor-pointer">{i.title} · {formatTime(i.startAt)} {i.endAt && ' – ' + formatTime(i.endAt)}</summary>
-                <p className="mt-2 whitespace-pre-wrap text-sm">{i.message}</p>
-              </details>)}
+              <h2 className="font-medium">{t('History')}</h2>
+              {history.length === 0 && <p className="text-sm text-kumo-subtle">{t('No past announcements')}</p>}
+              {history.map(i => <IncidentCard key={i.id} incident={i} />)}
             </section>
           </>
         ) : services.length === 0 ? (
-          <Empty icon={<PulseIcon size={48} />} title="No services yet" description="Services added in the admin panel will appear here." />
+          <Empty icon={<PulseIcon size={48} />} title={t('No services yet')} description={t('Services added in the admin panel will appear here.')} />
         ) : (
           <>
             {overview && <LayerCard>
@@ -185,12 +179,25 @@ export function StatusPage() {
                 )}
                 <div className="grid gap-0.5">
                   <Text variant="heading" size="lg" as="h1">
-                    {allHealthy ? 'All systems operational' : down.length ? phrases.servicesDown(down.length, services.length) : 'Service status'}
+                    {allHealthy ? t('All systems operational') : down.length ? phrases.servicesDown(down.length, services.length) : t('Service status')}
                   </Text>
                   <Connection updated={updatedAt} failed={failed} />
                 </div>
               </LayerCard.Primary>
             </LayerCard>}
+
+            {/* Pinned announcements and maintenance sit right under the overall status. */}
+            {overview && incidents.map(i => <IncidentCard key={i.id} incident={i} />)}
+            {overview && maintenance.map((w) => {
+              const now = Date.now();
+              const active = Date.parse(w.startAt) <= now;
+              if (!active) return null;
+              const range = phrases.range(formatTime(w.startAt), formatTime(w.endAt));
+              return (
+                <Banner key={w.id} variant="default" icon={<WrenchIcon weight="fill" />}
+                  title={`${t('Maintenance in progress')}: ${w.title}`} description={w.message ? `${w.message} (${range})` : range} />
+              );
+            })}
 
             <ServiceList services={services} settings={settings} compact={overview} />
             <Alerts services={services} hidden />

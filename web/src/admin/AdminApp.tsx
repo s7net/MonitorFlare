@@ -49,7 +49,7 @@ type SectionDef = {
 const SECTIONS: SectionDef[] = [
   { id: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: (p) => <ServicesSection settings={p.settings} /> },
   { id: 'groups', label: 'Groups', icon: FoldersIcon, group: 'Monitoring', render: (p) => <GroupsSection {...p} /> },
-  { id: 'incidents', label: 'Incidents', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
+  { id: 'incidents', label: 'Announcements', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
   { id: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
   { id: 'tester', label: 'Test a check', icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
   { id: 'notifications', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },

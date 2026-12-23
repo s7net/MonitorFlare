@@ -1,0 +1,55 @@
+import { useEffect, useState } from 'react';
+import { Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
+import { MagnifyingGlassIcon } from '@phosphor-icons/react';
+import { api, boot } from '../api';
+import type { Incident } from '../types';
+import { formatTime } from '../components/common';
+import { StageBadge, STAGES, Timeline } from '../components/Incidents';
+import { PublicHeader, usePublicSettings } from './StatusPage';
+import { t } from '../i18n';
+
+/** One announcement at /incidents/<uuid>: current stage and the full timeline. */
+export function IncidentPage() {
+  const settings = usePublicSettings();
+  const [incident, setIncident] = useState<Incident | null | undefined>(undefined);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => api<Incident>(`/api/incidents/${encodeURIComponent(boot.incidentId ?? '')}`)
+      .then((i) => alive && setIncident(i)).catch(() => alive && setIncident((i) => i ?? null));
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-kumo-canvas">
+      <PublicHeader settings={settings} />
+      <main className="mx-auto grid max-w-3xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <a href="/incidents" className="w-fit text-sm text-kumo-subtle hover:underline">{t('← All announcements')}</a>
+        {incident === undefined ? (
+          <div className="flex justify-center py-20"><Loader /></div>
+        ) : incident === null ? (
+          <Empty icon={<MagnifyingGlassIcon size={48} />} title={t('Announcement not found')} description={t('It may have been removed.')} />
+        ) : (
+          <>
+            <div className="grid gap-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <Text variant="heading" size="lg" as="h1"><span dir="auto">{incident.title}</span></Text>
+                <StageBadge stage={incident.status} />
+              </div>
+              <p className="font-mono text-xs text-kumo-subtle">
+                {t('Started') + ' ' + formatTime(incident.startAt)}{incident.endAt ? ' · ' + t('Resolved') + ' ' + formatTime(incident.endAt) : ''}
+              </p>
+            </div>
+            <LayerCard className={`border-s-4 ${STAGES[incident.status].bar}`}>
+              <LayerCard.Primary className="px-5 py-5">
+                <Timeline updates={incident.updates} />
+              </LayerCard.Primary>
+            </LayerCard>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { LayerCard, Text } from '@cloudflare/kumo';
 import { api } from '../api';
 import { locale, num } from '../format';
+import { t } from '../i18n';
 
 interface Sample { time: number; down: number }
 const hours = Array.from({ length: 24 }, (_, h) => h);
 const levels = ['#129578', '#eec446', '#ed883d', '#dc444c', '#991b38'];
-const labels = ['No downtime', 'Brief', 'Moderate', 'Long', 'Severe', 'No data'];
+const labels = ['No downtime', 'Brief', 'Moderate', 'Long', 'Severe', 'No data'].map(t);
 const level = (n?: number) => n === undefined ? 5 : n === 0 ? 0 : n <= 5 ? 1 : n <= 15 ? 2 : n <= 30 ? 3 : 4;
 const key = (date: Date, hour: number) => date.toDateString() + '-' + hour;
 
@@ -38,12 +39,12 @@ export function Heatmap({ id }: { id: string }) {
   return (
     <section className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-center justify-between gap-1">
-        <Text variant="heading" as="h2">Hourly downtime</Text>
-        <Text variant="secondary" size="xs">Last seven days · {Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>
+        <Text variant="heading" as="h2">{t('Hourly downtime')}</Text>
+        <Text variant="secondary" size="xs">{t('Last seven days')} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>
       </div>
       <LayerCard>
         <LayerCard.Primary className="grid min-w-0 gap-4 p-3 sm:p-5">
-          {failed && <p role="alert">Refresh failed</p>}
+          {failed && <p role="alert">{t('Refresh failed')}</p>}
           <div className="min-w-0 overflow-x-auto">
             <table dir="ltr" className="mf-heat w-full table-fixed border-separate border-spacing-[2px] text-center text-xs sm:border-spacing-1">
               <thead><tr>{hours.map(h => <th key={h} className="font-normal text-kumo-subtle">{num(h)}</th>)}<th className="w-9 sm:w-20" /></tr></thead>

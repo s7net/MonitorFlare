@@ -4,6 +4,7 @@ import { DesktopIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 import type { HealthCheck, Service } from '../types';
 import { useTheme, type ThemeMode } from '../theme';
 import { locale, ms, phrases } from '../format';
+import { t } from '../i18n';
 
 const NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dark: 'system' };
 const ICON = { system: DesktopIcon, light: SunIcon, dark: MoonIcon };
@@ -28,21 +29,21 @@ export function ThemeToggle({ filled = false }: { filled?: boolean }) {
 }
 
 export function StatusBadge({ status }: { status?: Service['lastStatus'] }) {
-  if (!status) return <Badge variant="neutral" appearance="dot">Pending</Badge>;
-  if (status === 'maintenance') return <Badge variant="info" appearance="dot">Maintenance</Badge>;
+  if (!status) return <Badge variant="neutral" appearance="dot">{t('Pending')}</Badge>;
+  if (status === 'maintenance') return <Badge variant="info" appearance="dot">{t('Maintenance')}</Badge>;
   return status === 'healthy' ? (
-    <Badge variant="success" appearance="dot">Operational</Badge>
+    <Badge variant="success" appearance="dot">{t('Operational')}</Badge>
   ) : (
-    <Badge variant="error" appearance="dot">Down</Badge>
+    <Badge variant="error" appearance="dot">{t('Down')}</Badge>
   );
 }
 
 const timestampFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function formatTime(value?: string | number | Date | null) {
-  if (!value) return 'Never';
+  if (!value) return t('Never');
   const date = new Date(value);
-  return Number.isNaN(+date) ? 'Never' : timestampFormat.format(date);
+  return Number.isNaN(+date) ? t('Never') : timestampFormat.format(date);
 }
 
 export function timeAgo(value?: string | number | Date | null) {
@@ -83,7 +84,7 @@ export function UptimeBars({ checks, slots = 90 }: { checks: HealthCheck[]; slot
 export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
   const points = checks.slice(0, 96).reverse();
   if (points.length < 2) {
-    return <p className="py-10 text-center text-sm text-kumo-subtle">Not enough checks yet to draw a chart.</p>;
+    return <p className="py-10 text-center text-sm text-kumo-subtle">{t('Not enough checks yet to draw a chart.')}</p>;
   }
   const width = 800;
   const height = 160;
@@ -93,7 +94,7 @@ export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
   const line = points.map((c, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(c.responseTime).toFixed(1)}`).join(' ');
   return (
     <div className="grid gap-1.5" dir="ltr">
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-40 w-full" aria-label="Response time chart">
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-40 w-full" aria-label={t('Response time chart')}>
         <path d={`${line} L${width},${height} L0,${height} Z`} className="fill-[#129578]/10" />
         <path d={line} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={2} className="stroke-[#129578]" />
         {points.map((c, i) =>

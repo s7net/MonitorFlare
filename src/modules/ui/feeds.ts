@@ -49,7 +49,7 @@ export function incidentsRss(brand: string, origin: string, incidents: Incident[
       return `<item>
 <title>${escapeXml(`[${status}] ${i.title}`)}</title>
 <description>${escapeXml(i.message)}</description>
-<link>${escapeXml(origin)}/</link>
+<link>${escapeXml(origin)}/incidents/${escapeXml(i.id)}</link>
 <guid isPermaLink="false">${escapeXml(i.id)}</guid>
 <pubDate>${date}</pubDate>
 </item>`;

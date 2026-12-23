@@ -228,6 +228,20 @@ try {
   assert.equal(await groupOf('s'), 'Legacy');
   await group(null, 'Legacy');
   assert.equal(totalOf(await checksOf('s')), 4);
+  // Announcements: pinned ones are public with a timeline; resolving ends them, unpinning moves them to history.
+  const { incident } = await post('/incidents', { title: 'API errors', message: 'Looking into it', isActive: true, status: 'identified' });
+  assert.equal((await json('/incidents'))[0].status, 'identified');
+  await assert.rejects(post('/incidents/' + incident.id + '/updates', { status: 'done', message: 'x' }));
+  await post('/incidents/' + incident.id + '/updates', { status: 'resolved', message: 'Fixed' });
+  const page = await json('/incidents/' + incident.id);
+  assert.deepEqual(page.updates.map(u => u.status), ['identified', 'resolved']);
+  assert.ok(page.endAt);
+  await put('/incidents/' + incident.id, { isActive: false });
+  assert.deepEqual(await json('/incidents'), []);
+  assert.equal((await json('/incidents/history'))[0].id, incident.id);
+  assert.equal((await fetch('/incidents/' + incident.id)).status, 200);
+  await json('/incidents/' + incident.id, { method: 'DELETE', headers });
+  assert.equal((await fetch('/api/incidents/' + incident.id)).status, 404);
   await put('/admin/settings', { baseUrl: 'Status.Example.com/' });
   assert.equal((await admin()).baseUrl, 'https://status.example.com');
   assert.equal((await admin()).cfWorkerName, 'test');

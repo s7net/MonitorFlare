@@ -24,13 +24,13 @@ import { t, tItems, confirmDelete, isFa } from '../i18n';
 import { num, percent } from '../format';
 
 export const ENGINES: Record<CheckType, string> = {
-  direct: t('Direct from Worker'),
-  tcp: 'TCP Ping (Direct)',
-  globalping: t('Globalping multi-region'),
-  heartbeat: t('Heartbeat (passive ping)'),
-  dns: 'DNS resolution',
+  direct: t('HTTP(S) request'),
+  tcp: t('TCP port'),
+  dns: t('DNS record'),
+  globalping: t('From many regions (Globalping)'),
+  heartbeat: t('Incoming heartbeat (your server calls in)'),
 };
-const ENGINE_SHORT: Record<CheckType, string> = { direct: 'Direct', tcp: 'TCP', globalping: 'Globalping', heartbeat: 'Heartbeat', dns: 'DNS' };
+const ENGINE_SHORT: Record<CheckType, string> = { direct: 'HTTP', tcp: 'TCP', globalping: 'Globalping', heartbeat: t('Heartbeat'), dns: 'DNS' };
 export const METHODS = { GET: 'GET', POST: 'POST', HEAD: 'HEAD' };
 export const DNS_RECORDS = { A: t('A (IPv4)'), AAAA: 'AAAA (IPv6)', CNAME: 'CNAME', MX: 'MX (mail)', TXT: 'TXT', NS: 'NS' };
 export const PROTOCOLS = { http: 'HTTP / HTTPS', ping: 'ICMP ping' };

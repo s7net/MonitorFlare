@@ -9,6 +9,14 @@ import { t } from '../i18n';
 interface Bucket { service: string; slot: number; total: number; healthy: number }
 interface History { from: number; width: number; slots: number; rows: Bucket[] }
 
+/** The last bars seen, so a refresh draws them at once instead of empty bars filling in. */
+function cachedHistory(days: number): History | undefined {
+  try { return JSON.parse(sessionStorage.getItem('mf-uptime-' + days) || 'null') ?? undefined; } catch { return undefined; }
+}
+function rememberHistory(days: number, h: History) {
+  try { sessionStorage.setItem('mf-uptime-' + days, JSON.stringify(h)); } catch { /* storage full or blocked */ }
+}
+
 export function Connection({ updated, failed }: { updated: Date | null; failed: boolean }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -212,10 +220,10 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
 
 /** The page's main figure: every service's checks per quarter-hour over 24 hours, as one strip with the overall uptime. */
 export function OverallUptime({ services, children }: { services: Service[]; children: React.ReactNode }) {
-  const [history, setHistory] = useState<History>();
+  const [history, setHistory] = useState<History | undefined>(() => cachedHistory(1));
   useEffect(() => {
     let active = true;
-    const load = () => api<History>('/api/uptime?days=1').then(h => { if (active) setHistory(h); }).catch(() => {});
+    const load = () => api<History>('/api/uptime?days=1').then(h => { if (active) { setHistory(h); rememberHistory(1, h); } }).catch(() => {});
     load();
     const timer = setInterval(load, 60000);
     return () => { active = false; clearInterval(timer); };
@@ -260,15 +268,15 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [days, setDays] = useState(1);
-  const [history, setHistory] = useState<History>();
+  const [history, setHistory] = useState<History | undefined>(() => cachedHistory(1));
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
-    setHistory(undefined);
+    setHistory(cachedHistory(days));
     async function load() {
       try {
         const data = await api<History>('/api/uptime?days=' + days);
-        if (active) { setHistory(data); setFailed(false); }
+        if (active) { setHistory(data); rememberHistory(days, data); setFailed(false); }
       } catch { if (active) setFailed(true); }
     }
     load();

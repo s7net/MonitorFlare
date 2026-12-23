@@ -37,10 +37,9 @@ button.mf-control { cursor: pointer; }
 /* Soft motion for the public pages; nothing moves for people who ask for less motion. */
 @media (prefers-reduced-motion: no-preference) {
   .mf-fade { animation: mf-fade .45s cubic-bezier(.22,1,.36,1) both; }
-  .mf-row { animation: mf-fade .5s cubic-bezier(.22,1,.36,1) both; }
+  /* Bars don't animate in: on every refresh that read as the services being checked again. */
   .mf-bar {
     transform-origin: bottom;
-    animation: mf-grow .55s cubic-bezier(.22,1,.36,1) both;
     transition: transform .2s ease, filter .2s ease;
   }
   .mf-bar:hover { transform: scaleY(1.12); filter: brightness(1.08); }
@@ -119,3 +118,9 @@ body:has(.mf-admin) button[class*="emphasis-bg"] > span[aria-hidden] { display: 
   border-left: 1px solid var(--color-kumo-line);
 }
 [dir="rtl"] .mf-admin aside > div.fixed { left: auto; right: 0; }
+
+/* Kumo puts toasts at the inline end (left in Persian); keep them on the right. */
+[dir="rtl"] .fixed.end-4.bottom-4 { inset-inline-end: auto; inset-inline-start: 1rem; }
+@media (min-width: 40rem) { [dir="rtl"] .fixed.end-4.bottom-4 { inset-inline-start: 2rem; } }
+/* Collapsed sidebar: Kumo nudges each icon 3px left to centre it in LTR; in Persian the nudge goes right. */
+[dir="rtl"] .mf-admin aside[data-state="collapsed"] a[data-sidebar="menu-button"] > div { translate: 3px 0 !important; }

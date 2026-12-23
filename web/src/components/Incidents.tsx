@@ -89,14 +89,14 @@ export function Timeline({ updates, compact = false, onEdit }: { updates: Incide
       {items.map((u, i) => (
         <li key={u.id} className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-4 pb-8 last:pb-0">
           {i < items.length - 1 && <span aria-hidden className="absolute start-[9px] top-6 bottom-0 w-px bg-kumo-line" />}
-          <span aria-hidden className="relative z-[1] mt-1 grid size-5 place-items-center rounded-full bg-kumo-base">
+          <span aria-hidden className="relative z-[1] mt-0.5 grid size-5 sm:mt-1 place-items-center rounded-full bg-kumo-base">
             {i === 0 && <span className={`absolute inset-0 rounded-full opacity-20 ${STAGES[u.status].dot}`} />}
             <span className={`relative rounded-full ${STAGES[u.status].dot} ${i === 0 ? 'size-2.5' : 'size-2 opacity-60'}`} />
           </span>
           <div className="grid min-w-0 gap-1.5">
-            <p className={`flex flex-wrap items-center gap-2 text-sm font-semibold ${STAGES[u.status].text}`}>
+            <p className={`flex flex-wrap items-center gap-2 text-base font-semibold sm:text-lg ${STAGES[u.status].text}`}>
               {t(STAGES[u.status].label)}
-              {i === 0 && <span className="rounded-md bg-kumo-fill px-1.5 py-0.5 text-[11px] font-medium text-kumo-default">{t('Latest')}</span>}
+              {i === 0 && <span className="rounded-md bg-kumo-fill px-1.5 py-0.5 text-xs font-medium text-kumo-default">{t('Latest')}</span>}
             </p>
             <p dir="auto" className={`whitespace-pre-wrap leading-7 ${i === 0 ? 'text-base text-kumo-default' : 'text-sm text-kumo-subtle'}`}>{u.message}</p>
             {posted(u)}

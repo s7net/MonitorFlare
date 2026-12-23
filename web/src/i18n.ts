@@ -19,14 +19,11 @@ if (typeof document !== 'undefined') {
     const name = (isFa && b?.brandNameFa?.trim()) || b?.brandName;
     if (name) document.title = document.title.replace('MonitorFlare', name);
   } catch { /* no cached brand */ }
-  // Vazirmatn everywhere, in both languages (it has Latin glyphs too).
-  const fonts = ['https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/Vazirmatn-font-face.css'];
-  for (const href of fonts) {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = href;
-    document.head.appendChild(link);
-  }
+  // Estedad everywhere (it has Latin glyphs too); one variable file covers every weight.
+  const font = document.createElement('style');
+  font.textContent = `@font-face { font-family: Estedad; font-weight: 100 900; font-display: swap;
+    src: url('https://cdn.jsdelivr.net/gh/aminabedi68/Estedad@8.5/fonts/Estedad%5Bwght%5D.woff2') format('woff2'); }`;
+  document.head.appendChild(font);
 }
 
 /** Persian for an English interface string; English (or anything missing) passes through. */

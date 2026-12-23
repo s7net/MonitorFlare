@@ -38,10 +38,10 @@ export function IncidentPage() {
           <>
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center gap-3">
-                <Text variant="heading" size="lg" as="h1"><span dir="auto">{incident.title}</span></Text>
+                <h1 dir="auto" className="text-2xl leading-snug sm:text-3xl">{incident.title}</h1>
                 <StageBadge stage={incident.status} />
               </div>
-              <p className="font-mono text-xs text-kumo-subtle">
+              <p className="text-sm text-kumo-subtle">
                 {t('Started') + ' ' + formatTime(incident.startAt)}{incident.endAt ? ' · ' + t('Resolved') + ' ' + formatTime(incident.endAt) : ''}
               </p>
             </div>

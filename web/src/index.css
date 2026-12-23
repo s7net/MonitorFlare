@@ -64,11 +64,11 @@ button.mf-control { cursor: pointer; }
 :root {
   --radius-xs: 2px; --radius-sm: 3px; --radius-md: 4px; --radius-lg: 5px;
   --radius-xl: 6px; --radius-2xl: 8px; --radius-3xl: 8px; --radius-4xl: 8px;
-  --font-sans: Vazirmatn, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: Vazirmatn, ui-monospace, monospace;
+  --font-sans: Estedad, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: Estedad, ui-monospace, monospace;
 }
 body, .font-mono, h1, h2, .mf-display {
-  font-family: Vazirmatn, ui-sans-serif, system-ui, sans-serif;
+  font-family: Estedad, ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: 'tnum';
 }
 h1, .mf-display { font-weight: 600; letter-spacing: 0; }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
-import { ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
+import { MegaphoneIcon, ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import type { Incident } from '../types';
 import { formatTime } from '../components/common';
@@ -26,7 +26,10 @@ export function IncidentPage() {
     <div className="flex min-h-screen flex-col bg-kumo-base">
       <PublicHeader settings={settings} />
       <main className={`${COLUMN} grid flex-1 grid-cols-1 content-start gap-6 py-8 sm:py-12`}>
-        <a href="/incidents" className="inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-kumo-line px-4 text-sm font-medium text-kumo-default no-underline transition-colors hover:bg-kumo-fill/50"><ArrowLeftIcon size={16} className="rtl:rotate-180" />{t('All announcements')}</a>
+        <nav className="flex flex-wrap items-center gap-2">
+          <a href="/" className="inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-kumo-line px-4 text-sm font-medium text-kumo-default no-underline transition-colors hover:bg-kumo-fill/50"><ArrowLeftIcon size={16} className="rtl:rotate-180" />{t('Back to status')}</a>
+          <a href="/incidents" className="inline-flex h-10 w-fit items-center gap-2 rounded-lg px-3 text-sm text-kumo-subtle no-underline transition-colors hover:bg-kumo-fill/50 hover:text-kumo-default"><MegaphoneIcon size={16} />{t('All announcements')}</a>
+        </nav>
         {incident === undefined ? (
           <div className="flex justify-center py-20"><Loader /></div>
         ) : incident === null ? (

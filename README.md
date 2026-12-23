@@ -1,4 +1,4 @@
-[![MonitorFlare intro video, click to watch with sound](.github/intro.webp)](.github/intro.mp4)
+[![MonitorFlare intro video, click to watch with sound](.github/intro.webp)](https://cdn.jsdelivr.net/gh/s7net/MonitorFlare@e4e3ad54e8/.github/intro.mp4)
 
 # MonitorFlare
 

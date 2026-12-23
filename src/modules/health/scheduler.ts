@@ -13,6 +13,7 @@ import { updateToken, updateWorkerFromGithub } from '../settings/update';
 import { listWindows } from '../maintenance';
 import { checkCertificates } from './ssl';
 import { claimPeriodic } from '@/shared/kv';
+import { CHECK_BUDGET, SSL_REQUESTS, checkCost, planRounds } from '@/shared/budget';
 
 const HOUR = 60 * 60 * 1000;
 const RETENTION_DAYS = 30;
@@ -41,7 +42,16 @@ export class HealthScheduler {
     // The cron fires every minute; checking every N minutes divides D1 writes by N.
     const every = Math.max(1, settings.checkInterval || 1);
     const due = Math.floor(Date.now() / 60_000) % every === 0;
-    const services = due ? (await monitoringRepo.getAllServices()).filter(s => !s.paused) : [];
+    const all = (await monitoringRepo.getAllServices()).filter(s => !s.paused);
+    // More checks than one run may make are spread over rounds, one round per turn.
+    const budget = CHECK_BUDGET[settings.workersPlan] ?? CHECK_BUDGET.free;
+    const rounds = planRounds(all, budget);
+    const minute = Math.floor(Date.now() / 60_000);
+    const cost = (list: typeof all) => list.reduce((n, s) => n + checkCost(s.checkType), 0);
+    // When every round is too full for a certificate check, one turn an hour is left to certificates.
+    const sslTurn = minute % 60 === 7 && all.some((s) => s.sslCheck) && rounds.every((r) => budget - cost(r) < SSL_REQUESTS);
+    const services = !due ? [] : sslTurn ? all.filter((s) => !checkCost(s.checkType)) : rounds[Math.floor(minute / every) % rounds.length];
+    if (rounds.length > 1) console.log(`[CRON] ${all.length} services in ${rounds.length} rounds (${budget} requests per run)`);
     console.log(`[CRON] Checking ${services.length} service(s)...`);
 
     // allSettled: one failing check must not drop the others' batched writes.
@@ -65,10 +75,13 @@ export class HealthScheduler {
       }
     }
 
-    // SSL certificate expiry, twice a day.
-    if (services.some((s) => s.sslCheck) && (await claimPeriodic(this.env.DB, 'ssl_last_run', 12 * HOUR))) {
+    // SSL certificate expiry, each twice a day. Only as many as the requests left in this run allow;
+    // the rest wait for the next hour.
+    const left = budget - cost(services);
+    const certs = Math.floor(left / SSL_REQUESTS);
+    if (certs > 0 && all.some((s) => s.sslCheck) && (await claimPeriodic(this.env.DB, 'ssl_last_run', HOUR))) {
       try {
-        await checkCertificates(this.env.DB, services, notificationService, settings.baseUrl || '');
+        await checkCertificates(this.env.DB, all, notificationService, settings.baseUrl || '', undefined, certs);
       } catch (err) {
         console.error('[CRON] SSL check failed:', err);
       }

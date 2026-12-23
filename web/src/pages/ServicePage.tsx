@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Empty, Loader, Table, Text } from '@cloudflare/kumo';
 import { ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
-import { api, boot } from '../api';
+import { api, boot, poll } from '../api';
 import type { CheckHistory, HealthCheck, Service } from '../types';
 import { LatencyChart, UptimeBars, formatTime, timeAgo } from '../components/common';
 import { COLUMN, PublicHeader, usePublicSettings } from './StatusPage';
@@ -86,12 +86,11 @@ export function ServicePage() {
         if (alive) setService(null);
       }
     };
-    load();
     // History is kept per quarter-hour, so a minute is often enough.
-    const timer = setInterval(load, 60_000);
+    const stop = poll(load, 60_000);
     return () => {
       alive = false;
-      clearInterval(timer);
+      stop();
     };
   }, [id]);
 

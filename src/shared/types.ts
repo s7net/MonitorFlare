@@ -127,6 +127,8 @@ export interface SystemSettings {
   downTemplate: string;
   recoveryTemplate: string;
   checkInterval: number;
+  /** Cloudflare Workers plan; sets how many requests one cron run may make. */
+  workersPlan: 'free' | 'paid';
   autoBackupTelegram: boolean;
   autoBackupIntervalDays: number;
   autoBackupBotToken?: string;

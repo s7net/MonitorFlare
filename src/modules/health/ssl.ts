@@ -64,15 +64,21 @@ export async function fetchCertificate(url: string): Promise<Omit<SslStatus, 'al
 export const daysLeft = (expiresAt: string) => Math.floor((Date.parse(expiresAt) - Date.now()) / DAY);
 
 /** Checks certificates (all eligible services, or just onlyId), stores the results and alerts at 14/7/3/1 days. */
+const SSL_EVERY = 12 * 60 * 60 * 1000;
+
 export async function checkCertificates(
   db: D1Database,
   services: Service[],
   notifications: NotificationService,
   baseUrl: string,
   onlyId?: string,
+  // The cron passes how many certificates fit in this run's requests; the oldest go first.
+  limit = Infinity,
 ): Promise<Record<string, SslStatus>> {
   const all = await listSslStatus(db);
-  for (const service of services.filter((s) => sslEligible(s) && (!onlyId || s.id === onlyId))) {
+  const age = (s: Service) => Date.now() - Date.parse(all[s.id]?.checkedAt ?? '1970-01-01');
+  const stale = services.filter((s) => sslEligible(s) && (onlyId ? s.id === onlyId : limit === Infinity || age(s) >= SSL_EVERY));
+  for (const service of stale.sort((a, b) => age(b) - age(a)).slice(0, limit)) {
     const prev = all[service.id];
     const next: SslStatus = { ...(await fetchCertificate(service.url)) };
     if (!next.expiresAt) {

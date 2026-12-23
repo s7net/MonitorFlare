@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Text } from '@cloudflare/kumo';
-import { api } from '../api';
+import { api, poll } from '../api';
 import { locale, num } from '../format';
 import { t } from '../i18n';
 
@@ -22,9 +22,8 @@ export function Heatmap({ id }: { id: string }) {
         if (active) { setSamples(data); setFailed(false); }
       } catch { if (active) setFailed(true); }
     }
-    load();
-    const timer = setInterval(load, 15 * 60_000);
-    return () => { active = false; clearInterval(timer); };
+    const stop = poll(load, 15 * 60_000);
+    return () => { active = false; stop(); };
   }, [id]);
 
   const counts = new Map<string, number>();

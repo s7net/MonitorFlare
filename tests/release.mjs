@@ -259,6 +259,12 @@ try {
   assert.ok(beforePause > 0 && clear.removed > 0);
   assert.equal(await historyCount(), 0);
   assert.equal(totalOf(await checksOf('s')), 4);
+  // Public answers are kept briefly, but a change through the API shows at once.
+  const publicName = async () => (await (await fetch('/api/settings')).json()).brandName;
+  await put('/admin/settings', { brandName: 'Cache A' });
+  assert.equal(await publicName(), 'Cache A');
+  await put('/admin/settings', { brandName: 'Cache B' });
+  assert.equal(await publicName(), 'Cache B');
   // Checks the cron buffered show at once, and move into check_slots (once) before a history clear.
   const slotNow = Math.floor(Date.now() / 900000);
   await db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('check_buffer',?)")
@@ -266,6 +272,20 @@ try {
   assert.equal(totalOf(await checksOf('s')), 7);
   await json('/admin/monitoring/s/history/quota', { method: 'DELETE', headers });
   assert.equal((await db.prepare("SELECT value FROM settings WHERE key='check_buffer'").first()).value, '{}');
+  // The 24-hour window is saved in one row; buffered checks are added to it, and moving them does not change the total.
+  const savedDay = () => db.prepare("SELECT value FROM settings WHERE key='cache:uptime:1'").first();
+  const dayTotal = async () => (await (await fetch('/api/uptime?days=1&fresh=' + Math.random())).json()).rows
+    .filter(r => r.service === 's').reduce((n, r) => n + r.total, 0);
+  assert.equal(await savedDay(), null);
+  const before = await dayTotal();
+  assert.ok(await savedDay());
+  await db.prepare("UPDATE settings SET value=? WHERE key='check_buffer'")
+    .bind(JSON.stringify({ [`s|${slotNow}`]: [2, 2, 0, 80, 2, 'healthy', 40, Math.floor(Date.now() / 1000)] })).run();
+  assert.equal(await dayTotal(), before + 2);
+  await json('/admin/monitoring/s/history/quota', { method: 'DELETE', headers });
+  assert.equal(await savedDay(), null);
+  assert.equal(await dayTotal(), before + 2);
+  await db.prepare("UPDATE check_slots SET total=total-2, healthy=healthy-2 WHERE service_id='s' AND slot=?").bind(slotNow).run();
   assert.equal(totalOf(await checksOf('s')), 7);
   const groupOf = async id => (await json('/services?summary=1')).find(s => s.id === id).groupName;
   assert.equal(await groupOf(service.id), 'Core');

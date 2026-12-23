@@ -1,3 +1,4 @@
+import { GLOBALPING_POLLS } from '@/shared/budget';
 import type { GlobalpingType } from '@/shared/types';
 
 export interface GlobalpingCheckResult {
@@ -89,8 +90,10 @@ export class GlobalpingClient {
 
       // 2. Poll result
       const startTime = Date.now();
-      while (Date.now() - startTime < timeoutMs) {
-        await new Promise(r => setTimeout(r, 500));
+      // Slower polls instead of every 500 ms: each one is an external request, and a run has few.
+      for (const wait of [1000, 1500, 2000, 2500, 3000].slice(0, GLOBALPING_POLLS)) {
+        if (Date.now() - startTime >= timeoutMs) break;
+        await new Promise(r => setTimeout(r, wait));
 
         const pollRes = await fetch(`https://api.globalping.io/v1/measurements/${id}`);
         if (!pollRes.ok) continue;

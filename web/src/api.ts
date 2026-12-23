@@ -41,3 +41,15 @@ export const errorMessage = (err: unknown) => (err instanceof Error ? err.messag
 export function setAuthCookie(token: string) {
   document.cookie = `auth=${token};path=/;max-age=86400;SameSite=Strict` + (location.protocol === 'https:' ? ';Secure' : '');
 }
+
+/** Runs `load` now and every `ms` while the tab is visible; a hidden tab waits and catches up when shown. */
+export function poll(load: () => unknown, ms: number): () => void {
+  let last = 0;
+  const run = () => { last = Date.now(); void load(); };
+  const tick = () => { if (!document.hidden) run(); };
+  const shown = () => { if (!document.hidden && Date.now() - last >= ms) run(); };
+  run();
+  const timer = setInterval(tick, ms);
+  document.addEventListener('visibilitychange', shown);
+  return () => { clearInterval(timer); document.removeEventListener('visibilitychange', shown); };
+}

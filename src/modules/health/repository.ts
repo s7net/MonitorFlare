@@ -15,7 +15,7 @@ export interface CheckResult {
 type Counters = [number, number, number, number, number, string, number, number];
 /** Checks not yet in check_slots, keyed "serviceId|slot". */
 export type CheckBuffer = Record<string, Counters>;
-const BUFFER_KEY = 'check_buffer';
+export const BUFFER_KEY = 'check_buffer';
 
 export interface Latest { status: 'healthy' | 'unhealthy'; responseTime: number; at: Date }
 export interface Slot { time: number; total: number; healthy: number; avg: number | null }
@@ -88,7 +88,10 @@ export class HealthRepository {
       return [...entries.map(([key, c]) => {
         const at = key.lastIndexOf('|');
         return this.addToSlot(key.slice(0, at), Number(key.slice(at + 1)), c, raw);
-      }), save('{}')];
+      }),
+      // The saved 24-hour window lacks these checks.
+      this.db.prepare(`DELETE FROM settings WHERE key = 'cache:uptime:1' AND ${unchanged}`).bind(raw),
+      save('{}')];
     }
     const json = JSON.stringify(buffer);
     return json === raw ? [] : [save(json)];

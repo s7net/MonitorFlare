@@ -98,6 +98,7 @@ export const FA_ADMIN: Record<string, string> = {
   'Archive': 'آرشیو', 'Back to announcements': 'بازگشت به اطلاعیه‌ها', 'Unpinned announcements. Pin one again to bring it back to the list.': 'اطلاعیه‌هایی که سنجاقشان برداشته شده. با سنجاق دوباره به فهرست برمی‌گردند.', 'The archive is empty.': 'آرشیو خالی است.', 'No pinned announcements. Unpinned ones are in the archive.': 'اطلاعیه سنجاق‌شده‌ای نیست. بقیه در آرشیو هستند.',
   'Logo and flag': 'لوگو و پرچم', 'Logo and flag saved': 'لوگو و پرچم ذخیره شد', 'Choose a PNG, JPEG or WebP up to 64 KB.': 'یک تصویر PNG، JPEG یا WebP تا ۶۴ کیلوبایت انتخاب کنید.', 'Could not read this file.': 'این فایل خوانده نشد.', 'Could not display this logo.': 'این لوگو نمایش داده نشد.',
   'HTTP, TCP, ping and heartbeat monitors.': 'پایش HTTP، TCP، پینگ و ضربان.', 'Check every': 'فاصله چک', 'Check interval saved': 'فاصله چک ذخیره شد',
+  'All services fit in one run.': 'همه سرویس‌ها در یک اجرا چک می‌شوند.', 'Cloudflare plan': 'پلن کلادفلر', 'Workers Free plan': 'پلن رایگان Workers', 'Workers Paid plan': 'پلن پولی Workers', 'Cloudflare plan saved': 'پلن کلادفلر ذخیره شد',
   'Brand color': 'رنگ برند', 'up to 64 KB': 'حداکثر ۶۴ کیلوبایت',
   'Browser push': 'اعلان مرورگر', 'Browser': 'مرورگر', 'Alerts in this browser': 'اعلان در این مرورگر',
   'Browser push turned on': 'اعلان مرورگر فعال شد', 'Could not turn on browser push': 'فعال‌سازی اعلان مرورگر ناموفق بود',

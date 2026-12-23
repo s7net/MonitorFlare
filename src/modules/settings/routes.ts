@@ -45,6 +45,7 @@ function writable(body: unknown) {
   delete copy.groupParents;
   delete copy.serviceOrder;
   if ('baseUrl' in copy) copy.baseUrl = normalizeDomain(copy.baseUrl);
+  if ('workersPlan' in copy) copy.workersPlan = copy.workersPlan === 'paid' ? 'paid' : 'free';
   if ('checkInterval' in copy) copy.checkInterval = CHECK_INTERVALS.includes(Number(copy.checkInterval)) ? Number(copy.checkInterval) : 1;
   return copy;
 }

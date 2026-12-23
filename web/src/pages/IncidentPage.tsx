@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Empty, Loader, Text } from '@cloudflare/kumo';
 import { MegaphoneIcon, ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
-import { api, boot } from '../api';
+import { api, boot, poll } from '../api';
 import type { Incident } from '../types';
 import { formatTime } from '../components/common';
 import { AffectedList, StageBadge, Timeline } from '../components/Incidents';
@@ -17,9 +17,8 @@ export function IncidentPage() {
     let alive = true;
     const load = () => api<Incident>(`/api/incidents/${encodeURIComponent(boot.incidentId ?? '')}`)
       .then((i) => alive && setIncident(i)).catch(() => alive && setIncident((i) => i ?? null));
-    load();
-    const timer = setInterval(load, 60_000);
-    return () => { alive = false; clearInterval(timer); };
+    const stop = poll(load, 60_000);
+    return () => { alive = false; stop(); };
   }, []);
 
   return (

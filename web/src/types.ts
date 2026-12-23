@@ -94,6 +94,7 @@ export interface PublicSettings {
   faviconUrl?: string;
   serviceAppearance?: Record<string, { logo?: string; country?: string }>;
   checkInterval: number;
+  workersPlan: 'free' | 'paid';
   customCss?: string;
   customJs?: string;
 }

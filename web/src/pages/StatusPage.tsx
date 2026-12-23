@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Banner, Empty, Loader } from '@cloudflare/kumo';
 import { IncidentCard } from '../components/Incidents';
 import { ArrowLeftIcon, ClockCounterClockwiseIcon, MegaphoneIcon, PulseIcon, WrenchIcon } from '@phosphor-icons/react';
-import { api, boot } from '../api';
+import { api, boot, poll } from '../api';
 import { Alerts, Connection, OverallUptime, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
 import { LangToggle, Pager, ThemeToggle, cachedBrand, formatTime, rememberBrand, usePage } from '../components/common';
@@ -121,11 +121,10 @@ export function StatusPage() {
         if (alive) setFailed(true);
       }
     };
-    load();
-    const timer = setInterval(load, REFRESH_MS);
+    const stop = poll(load, REFRESH_MS);
     return () => {
       alive = false;
-      clearInterval(timer);
+      stop();
     };
   }, []);
 

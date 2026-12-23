@@ -16,6 +16,7 @@ import {
 } from '@cloudflare/kumo';
 import { BroomIcon, CopyIcon, DotsSixVerticalIcon, EraserIcon, GlobeHemisphereEastIcon, GlobeIcon, HeartbeatIcon, PlugsConnectedIcon, TreeStructureIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { groupTree } from '../../../src/shared/groups';
+import { CHECK_BUDGET, checkCost, planRounds } from '../../../src/shared/budget';
 import { api, errorMessage } from '../api';
 import type { CheckType, Service, Settings, SslStatus } from '../types';
 import { StatusBadge, timeAgo } from '../components/common';
@@ -461,6 +462,34 @@ function SslLine({ status, onCheck }: { status?: SslStatus; onCheck: () => Promi
   );
 }
 
+/** How much of one cron run's external requests the checks use, and how often each service gets its turn. */
+function RequestBudget({ services, settings, save }: { services: Service[]; settings: Settings; save: (patch: Partial<Settings>, message?: string) => Promise<boolean> }) {
+  const plan = settings.workersPlan === 'paid' ? 'paid' : 'free';
+  const budget = CHECK_BUDGET[plan];
+  const rounds = planRounds(services.filter((s) => !s.paused), budget);
+  const used = Math.max(...rounds.map((r) => r.reduce((n, s) => n + checkCost(s.checkType), 0)));
+  const every = (settings.checkInterval || 1) * rounds.length;
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-kumo-line px-4 py-3">
+      <div className="grid min-w-0 gap-1">
+        <span className="text-sm font-medium">
+          {isFa ? `هر اجرا حداکثر ${num(used)} از ${num(budget)} درخواست` : `Up to ${used} of ${budget} requests per run`}
+        </span>
+        <span className="text-xs text-kumo-subtle">
+          {rounds.length === 1
+            ? t('All services fit in one run.')
+            : isFa
+              ? `سرویس‌ها در ${num(rounds.length)} نوبت چک می‌شوند تا از سقف رد نشوند؛ هر سرویس هر ${num(every)} دقیقه.`
+              : `Services take turns in ${rounds.length} rounds to stay under the limit; each one is checked every ${every} minutes.`}
+        </span>
+      </div>
+      <Select aria-label={t('Cloudflare plan')} className="w-44" value={plan}
+        items={{ free: t('Workers Free plan'), paid: t('Workers Paid plan') }}
+        onValueChange={(v) => void save({ workersPlan: v === 'paid' ? 'paid' : 'free' }, t('Cloudflare plan saved'))} />
+    </div>
+  );
+}
+
 const checkEvery = (m: number) => isFa ? (m === 1 ? 'چک هر دقیقه' : `چک هر ${num(m)} دقیقه`) : (m === 1 ? 'Check every minute' : `Check every ${m} minutes`);
 
 export function ServicesSection({ settings, save }: { settings: Settings; save: (patch: Partial<Settings>, message?: string) => Promise<boolean> }) {
@@ -625,6 +654,7 @@ export function ServicesSection({ settings, save }: { settings: Settings; save: 
           </div>
         }
       />
+      {services && services.length > 0 && <RequestBudget services={services} settings={settings} save={save} />}
 
       {services === null ? (
         <div className="flex justify-center py-20"><Loader /></div>

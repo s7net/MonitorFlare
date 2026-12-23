@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BellIcon, BellRingingIcon, CaretDownIcon, RssIcon } from '@phosphor-icons/react';
-import { api } from '../api';
+import { api, poll } from '../api';
 import { ms, num, percent, phrases } from '../format';
 import type { PublicSettings, Service } from '../types';
 import { formatTime, timeAgo } from './common';
@@ -247,9 +247,8 @@ export function OverallUptime({ services, children }: { services: Service[]; chi
   useEffect(() => {
     let active = true;
     const load = () => api<History>('/api/uptime?days=1').then(h => { if (active) { setHistory(h); rememberHistory(1, h); } }).catch(() => {});
-    load();
-    const timer = setInterval(load, 60000);
-    return () => { active = false; clearInterval(timer); };
+    const stop = poll(load, 60000);
+    return () => { active = false; stop(); };
   }, []);
   const slots = new Map<number, Bucket>();
   let total = 0, healthy = 0;
@@ -302,9 +301,8 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
         if (active) { setHistory(data); rememberHistory(days, data); setFailed(false); }
       } catch { if (active) setFailed(true); }
     }
-    load();
-    const timer = setInterval(load, 60000);
-    return () => { active = false; clearInterval(timer); };
+    const stop = poll(load, 60000);
+    return () => { active = false; stop(); };
   }, [days]);
   const groups = new Map<string, Service[]>();
   const children = new Map<string, Set<string>>();

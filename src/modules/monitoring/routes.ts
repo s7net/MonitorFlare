@@ -15,7 +15,7 @@ import { NotificationService } from '../notifications/service';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
 import { groupTree } from '@/shared/groups';
-import { uptimeHistory } from './history';
+import { forgetHistory, uptimeHistory } from './history';
 
 /** What visitors may see of a service: never its headers, keyword or heartbeat token. */
 function publicService(s: ServiceRecord) {
@@ -372,7 +372,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     const reset = db.prepare(`UPDATE services SET consecutive_fails = 0,
       last_status = CASE WHEN last_status IN ('paused','maintenance') THEN last_status END WHERE id = ?`).bind(id);
     if (all) {
-      const [, slots, failures] = await db.batch([reset, ...healthRepository.deleteForService(id)]);
+      const [, slots, failures] = await db.batch([reset, ...healthRepository.deleteForService(id), forgetHistory(db)]);
       return { success: true, removed: (slots.meta.changes ?? 0) + (failures.meta.changes ?? 0) };
     }
     // Take the removed failures out of their quarter-hour totals too; the next check sets the status again.
@@ -384,6 +384,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
       db.prepare('DELETE FROM check_slots WHERE service_id = ? AND total <= 0').bind(id),
       db.prepare(`DELETE FROM check_failures WHERE service_id = ? AND (${quota})`).bind(id),
       reset,
+      forgetHistory(db),
     ]);
     return { success: true, removed: deleted.meta.changes };
   })

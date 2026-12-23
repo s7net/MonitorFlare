@@ -92,6 +92,7 @@ export const FA_ADMIN: Record<string, string> = {
   'Upload logo (up to 64 KB)': 'بارگذاری لوگو (حداکثر ۶۴ کیلوبایت)',
   'Last Telegram backup': 'آخرین پشتیبان تلگرام',
   'Drag to reorder': 'برای جابه‌جایی بکشید', 'Identity': 'مشخصات', 'How this service appears on the status page': 'نام و جای سرویس در صفحه وضعیت', 'Target': 'هدف', 'What is checked, and how': 'چه چیزی و با چه روشی بررسی شود', 'Runs once now, without saving': 'یک بار همین حالا، بدون ذخیره', 'Healthy when': 'شرط سالم بودن', 'Rules a check must pass, and when to alert': 'چک باید این‌ها را پاس کند؛ و کی هشدار بدهد', 'Request': 'درخواست', 'Sent with every check': 'همراه هر چک فرستاده می‌شود', 'Public page': 'صفحه عمومی',
+  'What to monitor': 'چه چیزی پایش شود', 'Website or API': 'وب‌سایت یا API', 'Server port': 'پورت سرور', 'Many regions': 'از چند منطقه', 'Your server calls in': 'سرور شما خبر می‌دهد', 'On the status page': 'در صفحه وضعیت',
   'Brand color': 'رنگ برند', 'up to 64 KB': 'حداکثر ۶۴ کیلوبایت',
   'Browser push': 'اعلان مرورگر', 'Browser': 'مرورگر', 'Alerts in this browser': 'اعلان در این مرورگر',
   'Browser push turned on': 'اعلان مرورگر فعال شد', 'Could not turn on browser push': 'فعال‌سازی اعلان مرورگر ناموفق بود',

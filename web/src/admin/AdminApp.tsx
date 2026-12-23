@@ -93,6 +93,7 @@ export function AdminApp() {
   const [active, setActive] = useState(sectionFromHash);
   const update = useUpdate(active === 'updates');
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem('mf-sidebar') !== 'closed');
 
   useEffect(() => {
     const onHash = () => setActive(sectionFromHash());
@@ -165,7 +166,9 @@ export function AdminApp() {
   const groups = [...new Set(SECTIONS.map((s) => s.group))];
 
   return (
-    <Sidebar.Provider defaultOpen collapsible="icon" className="mf-admin h-svh bg-kumo-base">
+    <Sidebar.Provider collapsible="icon" peekable={false} className="mf-admin h-svh bg-kumo-base"
+      // Stays the way you left it: a collapsed sidebar stays collapsed across refreshes and never opens on hover.
+      open={sidebarOpen} onOpenChange={(open: boolean) => { setSidebarOpen(open); localStorage.setItem('mf-sidebar', open ? 'open' : 'closed'); }}>
       <Sidebar>
         <Sidebar.Header>
           <div className="mf-sidebar-brand flex w-full min-w-0 items-center gap-2 px-2 py-1.5" title={brand?.brandName ?? ''}>

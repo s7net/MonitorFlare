@@ -127,3 +127,15 @@ body:has(.mf-admin) button[class*="emphasis-bg"] > span[aria-hidden] { display: 
 /* The services table is laid out left to right for English names; Persian cell text keeps its own order. */
 .mf-admin [dir="ltr"] td :is(span, p) { unicode-bidi: plaintext; }
 .mf-admin [dir="ltr"] th { text-align: left; }
+
+/* Live status dots: a double beat, like a pulse. */
+@keyframes mf-beat {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  12% { transform: scale(1.45); }
+  24% { transform: scale(1); opacity: .7; }
+  36% { transform: scale(1.25); opacity: 1; }
+  50% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mf-beat { animation: mf-beat 1.6s ease-in-out infinite; }
+}

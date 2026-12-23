@@ -1,3 +1,5 @@
+[![MonitorFlare intro video, click to watch with sound](.github/intro.webp)](.github/intro.mp4)
+
 # MonitorFlare
 
 A status page and uptime monitor that runs in your own Cloudflare account, on one Worker and one D1 database. It checks your services as often as every minute, alerts you when something breaks, and shows visitors what is up. It is designed to fit Cloudflare's free plan.

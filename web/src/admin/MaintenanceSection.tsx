@@ -1,3 +1,4 @@
+import { JalaliDateTime } from '../components/JalaliDateTime';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Badge, Banner, Button, Checkbox, Empty, Input, InputArea, LayerCard, LayerDialog, Loader, Table, Text } from '@cloudflare/kumo';
 import { PlusIcon, WrenchIcon } from '@phosphor-icons/react';
@@ -107,8 +108,8 @@ function WindowDialog({
               placeholder={t('Some requests may fail for a few minutes.')}
             />
             <div className="grid items-start gap-4 md:grid-cols-2">
-              <Input label={t('Starts')} type="datetime-local" required value={startAt} onChange={(e) => setStart(e.target.value)} />
-              <Input label={t('Ends')} type="datetime-local" required value={endAt} onChange={(e) => setEnd(e.target.value)} />
+              <JalaliDateTime label={t('Starts')} required value={startAt} onChange={setStart} />
+              <JalaliDateTime label={t('Ends')} required value={endAt} onChange={setEnd} />
             </div>
             <div className="grid gap-2">
               <Text bold size="sm">{t('Services')}</Text>

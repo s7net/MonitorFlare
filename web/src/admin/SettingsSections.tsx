@@ -18,23 +18,18 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
   const [reading, setReading] = useState(false);
   const uploaded = brandLogoUrl.startsWith('data:');
 
-  const [serviceError, setServiceError] = useState('');
-  function chooseLogo(file: File, serviceId?: string) {
-    const error = serviceId ? setServiceError : setLogoError;
+  function chooseLogo(file: File) {
+    const error = setLogoError;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 65536) {
       error('Choose a PNG, JPEG or WebP up to 64 KB.');
       return;
     }
-    if (!serviceId) setPreviewUrl('');
+    setPreviewUrl('');
     setReading(true);
     const reader = new FileReader();
     reader.onload = () => {
-      if (serviceId) {
-        change(serviceId, { logo: String(reader.result) });
-      } else {
-        setBrandLogoUrl(String(reader.result));
-        setPreviewUrl(String(reader.result));
-      }
+      setBrandLogoUrl(String(reader.result));
+      setPreviewUrl(String(reader.result));
       error('');
     };
     reader.onerror = () => error('Could not read this file.');
@@ -44,15 +39,6 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
 
   const [brandColor, setBrandColor] = useState(settings.brandColor || '#6366f1');
   const [faviconUrl, setFavicon] = useState(settings.faviconUrl || '');
-  const [serviceAppearance, setAppearance] = useState<NonNullable<Settings['serviceAppearance']>>(settings.serviceAppearance || {});
-  const [services, setServices] = useState<Service[]>([]);
-  useEffect(() => {
-    api<Service[]>('/api/services?summary=1').then(setServices).catch(() => {});
-  }, []);
-  function change(id: string, patch: { logo?: string; country?: string }) {
-    setAppearance(prev => ({ ...prev, [id]: { ...prev[id], ...patch } }));
-  }
-  const oversized = JSON.stringify(serviceAppearance).length > 512 * 1024;
   const [customCss, setCustomCss] = useState(settings.customCss || '');
   const [customJs, setCustomJs] = useState(settings.customJs || '');
   const [busy, setBusy] = useState<string | null>(null);
@@ -140,45 +126,6 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
             </div>
           </Section>
         </form>
-
-        {services.length > 0 && (
-          <form onSubmit={submit('appearance', { serviceAppearance })}>
-            <Section title={t('Service logos and flags')} description={t('Use a two-letter country code, for example IR or DE.')}
-              footer={<Button type="submit" variant="primary" disabled={reading || oversized} loading={busy === 'appearance'}>{t('Save appearance')}</Button>}>
-              {serviceError && <span role="alert">{serviceError}</span>}
-              {oversized && <span role="alert">{t('Use smaller logos or URLs. Combined encoded limit is 512 KB.')}</span>}
-              {services.map(s => (
-                <fieldset key={s.id} className="grid items-start gap-3 sm:grid-cols-2">
-                  <legend className="mb-2 font-medium">{s.name}</legend>
-                  <div className="grid min-w-0 gap-2">
-                    {serviceAppearance[s.id]?.logo?.startsWith('data:') ? (
-                      <div className="flex items-center gap-2">
-                        <img className="size-6 object-contain" alt="Logo preview" src={serviceAppearance[s.id].logo} />
-                        <Button type="button" disabled={reading} onClick={() => change(s.id, { logo: '' })}>{t('Remove logo')}</Button>
-                      </div>
-                    ) : (
-                      <Input label={t('Logo URL')} type="url" required={false} value={serviceAppearance[s.id]?.logo || ''}
-                        onChange={e => change(s.id, { logo: e.target.value })} />
-                    )}
-                    {/* A plain button instead of the browser's file input, which is always in English. */}
-                    <label className={`inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-kumo-line px-3 py-1.5 text-sm hover:bg-kumo-fill ${reading ? 'pointer-events-none opacity-50' : ''}`}>
-                      <UploadSimpleIcon size={16} className="text-kumo-subtle" />{t('Upload logo (up to 64 KB)')}
-                      <input type="file" disabled={reading} accept="image/png,image/jpeg,image/webp" className="sr-only"
-                        onChange={e => {
-                          const file = e.target.files?.[0];
-                          if (file) chooseLogo(file, s.id);
-                          e.target.value = '';
-                        }} />
-                    </label>
-                  </div>
-                  <Input label={t('Country code')} required={false} placeholder="IR" pattern="[A-Za-z]{2}"
-                    value={serviceAppearance[s.id]?.country || ''}
-                    onChange={e => change(s.id, { country: e.target.value.toUpperCase() })} />
-                </fieldset>
-              ))}
-            </Section>
-          </form>
-        )}
 
         <Section
           title={t('Badges and feed')}

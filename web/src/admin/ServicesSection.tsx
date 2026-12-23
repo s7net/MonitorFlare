@@ -14,7 +14,7 @@ import {
   Text,
   Tooltip,
 } from '@cloudflare/kumo';
-import { BroomIcon, CopyIcon, DotsSixVerticalIcon, EraserIcon, GlobeHemisphereEastIcon, GlobeIcon, HeartbeatIcon, PlugsConnectedIcon, TreeStructureIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from '@phosphor-icons/react';
+import { BroomIcon, CopyIcon, DotsSixVerticalIcon, EraserIcon, GlobeHemisphereEastIcon, GlobeIcon, HeartbeatIcon, PlugsConnectedIcon, TreeStructureIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { groupTree } from '../../../src/shared/groups';
 import { api, errorMessage } from '../api';
 import type { CheckType, Service, Settings, SslStatus } from '../types';
@@ -120,7 +120,11 @@ function ServiceDialog({
   source,
   onClose,
   onSaved,
+  appearance,
+  saveAppearance,
 }: {
+  appearance: NonNullable<Settings['serviceAppearance']>;
+  saveAppearance: (next: NonNullable<Settings['serviceAppearance']>) => Promise<boolean>;
   groups: Map<string, string[]>;
   baseUrl: string;
   open: boolean;
@@ -135,16 +139,35 @@ function ServiceDialog({
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<CheckResult | null>(null);
   const [error, setError] = useState('');
+  // Logo and flag live in settings.serviceAppearance, keyed by service id, not on the service row.
+  const [logo, setLogo] = useState('');
+  const [country, setCountry] = useState('');
+  const [logoError, setLogoError] = useState('');
 
   useEffect(() => {
     if (open) {
+      const look = appearance[(service ?? source)?.id ?? ''] ?? {};
+      setLogo(look.logo ?? '');
+      setCountry(look.country ?? '');
+      setLogoError('');
       setForm(service ? toForm(service) : source ? {
         ...toForm(source), name: source.name + ' (copy)', headers: '', showUrl: false,
       } : EMPTY);
       setResult(null);
       setError('');
     }
-  }, [open, service, source]);
+  }, [open, service, source]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function chooseLogo(file: File) {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 65536) {
+      setLogoError(t('Choose a PNG, JPEG or WebP up to 64 KB.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => { setLogo(String(reader.result)); setLogoError(''); };
+    reader.onerror = () => setLogoError(t('Could not read this file.'));
+    reader.readAsDataURL(file);
+  }
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
   const isHeartbeat = form.checkType === 'heartbeat';
@@ -187,10 +210,18 @@ function ServiceDialog({
     setSaving(true);
     setError('');
     try {
-      await api(service ? `/api/services/${service.id}` : '/api/services', {
+      const res = await api<{ service?: { id: string } }>(service ? `/api/services/${service.id}` : '/api/services', {
         method: service ? 'PUT' : 'POST',
         json: payload(),
       });
+      const id = service?.id ?? res?.service?.id;
+      const before = id ? appearance[id] ?? {} : {};
+      const look = { logo: logo.trim(), country: country.trim().toUpperCase() };
+      if (id && (look.logo !== (before.logo ?? '') || look.country !== (before.country ?? ''))) {
+        const next = { ...appearance };
+        if (look.logo || look.country) next[id] = look; else delete next[id];
+        await saveAppearance(next);
+      }
       toast.success(service ? t('Service updated') : t('Service added'), service?.paused ? t('Monitoring remains paused.') : t('A health check ran right away.'));
       onSaved();
       onClose();
@@ -338,7 +369,9 @@ function ServiceDialog({
                 <span className="text-xs text-kumo-subtle">{t('On the status page')}</span>
                 <div className="grid gap-2 rounded-lg border border-kumo-line bg-kumo-base p-3">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className={`mf-beat size-2 shrink-0 rounded-full ${result && !result.isHealthy ? 'bg-kumo-danger' : 'bg-kumo-success'}`} />
+                    {logo && <img className="size-5 rounded object-contain" alt="" referrerPolicy="no-referrer" src={logo} onError={() => setLogoError(t('Could not display this logo.'))} />}
+                    {/^[A-Z]{2}$/i.test(country) && <span aria-hidden>{String.fromCodePoint(...Array.from(country.toUpperCase(), c => c.charCodeAt(0) + 127397))}</span>}
+                    <span className={`size-2 shrink-0 rounded-full ${result && !result.isHealthy ? 'bg-kumo-danger' : 'bg-kumo-success'}`} />
                     <span className="truncate text-sm font-medium">{form.name.trim() || t('Payments API')}</span>
                   </div>
                   {form.showUrl && !isHeartbeat && form.url.trim() && <bdi className="truncate text-xs text-kumo-subtle" dir="ltr">{form.url.trim()}</bdi>}
@@ -351,6 +384,27 @@ function ServiceDialog({
                   checked={form.showUrl}
                   onCheckedChange={(v) => set('showUrl', Boolean(v))}
                 />}
+              </div>
+
+              <div className="grid gap-3 rounded-xl border border-kumo-line p-4">
+                <span className="text-xs text-kumo-subtle">{t('Logo and flag')}</span>
+                {logo.startsWith('data:') ? (
+                  <div className="flex items-center gap-2">
+                    <img className="size-8 rounded object-contain" alt="" src={logo} />
+                    <Button size="sm" onClick={() => setLogo('')}>{t('Remove logo')}</Button>
+                  </div>
+                ) : (
+                  <div className="ltr-field"><Input label={t('Logo URL')} type="url" required={false} value={logo} onChange={(e) => setLogo(e.target.value)} /></div>
+                )}
+                {/* A plain button instead of the browser's file input, which is always in English. */}
+                <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-kumo-line px-3 py-1.5 text-sm hover:bg-kumo-fill">
+                  <UploadSimpleIcon size={16} className="text-kumo-subtle" />{t('Upload logo (up to 64 KB)')}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) chooseLogo(f); e.target.value = ''; }} />
+                </label>
+                {logoError && <span role="alert" className="text-xs text-kumo-danger">{logoError}</span>}
+                <div className="ltr-field"><Input label={t('Country code')} required={false} placeholder="IR" pattern="[A-Za-z]{2}" maxLength={2}
+                  value={country} onChange={(e) => setCountry(e.target.value.toUpperCase())} /></div>
               </div>
 
               {!isHeartbeat && (
@@ -407,7 +461,7 @@ function SslLine({ status, onCheck }: { status?: SslStatus; onCheck: () => Promi
   );
 }
 
-export function ServicesSection({ settings }: { settings: Settings }) {
+export function ServicesSection({ settings, save }: { settings: Settings; save: (patch: Partial<Settings>, message?: string) => Promise<boolean> }) {
   const toast = useToast();
   const [moving, setMoving] = useState(false);
   const [services, setServices] = useState<Service[] | null>(null);
@@ -706,6 +760,8 @@ export function ServicesSection({ settings }: { settings: Settings }) {
       <ServiceDialog
         baseUrl={settings.baseUrl || location.origin}
         groups={paths}
+        appearance={settings.serviceAppearance || {}}
+        saveAppearance={(next) => save({ serviceAppearance: next }, t('Logo and flag saved'))}
         open={open} service={editing} source={source} onClose={() => setOpen(false)} onSaved={load} />
     </>
   );

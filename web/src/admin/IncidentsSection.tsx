@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { Banner, Button, Empty, Input, InputArea, LayerDialog, Loader, Select, Switch, Text } from '@cloudflare/kumo';
-import { CaretDownIcon, CheckIcon, MegaphoneIcon, PlusIcon, PushPinIcon, XIcon } from '@phosphor-icons/react';
+import { ArchiveIcon, ArrowRightIcon, CaretDownIcon, CheckIcon, MegaphoneIcon, PlusIcon, PushPinIcon, XIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Incident, IncidentStage, IncidentUpdate, Service } from '../types';
 import { AffectedList, STAGES, StageBadge, Timeline } from '../components/Incidents';
@@ -239,7 +239,11 @@ function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | nul
 export function IncidentsSection() {
   const toast = useToast();
   const [items, setItems] = useState<Incident[] | null>(null);
-  const paged = usePage(items ?? []);
+  // Pinned announcements are the working list; unpinned ones move to the archive.
+  const [archive, setArchive] = useState(false);
+  const archived = (items ?? []).filter((i) => !i.isActive);
+  const shown = (items ?? []).filter((i) => i.isActive !== archive);
+  const paged = usePage(shown);
   const [editing, setEditing] = useState<Incident | null>(null);
   const [open, setOpen] = useState(false);
   const [updating, setUpdating] = useState<Incident | null>(null);
@@ -277,10 +281,23 @@ export function IncidentsSection() {
       <PageHeader
         title={t('Announcements')}
         description={t('Outage and maintenance notices with a status timeline. Pinned ones show on the status page.')}
-        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('New announcement')}</Button>}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button variant={archive ? 'secondary' : 'ghost'} icon={archive ? <ArrowRightIcon className="ltr:-scale-x-100" /> : <ArchiveIcon />}
+              onClick={() => { setArchive((a) => !a); paged.setPage(1); }}>
+              {archive ? t('Back to announcements') : <>{t('Archive')} <span className="tabular-nums text-kumo-subtle">{num(archived.length)}</span></>}
+            </Button>
+            <Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('New announcement')}</Button>
+          </div>
+        }
       />
+      {archive && <p className="-mt-2 mb-4 text-sm text-kumo-subtle">{t('Unpinned announcements. Pin one again to bring it back to the list.')}</p>}
       {items === null ? (
         <div className="flex justify-center py-20"><Loader /></div>
+      ) : items.length > 0 && shown.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-kumo-line px-5 py-10 text-center text-sm text-kumo-subtle">
+          {archive ? t('The archive is empty.') : t('No pinned announcements. Unpinned ones are in the archive.')}
+        </p>
       ) : items.length === 0 ? (
         <Empty
           icon={<MegaphoneIcon size={48} />}

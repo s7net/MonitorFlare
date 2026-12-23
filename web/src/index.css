@@ -72,7 +72,8 @@ body, .font-mono, h1, h2, .mf-display {
   font-family: Vazirmatn, ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: 'tnum';
 }
-h1, h2, .mf-display { font-weight: 700; letter-spacing: 0; }
+h1, .mf-display { font-weight: 600; letter-spacing: 0; }
+h2 { font-weight: 500; letter-spacing: 0; }
 :root:lang(en) th, .mf-label:lang(en) {
   font-size: 11px;
   font-weight: 500;

@@ -92,16 +92,15 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
     const range = formatTime(start * 1000) + ' – ' + formatTime((start + history.width) * 1000);
     return range + ' · ' + (b ? percent(100 * b.healthy / b.total) + ' · ' + t('Failed checks') + ' ' + num(b.total - b.healthy) : t('No data'));
   }
-  const [statusText, statusTone] = STATUS_TEXT[s.lastStatus ?? 'pending'] ?? STATUS_TEXT.pending;
+  const [statusText] = STATUS_TEXT[s.lastStatus ?? 'pending'] ?? STATUS_TEXT.pending;
   return <div className="mf-row grid min-w-0 gap-2.5 px-4 py-3.5 sm:px-5">
     <div className="flex min-w-0 items-center justify-between gap-3">
       <a href={`/monitoring/${s.id}`} className="group flex min-w-0 items-center gap-2.5 no-underline">
-        <span aria-hidden className={`size-2 shrink-0 rounded-full ${DOT[s.lastStatus ?? 'pending'] ?? DOT.pending}`} />
+        <span role="img" aria-label={t(statusText)} title={t(statusText)} className={`size-2 shrink-0 rounded-full ${DOT[s.lastStatus ?? 'pending'] ?? DOT.pending}`} />
         <Identity service={s} settings={settings} />
         <span className="truncate text-sm font-medium text-kumo-default underline-offset-4 group-hover:underline">{s.name}</span>
       </a>
       <div className="flex shrink-0 items-center gap-3">
-        {s.lastStatus !== 'healthy' && <span className={`text-xs ${statusTone || 'text-kumo-subtle'}`}>{t(statusText)}</span>}
         {total > 0 && <span className="font-mono text-xs tabular-nums text-kumo-subtle">{percent(healthy * 100 / total)}</span>}
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${t('Details for')} ${s.name}`}
           className="-my-1.5 -me-1.5 grid size-7 cursor-pointer place-items-center rounded-md text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2 focus-visible:outline-current">
@@ -187,7 +186,7 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
       className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md text-start focus-visible:outline-2 focus-visible:outline-offset-4">
       <span className="flex min-w-0 items-center gap-2">
         {caret}
-        <span className="truncate text-sm font-semibold text-kumo-default">{name}</span>
+        <span className="truncate text-sm font-medium text-kumo-default">{name}</span>
         <span className="text-xs text-kumo-subtle">{num(list.length)}</span>
       </span>
       {tone && <span className={`shrink-0 text-xs ${tone}`}>{label}</span>}
@@ -202,6 +201,50 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
         </div>
       )}
     </>}
+  </section>;
+}
+
+/** The page's main figure: every service's checks per quarter-hour over 24 hours, as one strip with the overall uptime. */
+export function OverallUptime({ children }: { children: React.ReactNode }) {
+  const [history, setHistory] = useState<History>();
+  useEffect(() => {
+    let active = true;
+    const load = () => api<History>('/api/uptime?days=1').then(h => { if (active) setHistory(h); }).catch(() => {});
+    load();
+    const timer = setInterval(load, 60000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+  const slots = new Map<number, Bucket>();
+  let total = 0, healthy = 0;
+  for (const r of history?.rows ?? []) {
+    const b = slots.get(r.slot) ?? { service: '', slot: r.slot, total: 0, healthy: 0 };
+    b.total += r.total; b.healthy += r.healthy; total += r.total; healthy += r.healthy;
+    slots.set(r.slot, b);
+  }
+  return <section className="grid gap-6 rounded-xl border border-kumo-line p-5 sm:p-6">
+    <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+      {children}
+      {total > 0 && <div className="grid justify-items-start gap-0.5 sm:justify-items-end">
+        <span className="text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl">{percent(healthy * 100 / total)}</span>
+        <span className="text-xs text-kumo-subtle">{t('Uptime, last 24 hours')}</span>
+      </div>}
+    </div>
+    <div className="grid gap-2">
+      <div dir="ltr" className="flex h-10 gap-[3px]">
+        {Array.from({ length: history?.slots ?? 96 }, (_, i) => {
+          const b = slots.get(i);
+          const start = history ? history.from + i * history.width : 0;
+          const label = history ? formatTime(start * 1000) + ' · ' + (b ? percent(100 * b.healthy / b.total) : t('No data')) : '';
+          return <span key={i} title={label} aria-label={label}
+            className={`min-w-0 flex-1 rounded-[2px] ${history ? barColor(b) : 'bg-kumo-fill'} ${i < (history?.slots ?? 96) - MOBILE_BARS ? 'max-sm:hidden' : ''}`} />;
+        })}
+      </div>
+      <div dir="ltr" className="flex justify-between text-[11px] text-kumo-subtle">
+        <span dir="auto" className="max-sm:hidden">{phrases.hoursAgo(24)}</span>
+        <span dir="auto" className="sm:hidden">{history ? spanLabel(MOBILE_BARS * history.width) : ''}</span>
+        <span dir="auto">{t('Now')}</span>
+      </div>
+    </div>
   </section>;
 }
 

@@ -3,7 +3,7 @@ import { Banner, Empty, Loader } from '@cloudflare/kumo';
 import { IncidentCard } from '../components/Incidents';
 import { ArrowLeftIcon, ClockCounterClockwiseIcon, MegaphoneIcon, PulseIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
-import { Alerts, Connection, ServiceList } from '../components/StatusTools';
+import { Alerts, Connection, OverallUptime, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
 import { LangToggle, ThemeToggle, cachedBrand, formatTime, rememberBrand } from '../components/common';
 import { phrases } from '../format';
@@ -11,6 +11,7 @@ import { isFa, t } from '../i18n';
 
 const brandOf = (s: { brandName: string; brandNameFa?: string }) => (isFa && s.brandNameFa?.trim()) || s.brandName || t('Status');
 
+const LINK = 'flex h-8 items-center gap-2 rounded-md px-2 text-sm text-kumo-subtle no-underline transition-colors hover:bg-kumo-fill hover:text-kumo-default aria-[current=page]:text-kumo-default max-sm:w-8 max-sm:justify-center max-sm:px-0 focus-visible:outline-2';
 const TOOL = 'grid size-8 place-items-center rounded-md text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default aria-[current=page]:text-kumo-default focus-visible:outline-2';
 
 /** The public pages share one centered column. */
@@ -31,7 +32,8 @@ export function usePublicSettings() {
     if (!settings) return;
     rememberBrand(settings);
     document.title = [pageTitle, brandOf(settings)].filter(Boolean).join(' · ');
-    if (/^#[0-9a-f]{6}$/i.test(settings.brandColor)) {
+    // #6366f1 is the old default nobody picked; without a real brand colour the mark stays neutral.
+    if (/^#[0-9a-f]{6}$/i.test(settings.brandColor) && settings.brandColor.toLowerCase() !== '#6366f1') {
       document.documentElement.style.setProperty('--mf-brand', settings.brandColor);
     }
     const icon = settings.faviconUrl || settings.brandLogoUrl;
@@ -65,17 +67,17 @@ export function PublicHeader({ settings: loaded }: { settings: PublicSettings | 
           {!settings ? <span className="size-5 shrink-0" /> : settings.brandLogoUrl ? (
             <img src={settings.brandLogoUrl} alt="" className="size-6 shrink-0 rounded-md object-contain" />
           ) : (
-            <PulseIcon size={20} className="shrink-0 text-kumo-brand" style={{ color: 'var(--mf-brand)' }} />
+            <PulseIcon size={20} className="shrink-0 text-kumo-default" style={{ color: 'var(--mf-brand, currentColor)' }} />
           )}
           <span className="truncate text-[15px] font-semibold">{settings ? brandOf(settings) : ''}</span>
         </a>
         <nav className="-me-1.5 flex shrink-0 items-center gap-0.5">
-          <a href="/incidents" aria-label={t('Announcements & alerts')} title={t('Announcements & alerts')}
-            aria-current={incidentPage ? 'page' : undefined} className={TOOL}>
-            <MegaphoneIcon size={16} />
+          {/* Page links carry their words on wider screens; only the toggles stay icon-only. */}
+          <a href="/incidents" title={t('Announcements')} aria-current={incidentPage ? 'page' : undefined} className={LINK}>
+            <MegaphoneIcon size={16} /><span className="max-sm:sr-only">{t('Announcements')}</span>
           </a>
-          <a href="/incidents#history" aria-label={t('History')} title={t('History')} className={TOOL}>
-            <ClockCounterClockwiseIcon size={16} />
+          <a href="/incidents#history" title={t('History')} className={LINK}>
+            <ClockCounterClockwiseIcon size={16} /><span className="max-sm:sr-only">{t('History')}</span>
           </a>
           <span aria-hidden className="mx-1 h-4 w-px bg-kumo-line" />
           <LangToggle className={TOOL} />
@@ -173,17 +175,19 @@ export function StatusPage() {
         ) : (
           <>
             {overview && (
-              <section className="grid gap-2">
-                <div className="flex items-center gap-3">
-                  <span aria-hidden className={`size-3 shrink-0 rounded-full ring-4 ${TONE[tone]}`} />
-                  <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                    {allHealthy ? t('All systems operational') : down.length ? phrases.servicesDown(down.length, services.length) : t('Service status')}
-                  </h1>
+              <OverallUptime>
+                <div className="grid gap-2">
+                  <div className="flex items-center gap-3">
+                    <span aria-hidden className={`size-3 shrink-0 rounded-full ring-4 ${TONE[tone]}`} />
+                    <h1 className="text-2xl tracking-tight sm:text-3xl">
+                      {allHealthy ? t('All systems operational') : down.length ? phrases.servicesDown(down.length, services.length) : t('Service status')}
+                    </h1>
+                  </div>
+                  <div className="ps-6">
+                    <Connection updated={updatedAt} failed={failed} />
+                  </div>
                 </div>
-                <div className="ps-6">
-                  <Connection updated={updatedAt} failed={failed} />
-                </div>
-              </section>
+              </OverallUptime>
             )}
 
             {/* Pinned announcements and running maintenance come right after the overall status. */}

@@ -108,6 +108,7 @@ const FA: Record<string, string> = {
   'Monitoring': 'زیر نظر',
   'Partially resolved': 'بخشی برطرف شد',
   'Latest': 'آخرین',
+  'Uptime, last 24 hours': 'آپتایم ۲۴ ساعت گذشته',
   'Resolved': 'برطرف شد',
   'Started': 'شروع',
   'Announcements': 'اطلاعیه‌ها',

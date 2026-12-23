@@ -124,7 +124,7 @@ export function AdminApp() {
             {!brand ? <span className="size-5 shrink-0" /> : brand.brandLogoUrl ? (
               <img src={brand.brandLogoUrl} alt="" className="size-6 shrink-0 rounded-md object-contain" />
             ) : (
-              <PulseIcon size={20} className="shrink-0 text-kumo-brand" style={brand.brandColor ? { color: brand.brandColor } : undefined} />
+              <PulseIcon size={20} className="shrink-0 text-kumo-default" style={brand.brandColor && brand.brandColor.toLowerCase() !== '#6366f1' ? { color: brand.brandColor } : undefined} />
             )}
             <span className="truncate text-[15px] font-semibold">{brand?.brandName ?? ''}</span>
           </div>

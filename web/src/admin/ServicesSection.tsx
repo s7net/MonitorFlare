@@ -21,7 +21,7 @@ import { StatusBadge, timeAgo } from '../components/common';
 import { ConfirmButton, PageHeader, toInt, useToast } from './ui';
 import { TestResult, type CheckResult } from './TesterSection';
 import { t, tItems, confirmDelete, isFa } from '../i18n';
-import { num } from '../format';
+import { num, percent } from '../format';
 
 export const ENGINES: Record<CheckType, string> = {
   direct: t('Direct from Worker'),
@@ -603,7 +603,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                                 </Text>
                               )}
                             </Table.Cell>
-                            <Table.Cell>{(s.uptime ?? 0).toFixed(2)}%</Table.Cell>
+                            <Table.Cell>{percent(s.uptime ?? 0)}</Table.Cell>
                             <Table.Cell>{timeAgo(s.lastCheckedAt)}</Table.Cell>
                             <Table.Cell>{s.paused ? <Text size="sm">{t('Paused')}</Text> : <StatusBadge status={s.lastStatus} />}</Table.Cell>
                             <Table.Cell>

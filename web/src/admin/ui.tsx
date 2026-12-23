@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
-import { Button, LayerCard, LayerDialog, Text, useKumoToastManager } from '@cloudflare/kumo';
+import { Button, LayerCard, LayerDialog, Text, useKumoToastManager, Tooltip } from '@cloudflare/kumo';
 
 /** Stable across renders: useKumoToastManager() returns a new object each render, which would retrigger effects. */
 export function useToast() {
@@ -85,7 +85,7 @@ export function ConfirmButton({
   return (
     <>
       {icon ? (
-        <Button size={size} variant={variant} shape="square" icon={icon} aria-label={label ?? title} title={label ?? title} disabled={disabled} onClick={() => setOpen(true)} />
+        <Tooltip content={label ?? title} render={<Button size={size} variant={variant} shape="square" icon={icon} aria-label={label ?? title} disabled={disabled} onClick={() => setOpen(true)} />} />
       ) : (
         <Button size={size} variant={variant} disabled={disabled} onClick={() => setOpen(true)}>
           {children}

@@ -104,10 +104,33 @@ body:has(.mf-admin) button[class*="emphasis-bg"] { background: #171717 !importan
 @layer utilities {
   [data-mode="dark"] body:has(.mf-admin) button[class*="emphasis-bg"] { color: #0a0a0a !important; }
 }
-.mf-admin aside a[data-sidebar="menu-button"][data-active="true"] {
-  background: color-mix(in srgb, var(--color-kumo-default, currentColor) 7%, transparent);
-  font-weight: 500;
+/* Sidebar, Vercel-like: quiet muted rows, a small gap between them, and a clear active row. */
+.mf-admin aside [data-sidebar="menu"] { gap: 2px; }
+.mf-admin aside [data-sidebar="group"] { padding-block: 4px; }
+.mf-admin aside [data-sidebar="group-label"] {
+  font-size: 12px; font-weight: 500; letter-spacing: 0; padding-block: 12px 6px;
+  color: color-mix(in srgb, var(--text-color-kumo-default, currentColor) 45%, transparent);
 }
+.mf-admin aside a[data-sidebar="menu-button"] {
+  position: relative; height: 36px; border-radius: 8px; font-size: 14px; font-weight: 400;
+  color: color-mix(in srgb, var(--text-color-kumo-default, currentColor) 68%, transparent);
+  transition: background-color .15s ease, color .15s ease;
+}
+.mf-admin aside a[data-sidebar="menu-button"] svg { width: 18px; height: 18px; opacity: .8; }
+.mf-admin aside a[data-sidebar="menu-button"]:hover {
+  color: var(--text-color-kumo-default, currentColor);
+  background: color-mix(in srgb, var(--text-color-kumo-default, currentColor) 5%, transparent);
+}
+.mf-admin aside a[data-sidebar="menu-button"][data-active="true"] {
+  color: var(--text-color-kumo-default, currentColor); font-weight: 500;
+  background: color-mix(in srgb, var(--text-color-kumo-default, currentColor) 8%, transparent);
+}
+.mf-admin aside a[data-sidebar="menu-button"][data-active="true"] svg { opacity: 1; }
+.mf-admin aside a[data-sidebar="menu-button"][data-active="true"]::before {
+  content: ""; position: absolute; inset-block: 9px; inset-inline-start: -8px; width: 2px; border-radius: 2px;
+  background: var(--text-color-kumo-default, currentColor);
+}
+.mf-admin aside[data-state="collapsed"] a[data-sidebar="menu-button"][data-active="true"]::before { display: none; }
 .mf-admin main [class*="shadow-xs"]:not(button) { box-shadow: none; }
 /* Kumo paints the primary button with a gradient layer; flatten it. */
 body:has(.mf-admin) button[class*="emphasis-bg"] > span[aria-hidden] { display: none; }
@@ -144,3 +167,6 @@ input[dir="ltr"], textarea[dir="ltr"] { font-family: ui-sans-serif, system-ui, -
 /* The service form has a label column, so its dialog is wider. */
 @media (min-width: 768px) { [role="dialog"]:has(#service-form) { width: min(68rem, calc(100vw - 2rem)); max-width: none; } }
 #service-form button[aria-haspopup] { width: 100%; justify-content: space-between; }
+
+/* Selects in admin forms fill their column, like the inputs beside them. */
+.mf-admin main form button[aria-haspopup] { width: 100%; justify-content: space-between; }

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Banner,
   Button,
@@ -12,8 +12,9 @@ import {
   Select,
   Table,
   Text,
+  Tooltip,
 } from '@cloudflare/kumo';
-import { CopyIcon, DotsSixVerticalIcon, GlobeHemisphereEastIcon, GlobeIcon, HeartbeatIcon, PlugsConnectedIcon, TreeStructureIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from '@phosphor-icons/react';
+import { BroomIcon, CopyIcon, DotsSixVerticalIcon, EraserIcon, GlobeHemisphereEastIcon, GlobeIcon, HeartbeatIcon, PlugsConnectedIcon, TreeStructureIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from '@phosphor-icons/react';
 import { groupTree } from '../../../src/shared/groups';
 import { api, errorMessage } from '../api';
 import type { CheckType, Service, Settings, SslStatus } from '../types';
@@ -212,17 +213,6 @@ function ServiceDialog({
     }
   };
 
-  const clearHistory = async (scope: 'quota' | 'all') => {
-    if (!service) return;
-    try {
-      const { removed } = await api<{ removed: number }>(`/api/admin/monitoring/${service.id}/history/${scope}`, { method: 'DELETE' });
-      toast.success(t('History updated'), isFa ? `${num(removed)} رکورد حذف شد.` : `${removed} records removed.`);
-      onSaved();
-    } catch (err) {
-      toast.error(t('Could not clear history'), errorMessage(err));
-    }
-  };
-
   const heartbeatUrl = service?.heartbeatToken ? `${baseUrl}/api/heartbeat/${service.heartbeatToken}` : '';
 
   return (
@@ -384,21 +374,6 @@ function ServiceDialog({
               )}
             </aside>
           </form>
-          {service && <div className="mt-5 grid gap-3 border-t border-kumo-line pt-4">
-            <Text bold size="sm">{t('Monitoring history')}</Text>
-            <div className="flex flex-wrap gap-2">
-              <ConfirmButton title={isFa ? `خطاهای محدودیت پایش ${service.name} حذف شود؟` : `Remove monitoring limit errors for ${service.name}?`}
-                description={t('Only Globalping API rate limits and Worker subrequest limit errors will be deleted. Responses from the target are kept. This cannot be undone.')}
-                confirmLabel={t('Remove quota errors')} onConfirm={() => clearHistory('quota')}>
-                {t('Remove monitoring limit errors')}
-              </ConfirmButton>
-              <ConfirmButton title={isFa ? `کل تاریخچه ${service.name} پاک شود؟` : `Clear all history for ${service.name}?`}
-                description={t('Permanently delete all check results and uptime statistics for this service. Monitoring settings are kept.')}
-                confirmLabel={t('Delete all checks')} onConfirm={() => clearHistory('all')}>
-                {t('Clear all history')}
-              </ConfirmButton>
-            </div>
-          </div>}
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel={t('Cancel')}>
           <LayerDialog.Action type="submit" form="service-form" loading={saving} disabled={headersInvalid}>
@@ -461,6 +436,26 @@ export function ServicesSection({ settings }: { settings: Settings }) {
   // Drag a row by its handle. While dragging, the list is shown as it will be after the drop.
   const [drag, setDrag] = useState<{ id: string; group: string } | null>(null);
   const [target, setTarget] = useState<{ group: string; index: number } | null>(null);
+
+  // Rows glide to their new place when the order changes (FLIP): remember each row's offset, then animate from the old one.
+  const listRef = useRef<HTMLDivElement>(null);
+  const rowTops = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const base = list.getBoundingClientRect().top;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const next = new Map<string, number>();
+    list.querySelectorAll<HTMLElement>('tr[data-row]').forEach(el => {
+      const top = el.getBoundingClientRect().top - base;
+      const before = rowTops.current.get(el.dataset.row!);
+      next.set(el.dataset.row!, top);
+      if (!still && before !== undefined && Math.abs(before - top) > 1) {
+        el.animate([{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      }
+    });
+    rowTops.current = next;
+  }, [services, drag, target]);
 
   const groups = new Map<string, Service[]>();
   const dragged = drag && target ? services?.find(s => s.id === drag.id) : undefined;
@@ -535,6 +530,16 @@ export function ServicesSection({ settings }: { settings: Settings }) {
     }
   };
 
+  const clearHistory = async (s: Service, scope: 'quota' | 'all') => {
+    try {
+      const { removed } = await api<{ removed: number }>(`/api/admin/monitoring/${s.id}/history/${scope}`, { method: 'DELETE' });
+      toast.success(t('History updated'), isFa ? `${num(removed)} رکورد حذف شد.` : `${removed} records removed.`);
+      load();
+    } catch (err) {
+      toast.error(t('Could not clear history'), errorMessage(err));
+    }
+  };
+
   const remove = async (s: Service) => {
     try {
       await api(`/api/services/${s.id}`, { method: 'DELETE' });
@@ -572,7 +577,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
           contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Add service')}</Button>}
         />
       ) : (
-        <div className="grid min-w-0 grid-cols-1 gap-8">
+        <div ref={listRef} className="grid min-w-0 grid-cols-1 gap-8">
           {[...tables].map(([root, blocks]) => (
             <section key={root} className="grid min-w-0 grid-cols-1 gap-3">
               <h2 className="break-words font-medium">
@@ -587,7 +592,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                     <col className="w-28" />
                     <col className="w-28" />
                     <col className="w-36" />
-                    <col className="w-72" />
+                    <col className="w-80" />
                   </colgroup>
                   <Table.Header>
                     <Table.Row>
@@ -611,7 +616,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                           </Table.Row>
                         )}
                         {rows.map((s, index) => (
-                          <Table.Row key={s.id} draggable={drag?.id === s.id}
+                          <Table.Row key={s.id} data-row={s.id} draggable={drag?.id === s.id}
                             className={drag?.id === s.id ? 'bg-kumo-fill [&>td]:opacity-50' : ''}
                             onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id); }}
                             onDragEnd={endDrag}
@@ -651,19 +656,32 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                             <Table.Cell>{s.paused ? <Text size="sm">{t('Paused')}</Text> : <StatusBadge status={s.lastStatus} />}</Table.Cell>
                             <Table.Cell>
                               <div className="flex justify-end gap-0.5">
-                                <Button variant="ghost" shape="square" icon={s.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}
-                                  title={s.paused ? t('Resume monitoring') : t('Pause monitoring')}
+                                <Tooltip content={s.paused ? t('Resume monitoring') : t('Pause monitoring')} render={<Button variant="ghost" shape="square" icon={s.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}
                                   aria-label={`${s.paused ? t('Resume') : t('Pause')} ${s.name}`}
-                                  disabled={toggling} onClick={() => toggleMonitoring(s)} />
-                                <Button variant="ghost" shape="square" icon={<CopyIcon size={20} />} title={t('Clone service')}
-                                  aria-label={`Clone ${s.name}`} onClick={() => openDialog(null, s)} />
-                                <Button variant="ghost" shape="square" icon={<PencilSimpleIcon size={20} />} title={t('Edit')}
-                                  aria-label={`${t('Edit')} ${s.name}`} onClick={() => openDialog(s)} />
+                                  disabled={toggling} onClick={() => toggleMonitoring(s)} />} />
+                                <Tooltip content={t('Clone service')} render={<Button variant="ghost" shape="square" icon={<CopyIcon size={20} />}
+                                  aria-label={`${t('Clone service')} ${s.name}`} onClick={() => openDialog(null, s)} />} />
+                                <Tooltip content={t('Edit')} render={<Button variant="ghost" shape="square" icon={<PencilSimpleIcon size={20} />}
+                                  aria-label={`${t('Edit')} ${s.name}`} onClick={() => openDialog(s)} />} />
+                                <ConfirmButton variant="ghost" size="base" icon={<BroomIcon size={20} />}
+                                  label={t('Remove monitoring limit errors')}
+                                  title={isFa ? `خطاهای محدودیت پایش ${s.name} حذف شود؟` : `Remove monitoring limit errors for ${s.name}?`}
+                                  description={t('Only Globalping API rate limits and Worker subrequest limit errors will be deleted. Responses from the target are kept. This cannot be undone.')}
+                                  confirmLabel={t('Remove quota errors')} onConfirm={() => clearHistory(s, 'quota')}>
+                                  {t('Remove monitoring limit errors')}
+                                </ConfirmButton>
+                                <ConfirmButton variant="ghost" size="base" icon={<EraserIcon size={20} />}
+                                  label={t('Clear all history')}
+                                  title={isFa ? `کل تاریخچه ${s.name} پاک شود؟` : `Clear all history for ${s.name}?`}
+                                  description={t('Permanently delete all check results and uptime statistics for this service. Monitoring settings are kept.')}
+                                  confirmLabel={t('Delete all checks')} onConfirm={() => clearHistory(s, 'all')}>
+                                  {t('Clear all history')}
+                                </ConfirmButton>
                                 <ConfirmButton
                                   variant="ghost"
                                   size="base"
                                   icon={<TrashIcon size={20} />}
-                                  label={`${t('Delete')} ${s.name}`}
+                                  label={t('Delete')}
                                   title={confirmDelete(s.name)}
                                   description={t('Monitoring stops and the service leaves the status page. This cannot be undone.')}
                                   confirmLabel={t('Delete service')}

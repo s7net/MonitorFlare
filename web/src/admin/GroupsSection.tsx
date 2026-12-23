@@ -6,7 +6,8 @@ import { api, errorMessage } from '../api';
 import type { Service } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { ConfirmButton, PageHeader, Section, useToast } from './ui';
-import { t, tItems, confirmDelete } from '../i18n';
+import { t, tItems, confirmDelete, isFa } from '../i18n';
+import { num } from '../format';
 
 export function GroupsSection({ settings, reload }: SettingsProps) {
   const toast = useToast();
@@ -80,11 +81,13 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
             {editing ? t('Save group') : t('Create group')}
           </Button>
         </>}>
+          <div className="grid max-w-2xl items-start gap-3 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
           <Select label={t('Parent group')} value={parent ? 'group:' + parent : 'none'}
             items={tItems({ none: t('Top level'), ...Object.fromEntries(parents.map(g => ['group:' + g, tree.paths.get(g)!.join(' / ')])) })}
             onValueChange={v => setParent(v?.startsWith('group:') ? v.slice(6) : '')} />
           <Input required label={t('Group name')} maxLength={80} placeholder={t('Core APIs')} value={name}
             onChange={e => setName(e.target.value)} />
+          </div>
         </Section>
       </form>
       <Section title={t('Service groups')} description={t('Use the arrows to change the display order. Changes save automatically. Empty groups stay hidden on the status page.')}>
@@ -98,7 +101,7 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
             <div key={group} style={{ paddingInlineStart: Math.min(5, tree.paths.get(group)!.length - 1) * 16 }} className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="break-all font-medium">{owner(group) && <span className="text-kumo-subtle">↳ </span>}{group}</div>
-                <span className="text-sm text-kumo-subtle">{count} {count === 1 ? 'service' : 'services'}</span>
+                <span className="text-sm text-kumo-subtle">{isFa ? `${num(count)} سرویس` : `${count} ${count === 1 ? 'service' : 'services'}`}</span>
               </div>
               <div className="flex gap-2">
                 <Button size="sm" shape="square" icon={<ArrowUpIcon />} aria-label={`Move ${group} up`}

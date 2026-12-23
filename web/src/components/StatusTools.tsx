@@ -112,7 +112,6 @@ const MOBILE_BARS = 40;
 function Row({ s, history, settings, compact }: { compact: boolean; s: Service; history?: History; settings: PublicSettings | null }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
-  const [beat] = useState(beatStyle);
   const rows = history?.rows.filter(row => row.service === s.id) || [];
   const total = rows.reduce((n, r) => n + r.total, 0);
   const healthy = rows.reduce((n, r) => n + r.healthy, 0);
@@ -128,7 +127,7 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
   return <div className="mf-row grid min-w-0 gap-2.5 px-4 py-3.5 sm:px-5">
     <div className="flex min-w-0 items-center justify-between gap-3">
       <a href={`/monitoring/${s.id}`} className="group flex min-w-0 items-center gap-2.5 no-underline">
-        <span role="img" aria-label={t(statusText)} title={t(statusText)} className={`mf-beat size-2 shrink-0 rounded-full ${DOT[s.lastStatus ?? 'pending'] ?? DOT.pending}`} style={beat} />
+        <span role="img" aria-label={t(statusText)} title={t(statusText)} className={`size-2 shrink-0 rounded-full ${DOT[s.lastStatus ?? 'pending'] ?? DOT.pending}`} />
         <Identity service={s} settings={settings} />
         <span className="truncate text-base font-medium text-kumo-default underline-offset-4 group-hover:underline">{s.name}</span>
       </a>
@@ -161,10 +160,6 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
     )}
   </div>;
 }
-
-// Each dot's animation is offset to one shared clock when it mounts, so dots added later still beat in step.
-const BEAT_MS = 1600;
-const beatStyle = () => ({ animationDelay: `-${Date.now() % BEAT_MS}ms` });
 
 const DOT: Record<string, string> = {
   healthy: 'bg-[#0a9c63]',

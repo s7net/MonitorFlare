@@ -259,6 +259,14 @@ try {
   assert.ok(beforePause > 0 && clear.removed > 0);
   assert.equal(await historyCount(), 0);
   assert.equal(totalOf(await checksOf('s')), 4);
+  // Checks the cron buffered show at once, and move into check_slots (once) before a history clear.
+  const slotNow = Math.floor(Date.now() / 900000);
+  await db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('check_buffer',?)")
+    .bind(JSON.stringify({ [`s|${slotNow}`]: [3, 2, 1, 200, 2, 'healthy', 90, Math.floor(Date.now() / 1000)] })).run();
+  assert.equal(totalOf(await checksOf('s')), 7);
+  await json('/admin/monitoring/s/history/quota', { method: 'DELETE', headers });
+  assert.equal((await db.prepare("SELECT value FROM settings WHERE key='check_buffer'").first()).value, '{}');
+  assert.equal(totalOf(await checksOf('s')), 7);
   const groupOf = async id => (await json('/services?summary=1')).find(s => s.id === id).groupName;
   assert.equal(await groupOf(service.id), 'Core');
   const reorder = order => put('/admin/groups', { order });
@@ -304,7 +312,7 @@ try {
   assert.equal(await groupOf(service.id), null);
   assert.equal(await groupOf('s'), 'Legacy');
   await group(null, 'Legacy');
-  assert.equal(totalOf(await checksOf('s')), 4);
+  assert.equal(totalOf(await checksOf('s')), 7);
   // Announcements: pinned ones are public with a timeline; resolving ends them, unpinning moves them to history.
   const anyService = (await json('/services'))[0];
   const { incident } = await post('/incidents', { title: 'API errors', message: 'Looking into it', isActive: true, status: 'identified', serviceIds: [anyService.id, 'missing'] });

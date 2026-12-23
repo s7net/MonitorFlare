@@ -1,7 +1,7 @@
 import { checkTcp } from './tcp';
 import { checkDns } from './dns';
 import type { Service, SystemSettings } from '@/shared/types';
-import type { HealthRepository } from './repository';
+import type { CheckBuffer, HealthRepository } from './repository';
 import type { MonitoringRepository } from '../monitoring/repository';
 import type { NotificationService } from '../notifications/service';
 import { GlobalpingClient } from './globalping';
@@ -15,7 +15,8 @@ export class HealthChecker {
     private settings: SystemSettings,
     private maintenance: MaintenanceWindow[] = [],
     // The cron collects every check's writes into one batch (D1 free allows 50 queries per run).
-    private queue?: D1PreparedStatement[]
+    private queue?: D1PreparedStatement[],
+    private buffer?: CheckBuffer,
   ) {}
 
   private async write(statements: D1PreparedStatement[]) {
@@ -146,7 +147,7 @@ export class HealthChecker {
     const currentStatus: 'healthy' | 'unhealthy' = isEffectivelyUnhealthy ? 'unhealthy' : 'healthy';
 
     // The service row changes only with its state; the time of the last check lives in check_slots.
-    const statements = this.healthRepository.record(service.id, { healthy: isHealthy, responseTime, statusCode, error: errorMsg, region });
+    const statements = this.healthRepository.record(service.id, { healthy: isHealthy, responseTime, statusCode, error: errorMsg, region }, new Date(), this.buffer);
     if (service.lastStatus !== currentStatus || (service.consecutiveFails || 0) !== consecutiveFails) {
       statements.push(this.healthRepository.saveState(service.id, currentStatus, consecutiveFails,
         service.checkType === 'heartbeat' ? undefined : new Date()));

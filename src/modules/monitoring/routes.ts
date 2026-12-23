@@ -367,6 +367,8 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     const quota = `(status_code = 429 AND error LIKE 'Globalping API error: 429 %')
       OR error LIKE 'Too many subrequests by single Worker invocation%'`;
     const id = params.id;
+    // Buffered checks first, so the clear also covers them and nothing reappears afterwards.
+    await healthRepository.flushNow();
     const reset = db.prepare(`UPDATE services SET consecutive_fails = 0,
       last_status = CASE WHEN last_status IN ('paused','maintenance') THEN last_status END WHERE id = ?`).bind(id);
     if (all) {

@@ -35,7 +35,8 @@ export class HealthScheduler {
     const notificationService = new NotificationService(notificationRepo, this.env, settings);
     const maintenance = await listWindows(this.env.DB);
     const writes: D1PreparedStatement[] = [];
-    const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance, writes);
+    const { buffer, raw } = await healthRepo.loadBuffer();
+    const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance, writes, buffer);
 
     // The cron fires every minute; checking every N minutes divides D1 writes by N.
     const every = Math.max(1, settings.checkInterval || 1);
@@ -50,6 +51,8 @@ export class HealthScheduler {
       )
     );
     for (const o of outcomes) if (o.status === 'rejected') console.error('[CRON] Check failed:', o.reason);
+    // On the last minute of each quarter-hour: one flush is one check_slots row per service.
+    writes.push(...healthRepo.flushBuffer(buffer, raw, Math.floor(Date.now() / 60_000) % 15 === 14));
     await healthRepo.run(writes);
 
     // Keep 30 days of check history (hourly, so the delete does not run every minute).

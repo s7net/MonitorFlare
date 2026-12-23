@@ -139,3 +139,5 @@ body:has(.mf-admin) button[class*="emphasis-bg"] > span[aria-hidden] { display: 
 @media (prefers-reduced-motion: no-preference) {
   .mf-beat { animation: mf-beat 1.6s ease-in-out infinite; }
 }
+/* Addresses, numbers and JSON read in a Latin face: Estedad spaces out slashes and colons. */
+input[dir="ltr"], textarea[dir="ltr"] { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }

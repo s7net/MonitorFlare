@@ -147,18 +147,23 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
 
   .put('/admin/service-order', async ({ headers, body, settingsRepo, authService, monitoringRepo }) => {
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
-    const { group, order } = (body ?? {}) as { group?: string; order?: string[] };
+    const { group, order, moved } = (body ?? {}) as { group?: string; order?: string[]; moved?: string };
     if (typeof group !== 'string' || !Array.isArray(order) || !order.length) {
       return ResponseHelper.error('Select a group and its services.', 400);
     }
     const services = await monitoringRepo.getAllServices();
     const members = new Set(services.filter(s => (s.groupName || '') === group).map(s => s.id));
+    // A service dragged in from another group joins this one.
+    const incoming = typeof moved === 'string' ? services.find(s => s.id === moved && (s.groupName || '') !== group) : undefined;
+    if (moved !== undefined && !incoming) return ResponseHelper.error('Group membership changed. Reload and try again.', 409);
+    if (incoming) members.add(incoming.id);
     if (members.size !== order.length || new Set(order).size !== order.length || !order.every(id => members.has(id))) {
       return ResponseHelper.error('Group membership changed. Reload and try again.', 409);
     }
     const settings = await settingsRepo.getAllSettings();
     const live = new Set(services.map(s => s.id));
     const other = (settings.serviceOrder ?? []).filter(id => live.has(id) && !members.has(id));
+    if (incoming) await monitoringRepo.updateService(incoming.id, { groupName: group || undefined });
     await settingsRepo.updateSettings({ serviceOrder: [...other, ...order] });
     return { success: true };
   })

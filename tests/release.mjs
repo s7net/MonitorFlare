@@ -290,6 +290,12 @@ try {
   for (const path of ['/services', '/services?summary=1']) {
     assert.deepEqual((await json(path, { headers })).filter(s => s.groupName === 'Jobs').map(s => s.id), ['b', service.id]);
   }
+  // Dragging a service into another group moves it there, in the dropped position.
+  await assert.rejects(put('/admin/service-order', { group: 'Jobs', order: ['b', service.id], moved: 'b' }));
+  await put('/admin/service-order', { group: 'Legacy', order: ['b', 's'], moved: 'b' });
+  assert.equal(await groupOf('b'), 'Legacy');
+  await put('/admin/service-order', { group: 'Jobs', order: ['b', service.id], moved: 'b' });
+  assert.equal(await groupOf('b'), 'Jobs');
   await group(null, 'Region');
   assert.deepEqual(await pathOf(service.id), ['Parent', 'Jobs']);
   await group(null, 'Parent');

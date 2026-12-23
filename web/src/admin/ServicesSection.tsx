@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Banner,
   Button,
@@ -13,7 +13,7 @@ import {
   Table,
   Text,
 } from '@cloudflare/kumo';
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from '@phosphor-icons/react';
+import { CopyIcon, CrosshairIcon, DotsSixVerticalIcon, EyeIcon, HeartbeatIcon, IdentificationBadgeIcon, SlidersHorizontalIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from '@phosphor-icons/react';
 import { groupTree } from '../../../src/shared/groups';
 import { api, errorMessage } from '../api';
 import type { CheckType, Service, Settings, SslStatus } from '../types';
@@ -88,6 +88,22 @@ const toForm = (s: Service): Form => ({
   showUrl: Boolean(s.showUrl),
   sslCheck: Boolean(s.sslCheck),
 });
+
+// One titled block of the service form.
+function Part({ icon, title, hint, children }: { icon: ReactNode; title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="grid min-w-0 gap-4 rounded-xl border border-kumo-line p-4">
+      <header className="flex items-center gap-3">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-kumo-fill text-kumo-subtle">{icon}</span>
+        <div className="grid min-w-0">
+          <h3 className="text-sm font-medium">{title}</h3>
+          {hint && <p className="text-xs text-kumo-subtle">{hint}</p>}
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
 
 function ServiceDialog({
   groups,
@@ -206,163 +222,131 @@ function ServiceDialog({
   return (
     <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <LayerDialog.Content size="lg">
-        <LayerDialog.Title>{service ? `Edit ${service.name}` : source ? t('Clone service') : t('Add service')}</LayerDialog.Title>
+        <LayerDialog.Title>{service ? (isFa ? `ویرایش ${service.name}` : `Edit ${service.name}`) : source ? t('Clone service') : t('Add service')}</LayerDialog.Title>
         <LayerDialog.Description>{service?.paused ? t('Monitoring remains paused.') : source
           ? t('Review the target before saving. Custom headers and public URL visibility are reset.')
           : t('A check runs right after you save.')}</LayerDialog.Description>
         <LayerDialog.Body>
-          <form id="service-form" onSubmit={submit} className="grid gap-5">
+          <form id="service-form" onSubmit={submit} className="grid gap-4">
             {error && <Banner variant="error" size="sm" description={error} />}
-            <div className="grid items-start gap-4 md:grid-cols-2">
-              <Input label={t('Name')} required value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={t('Payments API')} />
-              <Select
-                label={t('Group')}
-                value={form.groupName ? 'group:' + form.groupName : 'none'}
-                onValueChange={(v) => set('groupName', v?.startsWith('group:') ? v.slice(6) : '')}
-                items={tItems({ none: t('No group'), ...Object.fromEntries(Array.from(groups, ([g, path]) => ['group:' + g, path.join(' / ')])) })}
-                description={groups.size ? undefined : t('Create groups in Monitoring → Groups.')}
-              />
-              <Select
-                label={t('Check engine')}
-                value={form.checkType}
-                onValueChange={(v) => set('checkType', (v as CheckType) ?? 'direct')}
-                items={tItems(ENGINES)}
-              />
-              {form.checkType === 'globalping' && (
-                <Select
-                  label={t('Protocol')}
-                  value={form.globalpingType}
-                  onValueChange={(v) => set('globalpingType', (v as 'http' | 'ping') ?? 'http')}
-                  items={tItems(PROTOCOLS)}
-                />
-              )}
-            </div>
-
-            {isHeartbeat ? (
+            <Part icon={<IdentificationBadgeIcon size={18} />} title={t('Identity')} hint={t('How this service appears on the status page')}>
               <div className="grid items-start gap-4 md:grid-cols-2">
-                <Input
-                  label={t('Expected interval (seconds)')}
-                  type="number"
-                  min={10}
-                  value={form.heartbeatInterval}
-                  onChange={(e) => set('heartbeatInterval', e.target.value)}
-                  description={t('The service is marked down if no ping arrives within this time.')}
+                <Input label={t('Name')} required value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={t('Payments API')} />
+                <Select
+                  label={t('Group')}
+                  value={form.groupName ? 'group:' + form.groupName : 'none'}
+                  onValueChange={(v) => set('groupName', v?.startsWith('group:') ? v.slice(6) : '')}
+                  items={tItems({ none: t('No group'), ...Object.fromEntries(Array.from(groups, ([g, path]) => ['group:' + g, path.join(' / ')])) })}
+                  description={groups.size ? undefined : t('Create groups in Monitoring → Groups.')}
                 />
-                {/* contain: long copy fields must not widen the dialog (its scroll area sizes to content) */}
-                <div className="grid min-w-0 content-start gap-1.5 [contain:inline-size]">
-                  <Text bold size="sm">{t('Ping URL')}</Text>
-                  {heartbeatUrl ? (
-                    <ClipboardText text={heartbeatUrl} />
-                  ) : (
-                    <Text variant="secondary" size="sm">{t('Shown here after you save the service.')}</Text>
-                  )}
-                </div>
               </div>
-            ) : (
-              <>
-                <Input
-                  description={isTcp ? t('Use a public host and an open TCP port. IPv6 example [2001:db8::1]:443') : undefined}
-                  label={isTcp ? t('Host and port') : isPing || isDns ? t('Domain') : 'URL'}
-                  required
-                  value={form.url}
-                  onChange={(e) => set('url', e.target.value)}
-                  placeholder={isTcp ? 'example.com:443' : isPing || isDns ? 'example.com' : 'https://api.example.com/health'}
-                />
-                {isDns && (
-                  <div className="grid items-start gap-4 md:grid-cols-2">
-                    <Select
-                      label={t('Record type')}
-                      value={form.method in DNS_RECORDS ? form.method : 'A'}
-                      onValueChange={(v) => set('method', (v as string) ?? 'A')}
-                      items={tItems(DNS_RECORDS)}
-                    />
-                    <Input
-                      label={t('Expected value')}
-                      required={false}
-                      value={form.keyword}
-                      onChange={(e) => set('keyword', e.target.value)}
-                      placeholder="203.0.113.10"
-                      description={t('Optional. Fails if no record contains this text. Empty: any record passes.')}
-                    />
-                  </div>
+            </Part>
+
+            <Part icon={<CrosshairIcon size={18} />} title={t('Target')} hint={t('What is checked, and how')}>
+              <div className={`grid items-start gap-4 ${form.checkType === 'globalping' || isDns ? 'md:grid-cols-2' : ''}`}>
+                <Select label={t('Check engine')} value={form.checkType}
+                  onValueChange={(v) => set('checkType', (v as CheckType) ?? 'direct')} items={tItems(ENGINES)} />
+                {form.checkType === 'globalping' && (
+                  <Select label={t('Protocol')} value={form.globalpingType}
+                    onValueChange={(v) => set('globalpingType', (v as 'http' | 'ping') ?? 'http')} items={tItems(PROTOCOLS)} />
                 )}
-                <div className="grid items-start gap-4 md:grid-cols-3">
-                  {showHttp && (
-                    <>
-                      <Select label={t('Method')} value={form.method} onValueChange={(v) => set('method', (v as string) ?? 'GET')} items={tItems(METHODS)} />
-                      <Input label={t('Expected status')} type="number" value={form.expectedStatus} onChange={(e) => set('expectedStatus', e.target.value)} />
-                    </>
-                  )}
-                  <Input label={t('Timeout (ms)')} type="number" value={form.timeout} onChange={(e) => set('timeout', e.target.value)} />
+                {isDns && (
+                  <Select label={t('Record type')} value={form.method in DNS_RECORDS ? form.method : 'A'}
+                    onValueChange={(v) => set('method', (v as string) ?? 'A')} items={tItems(DNS_RECORDS)} />
+                )}
+              </div>
+              {isHeartbeat ? (
+                <div className="grid items-start gap-4 md:grid-cols-2">
+                  <Input label={t('Expected interval (seconds)')} type="number" min={10} dir="ltr"
+                    value={form.heartbeatInterval} onChange={(e) => set('heartbeatInterval', e.target.value)}
+                    description={t('The service is marked down if no ping arrives within this time.')} />
+                  {/* contain: long copy fields must not widen the dialog (its scroll area sizes to content) */}
+                  <div className="grid min-w-0 content-start gap-1.5 [contain:inline-size]">
+                    <Text bold size="sm">{t('Ping URL')}</Text>
+                    {heartbeatUrl ? <ClipboardText text={heartbeatUrl} />
+                      : <Text variant="secondary" size="sm">{t('Shown here after you save the service.')}</Text>}
+                  </div>
+                </div>
+              ) : (
+                <>
                   <Input
-                    label={t('Failures before alert')}
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={form.maxRetries}
-                    onChange={(e) => set('maxRetries', e.target.value)}
+                    description={isTcp ? t('Use a public host and an open TCP port. IPv6 example [2001:db8::1]:443') : undefined}
+                    label={isTcp ? t('Host and port') : isPing || isDns ? t('Domain') : 'URL'}
+                    required dir="ltr" value={form.url} onChange={(e) => set('url', e.target.value)}
+                    placeholder={isTcp ? 'example.com:443' : isPing || isDns ? 'example.com' : 'https://api.example.com/health'}
                   />
-                  {form.checkType === 'globalping' && (
-                    <Input
-                      label={t('Regions')}
-                      required={false}
-                      value={form.checkRegions}
-                      onChange={(e) => set('checkRegions', e.target.value)}
-                      placeholder={t('EU, US, DE, Asia')}
-                    />
+                  {isDns && (
+                    <Input label={t('Expected value')} required={false} dir="ltr" value={form.keyword}
+                      onChange={(e) => set('keyword', e.target.value)} placeholder="203.0.113.10"
+                      description={t('Optional. Fails if no record contains this text. Empty: any record passes.')} />
                   )}
+                  {form.checkType === 'globalping' && (
+                    <Input label={t('Regions')} required={false} value={form.checkRegions}
+                      onChange={(e) => set('checkRegions', e.target.value)} placeholder={t('EU, US, DE, Asia')} />
+                  )}
+                  <div className="flex flex-wrap items-center gap-3 rounded-lg bg-kumo-fill px-3 py-2.5">
+                    <Button icon={<FlaskIcon />} onClick={runTest} loading={testing} disabled={!form.url.trim()}>
+                      {t('Run test check')}
+                    </Button>
+                    <Text variant="secondary" size="xs">{t('Runs once now, without saving')}</Text>
+                  </div>
+                  {result && <TestResult result={result} />}
+                </>
+              )}
+            </Part>
+
+            {!isHeartbeat && (
+              <Part icon={<HeartbeatIcon size={18} />} title={t('Healthy when')} hint={t('Rules a check must pass, and when to alert')}>
+                <div className="grid items-start gap-4 sm:grid-cols-2">
+                  {showHttp && <>
+                    <Select label={t('Method')} value={form.method} onValueChange={(v) => set('method', (v as string) ?? 'GET')} items={tItems(METHODS)} />
+                    <Input label={t('Expected status')} type="number" dir="ltr" value={form.expectedStatus} onChange={(e) => set('expectedStatus', e.target.value)} />
+                  </>}
+                  <Input label={t('Timeout (ms)')} type="number" dir="ltr" value={form.timeout} onChange={(e) => set('timeout', e.target.value)} />
+                  <Input label={t('Failures before alert')} type="number" dir="ltr" min={1} max={100}
+                    value={form.maxRetries} onChange={(e) => set('maxRetries', e.target.value)} />
                 </div>
                 {showHttp && (
-                  <div className="grid items-start gap-4 md:grid-cols-2">
-                    <Input
-                      label={t('Keyword match')}
-                      required={false}
-                      value={form.keyword}
-                      onChange={(e) => set('keyword', e.target.value)}
-                      placeholder={t('status: ok')}
-                      description={t('The check fails if the response body does not contain this text.')}
-                    />
-                    <Input
-                      label={t('Custom headers (JSON)')}
-                      required={false}
-                      value={form.headers}
-                      onChange={(e) => set('headers', e.target.value)}
-                      placeholder='{"Authorization": "Bearer …"}'
-                      error={headersInvalid ? { message: t('Not valid JSON'), match: true } : undefined}
-                    />
-                  </div>
+                  <Input label={t('Keyword match')} required={false} value={form.keyword}
+                    onChange={(e) => set('keyword', e.target.value)} placeholder={t('status: ok')}
+                    description={t('The check fails if the response body does not contain this text.')} />
                 )}
-                <Checkbox
-                  label={isTcp ? t('Show the host and port on the public status page') : isDns ? t('Show the domain on the public status page') : t('Show the URL on the public status page')}
-                  checked={form.showUrl}
-                  onCheckedChange={(v) => set('showUrl', Boolean(v))}
-                />
                 {!isTcp && <Checkbox
                   label={t('Alert before the SSL certificate expires (14, 7, 3 and 1 days ahead)')}
                   checked={form.sslCheck}
                   disabled={!/^https:\/\//i.test(form.url.trim())}
                   onCheckedChange={(v) => set('sslCheck', Boolean(v))}
                 />}
+              </Part>
+            )}
+
+            {showHttp && (
+              <Part icon={<SlidersHorizontalIcon size={18} />} title={t('Request')} hint={t('Sent with every check')}>
+                <Input label={t('Custom headers (JSON)')} required={false} dir="ltr" value={form.headers}
+                  onChange={(e) => set('headers', e.target.value)} placeholder='{"Authorization": "Bearer …"}'
+                  error={headersInvalid ? { message: t('Not valid JSON'), match: true } : undefined} />
+              </Part>
+            )}
+
+            {!isHeartbeat && (
+              <Part icon={<EyeIcon size={18} />} title={t('Public page')}>
+                <Checkbox
+                  label={isTcp ? t('Show the host and port on the public status page') : isDns ? t('Show the domain on the public status page') : t('Show the URL on the public status page')}
+                  checked={form.showUrl}
+                  onCheckedChange={(v) => set('showUrl', Boolean(v))}
+                />
                 {service && (
                   <div className="grid gap-1.5">
                     <Text bold size="sm">{t('Status badge')}</Text>
                     <div className="flex flex-wrap items-center gap-3">
                       <img src={`/badge/${service.id}.svg`} alt="" className="h-5" />
-                      <div className="min-w-0 flex-1 [contain:inline-size]">
+                      <div className="min-w-0 flex-1 [contain:inline-size]" dir="ltr">
                         <ClipboardText text={`[![${service.name}](${baseUrl}/badge/${service.id}.svg)](${baseUrl}/monitoring/${service.id})`} />
                       </div>
                     </div>
                   </div>
                 )}
-                <div className="grid gap-3">
-                  <div>
-                    <Button icon={<FlaskIcon />} onClick={runTest} loading={testing} disabled={!form.url.trim()}>
-                      {t('Run test check')}
-                    </Button>
-                  </div>
-                  {result && <TestResult result={result} />}
-                </div>
-              </>
+              </Part>
             )}
           </form>
           {service && <div className="mt-5 grid gap-3 border-t border-kumo-line pt-4">
@@ -457,14 +441,21 @@ export function ServicesSection({ settings }: { settings: Settings }) {
     tables.get(root)!.push({ group, rows });
   }
 
-  async function move(group: string, rows: Service[], index: number, offset: -1 | 1) {
-    const target = index + offset;
-    if (moving || target < 0 || target >= rows.length) return;
-    const order = rows.map(s => s.id);
-    [order[index], order[target]] = [order[target], order[index]];
+  // Drag a row by its handle: drop on the top half of a row to go before it, the bottom half to go after.
+  const [drag, setDrag] = useState<{ id: string; group: string } | null>(null);
+  const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
+  async function drop(group: string, rows: Service[], index: number) {
+    const d = drag;
+    setDrag(null);
+    setOver(null);
+    if (!d || moving) return;
+    const order = rows.map(s => s.id).filter(id => id !== d.id);
+    const from = rows.findIndex(s => s.id === d.id);
+    order.splice(from !== -1 && from < index ? index - 1 : index, 0, d.id);
+    if (d.group === group && order.every((id, i) => id === rows[i].id)) return;
     setMoving(true);
     try {
-      await api('/api/admin/service-order', { method: 'PUT', json: { group, order } });
+      await api('/api/admin/service-order', { method: 'PUT', json: { group, order, moved: d.group === group ? undefined : d.id } });
       await load();
     } catch (err) {
       toast.error(t('Could not reorder services'), errorMessage(err));
@@ -581,10 +572,27 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                           </Table.Row>
                         )}
                         {rows.map((s, index) => (
-                          <Table.Row key={s.id}>
+                          <Table.Row key={s.id} draggable={drag?.id === s.id}
+                            className={`${drag?.id === s.id ? 'opacity-40' : ''} ${over?.id === s.id ? (over.after ? 'shadow-[inset_0_-2px_0_var(--color-kumo-brand)]' : 'shadow-[inset_0_2px_0_var(--color-kumo-brand)]') : ''}`}
+                            onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id); }}
+                            onDragEnd={() => { setDrag(null); setOver(null); }}
+                            onDragOver={(e) => {
+                              if (!drag) return;
+                              e.preventDefault();
+                              const r = e.currentTarget.getBoundingClientRect();
+                              const after = e.clientY > r.top + r.height / 2;
+                              if (over?.id !== s.id || over.after !== after) setOver({ id: s.id, after });
+                            }}
+                            onDrop={(e) => { e.preventDefault(); drop(group, rows, over?.id === s.id && over.after ? index + 1 : index); }}>
                             <Table.Cell>
                               <div className="grid min-w-0 gap-0.5">
                                 <div className="flex min-w-0 items-center gap-2">
+                                  <span role="button" tabIndex={-1} aria-label={`${t('Drag to reorder')} ${s.name}`} title={t('Drag to reorder')}
+                                    className={`-ms-1 grid size-7 shrink-0 place-items-center rounded-md text-kumo-subtle hover:bg-kumo-fill ${moving ? 'cursor-wait' : 'cursor-grab active:cursor-grabbing'}`}
+                                    onPointerDown={() => !moving && setDrag({ id: s.id, group })}
+                                    onPointerUp={() => setDrag(d => d?.id === s.id && !over ? null : d)}>
+                                    <DotsSixVerticalIcon size={20} weight="bold" />
+                                  </span>
                                   <Text bold truncate>{s.name}</Text>
                                 </div>
                               </div>
@@ -603,12 +611,6 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                             <Table.Cell>{s.paused ? <Text size="sm">{t('Paused')}</Text> : <StatusBadge status={s.lastStatus} />}</Table.Cell>
                             <Table.Cell>
                               <div className="flex justify-end gap-0.5">
-                                {rows.length > 1 && <>
-                                  <Button variant="ghost" shape="square" icon={<ArrowUpIcon size={20} />} aria-label={`Move ${s.name} up`}
-                                    disabled={moving || index === 0} onClick={() => move(group, rows, index, -1)} />
-                                  <Button variant="ghost" shape="square" icon={<ArrowDownIcon size={20} />} aria-label={`Move ${s.name} down`}
-                                    disabled={moving || index === rows.length - 1} onClick={() => move(group, rows, index, 1)} />
-                                </>}
                                 <Button variant="ghost" shape="square" icon={s.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}
                                   title={s.paused ? t('Resume monitoring') : t('Pause monitoring')}
                                   aria-label={`${s.paused ? t('Resume') : t('Pause')} ${s.name}`}

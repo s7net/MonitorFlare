@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { LayerCard, Text } from '@cloudflare/kumo';
+import { Text } from '@cloudflare/kumo';
 import { api } from '../api';
 import { locale, num } from '../format';
 import { t } from '../i18n';
@@ -39,15 +39,27 @@ export function Heatmap({ id }: { id: string }) {
   return (
     <section className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-center justify-between gap-1">
-        <Text variant="heading" as="h2">{t('Hourly downtime')}</Text>
+        <h2 className="text-lg font-semibold">{t('Hourly downtime')}</h2>
         <Text variant="secondary" size="xs">{t('Last seven days')} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>
       </div>
-      <LayerCard>
-        <LayerCard.Primary className="grid min-w-0 gap-4 p-3 sm:p-5">
+      <div className="grid min-w-0 gap-4 rounded-xl border border-kumo-line p-4 sm:p-5">
           {failed && <p role="alert">{t('Refresh failed')}</p>}
-          <div className="min-w-0 overflow-x-auto">
-            <table dir="ltr" className="mf-heat w-full table-fixed border-separate border-spacing-[2px] text-center text-xs sm:border-spacing-1">
-              <thead><tr>{hours.map(h => <th key={h} className="font-normal text-kumo-subtle">{num(h)}</th>)}<th className="w-9 sm:w-20" /></tr></thead>
+          {/* Phones: days become columns and hours rows, so cells stay big enough to read. */}
+          <div dir="ltr" className="grid grid-cols-[1.75rem_repeat(7,1fr)] gap-[3px] text-[11px] sm:hidden">
+            <span />
+            {days.map(day => <span key={day.toDateString()} className="pb-1 text-center text-kumo-subtle">{day.toLocaleDateString(locale, { weekday: 'narrow' })}</span>)}
+            {hours.map(h => <div key={h} className="contents">
+              <span className="-mt-0.5 text-end pe-1 leading-3 text-kumo-subtle">{h % 3 === 0 ? num(h) : ''}</span>
+              {days.map(day => {
+                const index = level(counts.get(key(day, h)));
+                return <div key={day.toDateString()} className="h-3 rounded-[2px] bg-kumo-fill" style={{ backgroundColor: levels[index] }}
+                  aria-label={day.toLocaleDateString(locale, { weekday: 'long' }) + ' ' + num(h) + ' · ' + labels[index]} />;
+              })}
+            </div>)}
+          </div>
+          <div className="min-w-0 max-sm:hidden">
+            <table dir="ltr" className="mf-heat w-full table-fixed border-separate border-spacing-1 text-center text-xs">
+              <thead><tr>{hours.map(h => <th key={h} className="font-normal text-kumo-subtle">{num(h)}</th>)}<th className="w-20" /></tr></thead>
               <tbody>{days.map(day => {
                 const weekday = day.toLocaleDateString(locale, { weekday: 'long' });
                 return <tr key={day.toDateString()}>
@@ -58,8 +70,7 @@ export function Heatmap({ id }: { id: string }) {
                     </td>;
                   })}
                   <th scope="row" className="text-end font-normal">
-                    <span className="sm:hidden">{weekday.slice(0, 3)}</span>
-                    <span className="hidden sm:inline">{weekday}</span>
+                    {weekday}
                   </th>
                 </tr>;
               })}</tbody>
@@ -70,8 +81,7 @@ export function Heatmap({ id }: { id: string }) {
               <span className="size-3 rounded-sm bg-kumo-fill" style={{ backgroundColor: levels[i] }} />{label}
             </span>)}
           </div>
-        </LayerCard.Primary>
-      </LayerCard>
+      </div>
     </section>
   );
 }

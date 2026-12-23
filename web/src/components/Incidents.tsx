@@ -9,12 +9,16 @@ export const STAGES: Record<IncidentStage, { label: string; badge: 'error' | 'wa
   investigating: { label: 'Investigating', badge: 'error', bar: 'border-s-kumo-danger', dot: 'bg-kumo-danger', text: 'text-kumo-danger' },
   identified: { label: 'Identified', badge: 'warning', bar: 'border-s-kumo-warning', dot: 'bg-kumo-warning', text: 'text-kumo-warning' },
   // Part of the affected infrastructure is fixed, the rest is still being worked on.
-  partial: { label: 'Partially resolved', badge: 'success', bar: 'border-s-[#129578]', dot: 'bg-[#129578]', text: 'text-[#129578]' },
+  partial: { label: 'Partially resolved', badge: 'info', bar: 'border-s-[#8b5cf6]', dot: 'bg-[#8b5cf6]', text: 'text-[#8b5cf6]' },
   monitoring: { label: 'Monitoring', badge: 'info', bar: 'border-s-kumo-info', dot: 'bg-kumo-info', text: 'text-kumo-info' },
   resolved: { label: 'Resolved', badge: 'success', bar: 'border-s-kumo-success', dot: 'bg-kumo-success', text: 'text-kumo-success' },
 };
 
 export function StageBadge({ stage }: { stage: IncidentStage }) {
+  // Kumo has no purple badge, so "partially resolved" draws its own in the same shape.
+  if (stage === 'partial') return <span className="inline-flex items-center gap-1.5 rounded-full bg-[#8b5cf6]/12 px-2 py-0.5 text-xs font-medium text-[#8b5cf6]">
+    <span aria-hidden className="size-1.5 rounded-full bg-[#8b5cf6]" />{t(STAGES[stage].label)}
+  </span>;
   return <Badge variant={STAGES[stage].badge} appearance="dot">{t(STAGES[stage].label)}</Badge>;
 }
 

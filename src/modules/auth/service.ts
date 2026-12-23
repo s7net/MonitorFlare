@@ -1,9 +1,6 @@
 import type { Env } from '@/shared/types';
 import { matchesHash } from './password';
 
-// Simple in-memory rate limiting map for Workers (persists within warm instances)
-const failedAttemptsMap = new Map<string, { count: number; resetAt: number }>();
-
 export class AuthService {
   public adminPasswordHash?: string;
   private adminPasswordFallback?: string;
@@ -52,34 +49,6 @@ export class AuthService {
     if (this.adminPasswordHash) return matchesHash(password, this.adminPasswordHash);
     // Plain ADMIN_PASSWORD only if explicitly configured; there is no default password.
     return Boolean(this.adminPasswordFallback) && password === this.adminPasswordFallback;
-  }
-
-  /**
-   * Rate limiting for login attempts per IP address
-   */
-  isRateLimited(ip: string): boolean {
-    const now = Date.now();
-    const entry = failedAttemptsMap.get(ip);
-    if (!entry) return false;
-    if (now > entry.resetAt) {
-      failedAttemptsMap.delete(ip);
-      return false;
-    }
-    return entry.count >= 5;
-  }
-
-  recordFailedAttempt(ip: string): void {
-    const now = Date.now();
-    const entry = failedAttemptsMap.get(ip);
-    if (!entry || now > entry.resetAt) {
-      failedAttemptsMap.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 }); // 15 min lock
-    } else {
-      entry.count += 1;
-    }
-  }
-
-  clearFailedAttempts(ip: string): void {
-    failedAttemptsMap.delete(ip);
   }
 
   /**

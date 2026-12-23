@@ -7,9 +7,16 @@ import { TelegramProvider } from './providers/telegram';
 import { SlackProvider } from './providers/slack';
 import { SettingsRepository } from '../settings/repository';
 import { AuthService } from '../auth/service';
-import type { Service, Env } from '@/shared/types';
+import type { Notification, Service, Env } from '@/shared/types';
 import { WebPushProvider, brandOf, iconOf, isPushEndpoint, vapidKeys, vapidSubject } from './providers/webpush';
 import { ensureStorage } from '@/shared/database/storage';
+
+/** The bot token stays on the server; the panel gets its last four characters. */
+function withoutToken(n: Notification) {
+  if (n.type !== 'telegram') return n;
+  const { botToken, ...config } = n.config as Record<string, any>;
+  return { ...n, config: { ...config, botTokenEnd: String(botToken || '').slice(-4) } };
+}
 
 export const notificationRoutes = new Elysia({ prefix: '/api' })
   .derive(({ store }) => {
@@ -50,7 +57,7 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
         data.type,
         data.config
       );
-      return { success: true, notification };
+      return { success: true, notification: withoutToken(notification) };
     } catch (error) {
       console.error('[Notifications] Create error:', error);
       return ResponseHelper.error(
@@ -62,7 +69,7 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
 
   .get('/notifications', async ({ notificationRepository }) => {
     try {
-      return await notificationRepository.getAllNotifications();
+      return (await notificationRepository.getAllNotifications()).map(withoutToken);
     } catch (error) {
       console.error('[Notifications] Get all error:', error);
       return ResponseHelper.error(
@@ -74,7 +81,13 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
 
   .patch('/notifications/:id', async ({ params, body, notificationRepository }) => {
     try {
-      await notificationRepository.updateNotification(params.id, body as any);
+      const data = body as { enabled?: boolean; config?: Record<string, any> };
+      if (data.config && !data.config.botToken) {
+        // The form leaves the token empty when it was not replaced.
+        const saved = await notificationRepository.getNotificationById(params.id);
+        if (saved?.type === 'telegram') data.config.botToken = (saved.config as Record<string, any>).botToken;
+      }
+      await notificationRepository.updateNotification(params.id, data);
       return { success: true };
     } catch (error) {
       console.error('[Notifications] Update error:', error);

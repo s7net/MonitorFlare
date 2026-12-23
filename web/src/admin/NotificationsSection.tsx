@@ -63,6 +63,7 @@ function NotificationDialog({
     e.preventDefault();
     const keys = type === 'telegram' ? ['botToken', 'chatId', 'backupChatId'] : type === 'webhook' ? ['webhookUrl', 'secretHeader'] : ['webhookUrl'];
     const clean = Object.fromEntries(keys.map((k) => [k, (config[k] ?? '').trim()]));
+    if (!clean.botToken) delete clean.botToken;
     setSaving(true);
     setError('');
     try {
@@ -91,7 +92,13 @@ function NotificationDialog({
             <Select label={t('Type')} value={type} onValueChange={(v) => setType((v as Kind) ?? 'telegram')} items={tItems(DIALOG_KINDS)} disabled={!!notification} />
             {type === 'telegram' && (
               <>
-                <SensitiveInput label={t('Bot token')} required placeholder="123456789:ABCdef…" {...field('botToken')} />
+                <SensitiveInput
+                  label={config.botTokenEnd ? t('New bot token') : t('Bot token')}
+                  required={!config.botTokenEnd}
+                  placeholder="123456789:ABCdef…"
+                  description={config.botTokenEnd ? <>{t('Leave empty to keep the saved token')} <bdi className="font-mono">…{config.botTokenEnd}</bdi></> : undefined}
+                  {...field('botToken')}
+                />
                 <Input label={t('Alert chat ID')} required placeholder="-100123456789" {...field('chatId')} />
                 <Input
                   label={t('Backup chat ID')}

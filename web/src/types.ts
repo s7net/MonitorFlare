@@ -106,7 +106,9 @@ export interface Settings extends PublicSettings {
   recoveryTemplate: string;
   autoBackupTelegram: boolean;
   autoBackupIntervalDays: number;
+  /** Write only; the server answers with autoBackupBotTokenEnd. */
   autoBackupBotToken?: string;
+  autoBackupBotTokenEnd?: string;
   autoBackupChatId?: string;
   lastBackupAt?: string | null;
   totpEnabled?: boolean;

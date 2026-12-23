@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { renderSVG } from 'uqr';
 import { Badge, Banner, Button, ClipboardText, Input, LayerDialog, SensitiveInput, Text } from '@cloudflare/kumo';
 import { ShieldCheckIcon } from '@phosphor-icons/react';
 import { api, errorMessage, setAuthCookie } from '../api';
@@ -9,13 +10,13 @@ import { t } from '../i18n';
 
 interface Setup {
   secret: string;
-  qrCodeUrl: string;
+  otpAuthUrl: string;
 }
 
 function CodeInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <Input
-      label="6-digit code"
+      label={t('6-digit code')}
       inputMode="numeric"
       autoComplete="one-time-code"
       maxLength={6}
@@ -167,7 +168,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
             >
               {error && <Banner variant="error" size="sm" description={error} />}
               {setup && (
-                <img src={setup.qrCodeUrl} alt="QR code for your authenticator app" className="mx-auto h-44 w-44 rounded-lg bg-white p-2" />
+                <img src={`data:image/svg+xml,${encodeURIComponent(renderSVG(setup.otpAuthUrl))}`} alt="QR code for your authenticator app" className="mx-auto h-44 w-44 rounded-lg bg-white p-2" />
               )}
               <div className="grid gap-1.5">
                 <Text bold size="sm">{t('Or enter this key manually')}</Text>

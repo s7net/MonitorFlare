@@ -236,6 +236,65 @@ try {
     assert.ok(!JSON.stringify(await json('/admin/backup', { headers })).includes(secret));
     assert.ok(!JSON.stringify(saved).includes(secret));
   }
+  {
+    // Telegram tokens stay on the server, and an edit that leaves the token empty keeps it.
+    const token = '123456:telegram-secret-wxyz';
+    const config = async id => JSON.parse(await db.prepare('SELECT config FROM notifications WHERE id=?').bind(id).first('config'));
+    const { notification: { id, config: shown } } = await post('/notifications', { type: 'telegram', config: { botToken: token, chatId: '1' } });
+    assert.deepEqual(shown, { chatId: '1', botTokenEnd: 'wxyz' });
+    const patch = data => json('/notifications/' + id, { method: 'PATCH', headers, body: JSON.stringify(data) });
+    assert.ok(!JSON.stringify(await json('/notifications', { headers })).includes(token));
+    await patch({ config: { chatId: '2' } });
+    assert.deepEqual(await config(id), { chatId: '2', botToken: token });
+    await patch({ enabled: false });
+    assert.equal((await config(id)).botToken, token);
+    await patch({ config: { chatId: '2', botToken: 'new-token' } });
+    assert.equal((await config(id)).botToken, 'new-token');
+    await json('/notifications/' + id, { method: 'DELETE', headers });
+    const put = data => json('/admin/settings', { method: 'PUT', headers, body: JSON.stringify(data) });
+    const { settings } = await put({ autoBackupBotToken: token });
+    assert.equal(settings.autoBackupBotToken, undefined);
+    assert.equal(settings.autoBackupBotTokenEnd, 'wxyz');
+    await put({ autoBackupChatId: '' });
+    assert.ok(JSON.stringify(await json('/admin/backup', { headers })).includes(token), 'a backup can restore the token');
+    assert.equal((await put({ autoBackupBotToken: '' })).settings.autoBackupBotTokenEnd, '');
+  }
+  {
+    // Authenticator: each setup gets a new secret, nothing names another site, and turning it off forgets the secret.
+    const totp = secret => {
+      const bits = [...secret].map(c => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
+      const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+      const mac = createHmac('sha1', Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)))).update(counter).digest();
+      return String((mac.readUInt32BE(mac.at(-1) & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+    };
+    const from = ip => (path, data) => fetch('/api' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify(data) });
+    const good = { username: 'admin', password: 'local-test-only' };
+    const first = await json('/admin/2fa/setup', { headers });
+    const setup = await json('/admin/2fa/setup', { headers });
+    assert.match(setup.secret, /^[A-Z2-7]{32}$/);
+    assert.notEqual(setup.secret, first.secret);
+    assert.ok(!JSON.stringify(setup).includes('http'));
+    await post('/admin/2fa/enable', { secret: setup.secret, code: totp(setup.secret) });
+    await assert.rejects(json('/admin/2fa/setup', { headers }));
+    await assert.rejects(post('/admin/2fa/enable', { secret: first.secret, code: totp(first.secret) }));
+    // Two mistyped codes and then the right one still sign in.
+    const user = from('198.51.100.7');
+    for (const code of ['bad', 'bad', totp(setup.secret)]) {
+      const { preAuthToken } = await (await user('/auth/login', good)).json();
+      assert.equal((await user('/auth/verify-2fa', { preAuthToken, code })).status, code === 'bad' ? 401 : 200);
+    }
+    await post('/admin/2fa/disable', { code: totp(setup.secret) });
+    assert.equal(await db.prepare("SELECT value FROM settings WHERE key='totp_secret'").first('value'), '');
+    // Guesses sent at the same time are limited too, across one IPv6 /64, and other addresses still get in.
+    const guess = n => from('2001:db8:0:1::' + n)('/auth/login', { username: 'admin', password: 'wrong' });
+    const codes = (await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(guess))).map(r => r.status);
+    assert.equal(codes.filter(c => c === 401).length, 5, codes.join());
+    assert.equal((await from('2001:db8:0:1:9::1')('/auth/login', good)).status, 429);
+    assert.equal((await from('2001:db8:0:2::1')('/auth/login', good)).status, 200);
+    await db.prepare("UPDATE settings SET value=json_set(value,'$.until',1) WHERE key GLOB 'login-fail:*'").run();
+    assert.equal((await from('2001:db8:0:1::1')('/auth/login', good)).status, 200);
+    assert.equal(await db.prepare("SELECT count(*) AS n FROM settings WHERE key GLOB 'login-fail:*'").first('n'), 0);
+  }
   const historyPath = '/admin/monitoring/s/history/';
   assert.equal((await fetch('/api' + historyPath + 'all', { method: 'DELETE' })).status, 401);
   // The first request moved health_checks into check_slots and check_failures.

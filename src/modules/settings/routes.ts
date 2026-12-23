@@ -24,7 +24,9 @@ function withoutSecrets<T extends object>(settings: T, env: Env) {
   // Only the ending, so the admin can tell which token is saved.
   const cfApiTokenEnd = hasWorkerToken ? '' : String(copy.cfApiToken || '').trim().slice(-4);
   delete copy.cfApiToken;
-  return { ...copy, hasWorkerToken, cfApiTokenEnd };
+  const autoBackupBotTokenEnd = String(copy.autoBackupBotToken || '').trim().slice(-4);
+  delete copy.autoBackupBotToken;
+  return { ...copy, hasWorkerToken, cfApiTokenEnd, autoBackupBotTokenEnd };
 }
 
 function normalizeDomain(value: unknown): string {

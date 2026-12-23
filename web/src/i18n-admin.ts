@@ -99,6 +99,7 @@ export const FA_ADMIN: Record<string, string> = {
   'Logo and flag': 'لوگو و پرچم', 'Logo and flag saved': 'لوگو و پرچم ذخیره شد', 'Choose a PNG, JPEG or WebP up to 64 KB.': 'یک تصویر PNG، JPEG یا WebP تا ۶۴ کیلوبایت انتخاب کنید.', 'Could not read this file.': 'این فایل خوانده نشد.', 'Could not display this logo.': 'این لوگو نمایش داده نشد.',
   'HTTP, TCP, ping and heartbeat monitors.': 'پایش HTTP، TCP، پینگ و ضربان.', 'Check every': 'فاصله چک', 'Check interval saved': 'فاصله چک ذخیره شد',
   'All services fit in one run.': 'همه سرویس‌ها در یک اجرا چک می‌شوند.', 'Cloudflare plan': 'پلن کلادفلر', 'Workers Free plan': 'پلن رایگان Workers', 'Workers Paid plan': 'پلن پولی Workers', 'Cloudflare plan saved': 'پلن کلادفلر ذخیره شد',
+  '6-digit code': 'کد ۶ رقمی', 'New bot token': 'توکن جدید ربات', 'Leave empty to keep the saved token': 'خالی بماند، توکن ذخیره‌شده حفظ می‌شود:', 'Use the alert bot instead': 'استفاده از ربات هشدار', 'Backups now use the alert bot': 'پشتیبان‌ها از این پس با ربات هشدار فرستاده می‌شوند',
   'Brand color': 'رنگ برند', 'up to 64 KB': 'حداکثر ۶۴ کیلوبایت',
   'Browser push': 'اعلان مرورگر', 'Browser': 'مرورگر', 'Alerts in this browser': 'اعلان در این مرورگر',
   'Browser push turned on': 'اعلان مرورگر فعال شد', 'Could not turn on browser push': 'فعال‌سازی اعلان مرورگر ناموفق بود',

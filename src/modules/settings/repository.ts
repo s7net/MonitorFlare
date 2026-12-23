@@ -63,6 +63,7 @@ export class SettingsRepository {
     try {
       const rows = await this.db.select().from(settings).where(and(
         notLike(settings.key, 'passkey:%'), notLike(settings.key, 'second-step:%'), notLike(settings.key, 'cache:%'),
+        notLike(settings.key, 'login-fail:%'),
       ));
       const map = new Map(rows.map(r => [r.key, r.value]));
 

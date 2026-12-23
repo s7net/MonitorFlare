@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 import { AuthService } from './service';
 import { hashPassword, isLegacyHash } from './password';
+import { clearAttempts, returnAttempt, takeAttempt } from './attempts';
 import { createDatabase } from '@/shared/database';
 import { SettingsRepository } from '../settings/repository';
 import { TOTP } from '@/shared/totp';
@@ -28,7 +29,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
   .post('/auth/login', async ({ request, body, headers, authService, settingsRepository, env }) => {
     const ip = headers['cf-connecting-ip'] || headers['x-forwarded-for'] || '127.0.0.1';
 
-    if (authService.isRateLimited(ip)) {
+    if (!(await takeAttempt(env.DB, ip))) {
       return new Response(
         JSON.stringify({ success: false, error: 'Too many failed login attempts. Please wait 15 minutes.' }),
         { status: 429, headers: { 'Content-Type': 'application/json' } }
@@ -52,13 +53,15 @@ export const authRoutes = new Elysia({ prefix: '/api' })
           .catch((err) => console.error('[Auth] Could not upgrade the password hash:', err));
       }
       const secondStep = await beginLogin(env.DB, new URL(request.url), username, settings);
-      if (secondStep) return secondStep;
-      authService.clearFailedAttempts(ip);
+      if (secondStep) {
+        await returnAttempt(env.DB, ip);
+        return secondStep;
+      }
+      await clearAttempts(env.DB, ip);
       const token = await authService.createToken(username);
       return { success: true, token };
     }
 
-    authService.recordFailedAttempt(ip);
     return new Response(
       JSON.stringify({ success: false, error: 'Invalid username or password' }),
       { status: 401, headers: { 'Content-Type': 'application/json' } }
@@ -67,14 +70,11 @@ export const authRoutes = new Elysia({ prefix: '/api' })
 
   .post('/auth/verify-2fa', async ({ request, body, headers, authService, settingsRepository, env }) => {
     const ip = headers['cf-connecting-ip'] || headers['x-forwarded-for'] || '127.0.0.1';
-    if (authService.isRateLimited(ip)) return ResponseHelper.error('Too many failed attempts. Try again later.', 429);
+    if (!(await takeAttempt(env.DB, ip))) return ResponseHelper.error('Too many failed attempts. Try again later.', 429);
     const valid = await verifySecondStep(env.DB, new URL(request.url), authService.adminUsername,
       await settingsRepository.getAllSettings(), (body || {}) as Parameters<typeof verifySecondStep>[4]);
-    if (!valid) {
-      authService.recordFailedAttempt(ip);
-      return ResponseHelper.error('Verification failed or expired. Sign in again.', 401);
-    }
-    authService.clearFailedAttempts(ip);
+    if (!valid) return ResponseHelper.error('Verification failed or expired. Sign in again.', 401);
+    await clearAttempts(env.DB, ip);
     return { success: true, token: await authService.createToken(authService.adminUsername) };
   })
 
@@ -129,20 +129,20 @@ export const authRoutes = new Elysia({ prefix: '/api' })
   })
 
   // 2FA Admin Setup API Endpoints
-  .get('/admin/2fa/setup', async ({ headers, authService, settingsRepository }) => {
+  .get('/admin/2fa/setup', async ({ headers, authService, settingsRepository, set }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return new Response('Unauthorized', { status: 401 });
 
+    set.headers['Cache-Control'] = 'no-store';
     const sysSettings = await settingsRepository.getAllSettings();
-    const secret = sysSettings.totpSecret || TOTP.generateSecret(16);
+    if (sysSettings.totpEnabled) return ResponseHelper.error('Turn off the authenticator first.', 409);
+    // Always a new secret: one that was used before may be known elsewhere.
+    const secret = TOTP.generateSecret(32);
     const otpAuthUrl = TOTP.getOtpAuthUrl(secret, 'admin', sysSettings.brandName || 'MonitorFlare');
-    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(otpAuthUrl)}`;
 
     return {
       success: true,
-      enabled: Boolean(sysSettings.totpEnabled),
       secret,
-      qrCodeUrl,
       otpAuthUrl,
     };
   })
@@ -155,6 +155,8 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     if (!secret || !code) {
       return new Response(JSON.stringify({ success: false, error: 'Secret and verification code required' }), { status: 400 });
     }
+
+    if ((await settingsRepository.getAllSettings()).totpEnabled) return ResponseHelper.error('Turn off the authenticator first.', 409);
 
     const isValid = await TOTP.verifyTOTP(secret, code);
     if (!isValid) {
@@ -186,6 +188,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
 
     await settingsRepository.updateSettings({
       totpEnabled: false,
+      totpSecret: '',
     });
 
     return { success: true, message: 'Two-Factor Authentication disabled.' };

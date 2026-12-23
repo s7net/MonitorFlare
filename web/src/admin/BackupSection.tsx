@@ -19,7 +19,8 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
   const toast = useToast();
   const [auto, setAuto] = useState(Boolean(settings.autoBackupTelegram));
   const [interval, setIntervalDays] = useState(String(settings.autoBackupIntervalDays ?? 1));
-  const [botToken, setBotToken] = useState(settings.autoBackupBotToken || '');
+  const [botToken, setBotToken] = useState('');
+  const savedToken = settings.autoBackupBotTokenEnd;
   const [chatId, setChatId] = useState(settings.autoBackupChatId || '');
   const [saving, setSaving] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -28,15 +29,16 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
   const saveSchedule = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    await save(
+    const saved = await save(
       {
         autoBackupTelegram: auto,
         autoBackupIntervalDays: parseFloat(interval) || 1,
-        autoBackupBotToken: botToken.trim(),
+        ...(botToken.trim() && { autoBackupBotToken: botToken.trim() }),
         autoBackupChatId: chatId.trim(),
       },
       t('Backup schedule saved'),
     );
+    if (saved) setBotToken('');
     setSaving(false);
   };
 
@@ -99,13 +101,20 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
             {auto && (
               <div className="grid items-start gap-4 md:grid-cols-3">
                 <Select label={t('Frequency')} value={interval} onValueChange={(v) => setIntervalDays((v as string) ?? '1')} items={tItems(INTERVALS)} />
-                <SensitiveInput
-                  label={t('Bot token')}
-                  required={false}
-                  value={botToken}
-                  onChange={(e) => setBotToken(e.target.value)}
-                  description={t('Leave empty to use the alert bot.')}
-                />
+                <div className="grid justify-items-start gap-2">
+                  <SensitiveInput
+                    label={savedToken ? t('New bot token') : t('Bot token')}
+                    required={false}
+                    value={botToken}
+                    onChange={(e) => setBotToken(e.target.value)}
+                    description={savedToken
+                      ? <>{t('Leave empty to keep the saved token')} <bdi className="font-mono">…{savedToken}</bdi></>
+                      : t('Leave empty to use the alert bot.')}
+                  />
+                  {savedToken && (
+                    <Button size="sm" onClick={() => save({ autoBackupBotToken: '' }, t('Backups now use the alert bot'))}>{t('Use the alert bot instead')}</Button>
+                  )}
+                </div>
                 <Input
                   label={t('Chat ID')}
                   required={false}

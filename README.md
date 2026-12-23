@@ -1,115 +1,179 @@
-# MonitorFlare – Enterprise Cloudflare-Native Service Health & Uptime Status Page
+# MonitorFlare
 
-[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-Serverless-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
-[![ElysiaJS](https://img.shields.io/badge/Elysia.js-High_Performance-black?style=for-the-badge&logo=bun&logoColor=white)](https://elysiajs.com/)
-[![Cloudflare D1](https://img.shields.io/badge/Cloudflare_D1-Serverless_SQL-f38020?style=for-the-badge&logo=sqlite&logoColor=white)](https://developers.cloudflare.com/d1/)
-[![2FA TOTP](https://img.shields.io/badge/2FA_Security-RFC_6238_TOTP-emerald?style=for-the-badge&logo=googleauthenticator&logoColor=white)](#-two-factor-authentication-2fa)
+A status page and uptime monitor that runs in your own Cloudflare account, on one Worker and one D1 database. It checks your services as often as every minute, alerts you when something breaks, and shows visitors what is up. It is designed to fit Cloudflare's free plan.
 
-A modern, high-performance, serverless service health and API uptime monitoring platform powered by **Cloudflare Workers, Elysia, Web Crypto API, Drizzle ORM, and Cloudflare D1 Database**.
+The status page and admin panel are in Persian (right to left, Jalali dates) and English.
 
-Includes a public status page, Cloudflare-style admin dashboard UI, 2FA Authenticator protection, Globalping multi-region testing, Heartbeat passive cron monitoring, retry failure thresholds, customizable alert templates, active incident banners, SLA performance CSV exports, and automated Telegram backups.
+## Features
 
----
+**Checks**
+- HTTP with expected status, keyword and custom headers
+- TCP ports and DNS records (A, AAAA, CNAME, MX, TXT, NS)
+- HTTP or ping from chosen regions through [Globalping](https://globalping.io)
+- Heartbeats for cron jobs and scripts, which call `/api/heartbeat/<token>`
+- TLS certificate expiry warnings 14, 7, 3 and 1 days ahead
+- An interval of 1, 2, 3, 5 or 10 minutes, and a number of failed checks before an alert
 
-## ⚡ Key Features
+**Status page**
+- Uptime for 24 hours, 7 days and 30 days, with a page for each service
+- Nested groups, and a logo and country flag for each service
+- Announcements with a timeline of updates and the services they affect
+- Scheduled maintenance
+- Browser notifications for visitors, an RSS feed and SVG badges
+- Your own name, logo, color, CSS and JavaScript
 
-- **🎨 Cloudflare-Style Admin Dashboard**: Sleek vertical left sidebar navigation layout matching Cloudflare's enterprise design system with neutral Charcoal Gray dark mode and breadcrumb navigation.
-- **🔐 Two-Factor Authentication (RFC 6238 Web Crypto TOTP)**: Full TOTP Authenticator app support (Google Authenticator, Authy, 1Password, Bitwarden) with QR code setup modal and 2-step login verification built using native `crypto.subtle`.
-- **⏱️ Failure Retry Thresholds (`maxRetries`)**: Eliminate false positive alerts! Outage alerts only trigger after *N* consecutive failed checks (e.g. 10 retries). Recovers immediately on the 1st healthy check.
-- **💓 Heartbeat Passive Monitoring**: Monitor background cron jobs, server scripts, and microservices via unique passive ping URLs (`/api/heartbeat/:token`).
-- **🌍 Globalping Multi-Region Testing**: Run HTTP/Ping checks directly from Cloudflare Workers edge nodes or remotely from specific global regions (EU, US, DE, Asia).
-- **🔒 Configurable Hidden Admin Route**: Set custom admin panel routes in `wrangler.toml` (e.g., `ADMIN_PANEL_PATH = "/manage-x7k9"`). Unconfigured `/admin` routes return `404 Not Found`.
-- **💾 Automated Telegram System Backups**: Schedule automated JSON system backups sent as document attachments to a dedicated Telegram Bot & Chat ID (`autoBackupBotToken`, `autoBackupChatId`).
-- **📢 Active Incident Banners**: Publish active incident/maintenance notices displayed directly on the public status page.
-- **📊 SLA Performance Exports**: One-click export of system SLA performance data into CSV format.
-- **🎨 Custom CSS & JS Injection**: Inject custom stylesheets or analytics scripts into your public status page.
-- **⚡ 1-Click Client-Side Auto-Installer (`monitorflare-installer`)**: Standalone 100% browser client-side React SPA installer tool for zero-config Cloudflare D1 provisioning and deployment.
+**Alerts**
+- Telegram, Slack, Discord, a JSON webhook, and browser push
+- Editable message templates and repeated "still down" reminders
 
----
+**Admin panel**
+- Hidden behind a path you choose at installation; `/admin` answers 404
+- Passkeys and authenticator app codes as a second sign-in step
+- JSON backup and restore, scheduled backups to Telegram, and an SLA report in CSV
+- Updates installed from the panel, by hand or automatically
 
-## 🔐 Two-Factor Authentication (2FA)
+## Install
 
-Protect your master admin panel using standard 6-digit TOTP Authenticator applications:
+### With the installer
 
-1. Open **Admin Dashboard** -> **Security & 2FA** tab.
-2. Click **🔒 Setup & Enable 2FA**.
-3. Scan the generated QR Code with Google Authenticator, Authy, 1Password, or Bitwarden.
-4. Enter the 6-digit verification code to confirm activation.
+[MonitorFlare-installer](https://github.com/s7net/MonitorFlare-installer) sets everything up from the browser: it creates the database, uploads the Worker and turns on the schedule. You need a Cloudflare API token; the installer lists the permissions.
 
----
+### From the command line
 
-## 🚀 Deployment & Installation
+You need Node.js and a Cloudflare account.
 
-### Option A: Standalone 1-Click Web Installer (`monitorflare-installer`)
-Use our 100% browser client-side installer tool [monitorflare-installer](https://github.com/s7net/monitorflare-installer) for zero-CLI deployment directly from your web browser!
+1. Get the code:
 
-```bash
-git clone https://github.com/s7net/monitorflare-installer.git
-cd monitorflare-installer
-npm install
-npm run dev
-```
-
----
-
-### Option B: Manual CLI Deployment
-
-1. **Clone & Install Dependencies**
    ```bash
    git clone https://github.com/s7net/MonitorFlare.git
    cd MonitorFlare
    npm install
+   npx wrangler login
    ```
 
-2. **Create Cloudflare D1 Database**
+2. Create the database and note its `database_id`:
+
    ```bash
    npx wrangler d1 create monitorflare
    ```
-   *Copy the returned `database_id` into your `wrangler.toml`.*
 
-3. **Apply Remote D1 Migrations**
-   ```bash
-   npx wrangler d1 migrations apply monitorflare --remote
+3. Create `wrangler.toml` in the project folder. It is not in the repository, because it holds your own IDs.
+
+   ```toml
+   name = "monitorflare"
+   main = "src/index.ts"
+   compatibility_date = "2024-09-23"
+   compatibility_flags = ["nodejs_compat_v2"]
+
+   [[d1_databases]]
+   binding = "DB"
+   database_name = "monitorflare"
+   database_id = "your-database-id"
+
+   [triggers]
+   crons = ["* * * * *"]
    ```
 
-4. **Set Production Secrets**
-   ```bash
-   wrangler secret put ADMIN_PASSWORD_HASH
-   wrangler secret put SESSION_SECRET
-   wrangler secret put TELEGRAM_BOT_TOKEN
-   wrangler secret put TELEGRAM_CHAT_ID
-   ```
+   Keep the cron at every minute. The check interval is a setting in the panel.
 
-5. **Deploy to Cloudflare Workers**
+4. Create the tables and deploy:
+
    ```bash
+   npm run db:migrate:remote
    npm run deploy
    ```
 
----
+5. Set a first password. Wrangler asks for the value:
 
-## 💻 Environment Variables (`wrangler.toml`)
+   ```bash
+   npx wrangler secret put ADMIN_PASSWORD
+   ```
 
-```toml
-name = "monitorflare"
-main = "src/index.ts"
-compatibility_date = "2024-09-23"
+6. Choose your own panel path. The default, `/manage-x7k9`, is public:
 
-[[d1_databases]]
-binding = "DB"
-database_name = "monitorflare"
-database_id = "your-database-id-here"
+   ```bash
+   npx wrangler d1 execute monitorflare --remote --command "INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_panel_path', '/your-path')"
+   ```
 
-[vars]
-BASE_URL = "https://monitorflare.noc-42f.workers.dev"
-ADMIN_USERNAME = "admin"
-ADMIN_PANEL_PATH = "/manage-x7k9"
+7. Open `https://<your-worker>/your-path` and sign in as `admin`. Then, in the panel:
+   - Change the password under **Security**. The new one is stored in the database as a salted hash and replaces the secret, which you can then delete.
+   - Set the public domain, so links in alerts point to the right place.
 
-[triggers]
-crons = ["* * * * *"] # Executes health checks every 60 seconds
+## Configuration
+
+Nearly everything is set in the admin panel and kept in D1. These Worker secrets are optional:
+
+| Secret | Purpose |
+|---|---|
+| `ADMIN_PASSWORD` | First password, used until one is saved in the panel |
+| `CF_API_TOKEN` | Lets the Worker update itself. Needs the Workers Scripts edit permission |
+| `SESSION_SECRET` | Signs sessions. Without it, a random one is created and kept in D1 |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Fallback bot for alerts when no integration in the panel sends them |
+| `TELEGRAM_BACKUP_CHAT_ID` | Fallback chat for backups |
+
+If you set `SESSION_SECRET` yourself, changing the password does not sign out other sessions.
+
+### Badges and feed
+
+| Address | Content |
+|---|---|
+| `/badge.svg` | State of all services |
+| `/badge/<service id>.svg` | State of one service |
+| `/incidents.rss` | Announcements |
+
+Add `?label=API` to a badge to change its text.
+
+## Update
+
+- **Panel:** open **Updates**. The Worker downloads the latest build from the installer repository and replaces its own code. Data and settings are kept.
+- **Command line:** run `git pull`, `npm install`, `npm run db:migrate:remote` and `npm run deploy`.
+
+Download a backup first. Once you have signed in on a version with salted password hashes (December 2026 or later), older versions cannot read your password.
+
+## Free plan limits
+
+| Cloudflare limit | How MonitorFlare stays under it |
+|---|---|
+| 50 external requests per run | Checks use at most 40. Extra services are split into rounds, so each one is checked less often. The Services page shows this |
+| 100,000 D1 rows written per day | Each minute's results go into one row, which is written to the history every 15 minutes |
+| 5 million D1 rows read per day | Uptime totals are saved, and public answers are reused for 30 seconds |
+| 100,000 requests per day | An open status page makes about one request a minute, and none while its tab is hidden |
+
+Failed checks are also stored one by one, so long outages write more. History is kept for 30 days. If you have the paid Workers plan, select it on the Services page to raise the limit on checks per run.
+
+## Security
+
+- Passwords are stored with salted PBKDF2. After five failed sign-ins, an address is blocked for up to 15 minutes.
+- Cloudflare and Telegram tokens stay on the server; the panel shows only their last four characters.
+- **Backup files contain secrets**, including tokens and the password hash. Store them safely.
+
+## Development
+
+The Worker is in `src/` (Elysia, Drizzle, D1). The interface is in `web/` (React, Cloudflare Kumo) and is built into `src/modules/ui/assets.generated.ts`.
+
+```bash
+npm install
+npm --prefix web install
+npm --prefix web run build
+npm run db:migrate:local
+npm run dev
 ```
 
----
+For a local password, put `ADMIN_PASSWORD=...` in `.dev.vars`.
 
-## 🛡️ License & Author
+Run the tests against a finished build:
 
-Developed with ❤️ by **[s7net](https://github.com/s7net)**. Released under the MIT License.
+```bash
+npx wrangler deploy --dry-run --outdir dist
+node tests/release.mjs dist/index.js
+node tests/budget.mjs
+node tests/outage.mjs
+```
+
+`budget.mjs` and `outage.mjs` need a Node.js version that runs TypeScript files directly, such as 24.
+
+To publish a release, copy `dist/index.js` to `public/worker-bundle.js` in the installer repository. Panels offer it as an update once it is on `main`.
+
+## License
+
+MIT. Made by [s7net](https://github.com/s7net).

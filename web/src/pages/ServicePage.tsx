@@ -26,10 +26,18 @@ const PILL: Record<string, [string, string]> = {
   pending: ['Pending', 'bg-kumo-line'],
 };
 
+/** The header card takes a soft tint of the current status. */
+const CARD: Record<string, string> = {
+  healthy: 'border-[#0a9c63]/25 bg-[#0a9c63]/[0.06]',
+  unhealthy: 'border-[#e5000e]/25 bg-[#e5000e]/[0.06]',
+  maintenance: 'border-kumo-info/30 bg-kumo-info/[0.06]',
+  pending: 'border-kumo-line',
+};
+
 function StatusPill({ status }: { status?: Service['lastStatus'] }) {
   const [label, dot] = PILL[status ?? 'pending'] ?? PILL.pending;
   return (
-    <span dir="auto" className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-kumo-fill/60 px-3 text-sm font-semibold sm:h-11 sm:gap-2.5 sm:px-5 sm:text-base">
+    <span dir="auto" className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-kumo-base/70 px-3 text-sm font-semibold sm:h-11 sm:gap-2.5 sm:px-5 sm:text-base">
       <span aria-hidden className={`size-3 rounded-full ${dot}`} />{t(label)}
     </span>
   );
@@ -90,17 +98,17 @@ export function ServicePage() {
         ) : (
           <>
             {/* Service names are usually English, so the header keeps left-to-right order in Persian too. */}
-            <div dir="ltr" className="grid gap-2 rounded-xl border border-kumo-line p-4 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
+            <div dir="ltr" className={`flex items-center justify-between gap-4 rounded-xl border p-4 sm:p-6 ${CARD[service.lastStatus ?? 'pending'] ?? CARD.pending}`}>
+              <div className="grid min-w-0 gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                   <Identity settings={settings} service={service} />
-                  <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight sm:text-4xl">{service.name}</h1>
-                  {service.groupName && <span className="rounded-md bg-kumo-fill px-2.5 py-1 text-sm font-medium text-kumo-default">{service.groupName}</span>}
+                  <h1 className="min-w-0 break-words text-2xl font-semibold leading-tight tracking-tight sm:text-4xl">{service.name}</h1>
+                  {service.groupName && <span className="rounded-md bg-kumo-base/70 px-2.5 py-1 text-sm font-medium text-kumo-default">{service.groupName}</span>}
                 </div>
-                <StatusPill status={service.lastStatus} />
+                {service.displayUrl && <p className="max-w-full truncate font-mono text-sm text-kumo-subtle sm:text-base">{service.displayUrl}</p>}
+                <p dir="auto" className="justify-self-start text-sm text-kumo-subtle sm:text-base">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</p>
               </div>
-              {service.displayUrl && <p className="max-w-full truncate font-mono text-sm text-kumo-subtle sm:text-base">{service.displayUrl}</p>}
-              <p dir="auto" className="justify-self-start text-sm text-kumo-subtle sm:text-base">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</p>
+              <StatusPill status={service.lastStatus} />
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">

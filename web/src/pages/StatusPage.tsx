@@ -184,7 +184,8 @@ export function StatusPage() {
                     </h1>
                   </div>
                   <div className="ps-6">
-                    <Connection updated={updatedAt} failed={failed} />
+                    <Connection updated={updatedAt} failed={failed}
+                      checked={services.reduce<string | null>((m, s) => s.lastCheckedAt && (!m || s.lastCheckedAt > m) ? s.lastCheckedAt : m, null)} />
                   </div>
                 </div>
               </OverallUptime>

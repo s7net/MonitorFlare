@@ -299,6 +299,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
           displayUrl: s.showUrl ? s.url : undefined,
           lastStatus: s.lastStatus === 'maintenance' ? 'maintenance' : check?.status ?? s.lastStatus,
           latency: s.checkType !== 'heartbeat' && check?.status === 'healthy' ? check.responseTime : null,
+          lastCheckedAt: s.checkType === 'heartbeat' ? s.lastCheckedAt : check?.at ?? s.lastCheckedAt,
         };
       });
     }

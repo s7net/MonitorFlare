@@ -76,6 +76,7 @@ try {
   };
   assert.equal((await json('/version')).build, build);
   assert.equal((await json('/services?summary=1'))[0].latency, 48);
+  assert.ok((await json('/services?summary=1'))[0].lastCheckedAt, 'summary carries the last check time');
   assert.deepEqual(await json('/incidents/history'), []);
   assert.equal((await json('/services/s/hourly')).reduce((n,r) => n+r.down, 0), 1);
   for (const [days, slots, total] of [[1,96,3],[7,84,4],[30,90,5]]) {

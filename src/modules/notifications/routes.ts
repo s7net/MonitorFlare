@@ -151,7 +151,10 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
       } else if (notification.type === 'webpush') {
         const result = await WebPushProvider.send((store as unknown as Env).DB, notification.config as any,
           { title: '🧪 MonitorFlare', body: 'اعلان آزمایشی: اعلان مرورگر درست کار می‌کند.', url: baseUrl }, vapidSubject(baseUrl));
-        if (result === 'gone') return ResponseHelper.error('This browser is no longer subscribed', 410);
+        if (result === 'gone') {
+          await notificationRepository.deleteNotification(notification.id);
+          return ResponseHelper.error('This browser is no longer subscribed', 410);
+        }
       } else if (notification.type === 'webhook') {
         const { CustomWebhookProvider } = await import('./providers/webhook');
         await CustomWebhookProvider.send(notification.config?.webhookUrl, notification.config?.secretHeader, 'down', testService, { responseTime: 120, statusCode: 500, error: 'Test Notification' });

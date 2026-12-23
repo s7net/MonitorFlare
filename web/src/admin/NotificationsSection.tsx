@@ -177,24 +177,39 @@ export function NotificationsSection() {
     try {
       await api(`/api/notifications/${n.id}/test`, { method: 'POST' });
       toast.success(t('Test notification sent'), isFa ? `${t(KINDS[n.type])} را بررسی کنید.` : `Check your ${KINDS[n.type]}.`);
-    } catch (err) {
-      toast.error(t('Test failed'), errorMessage(err));
+    } catch (err: any) {
+      if (err?.status === 410) {
+        // The browser dropped the subscription (permission removed or site data cleared); the row is gone.
+        toast.error(t('This browser is no longer subscribed'), t('It was removed from the list. Turn alerts on again to get them.'));
+        if (n.config.label === browserLabel()) setPushLost(true);
+        load();
+      } else {
+        toast.error(t('Test failed'), errorMessage(err));
+      }
     } finally {
       setTesting(null);
     }
   };
 
   const [subscribing, setSubscribing] = useState(false);
+  const [pushLost, setPushLost] = useState(false);
+  // This browser was subscribed but its notification permission is gone: offer to turn it back on.
+  useEffect(() => {
+    if (!items || !pushSupported()) return;
+    const listed = items.some((n) => n.type === 'webpush' && n.config.label === browserLabel());
+    if (listed && Notification.permission !== 'granted') setPushLost(true);
+  }, [items]);
   const subscribe = async () => {
     setSubscribing(true);
     try {
-      if (await Notification.requestPermission() !== 'granted') throw new Error(t('Notifications are blocked for this site in the browser settings.'));
+      if (await Notification.requestPermission() !== 'granted') throw new Error(t('Notifications are blocked for this site. Click the icon next to the address bar, set Notifications to Allow, then try again.'));
       const reg = await navigator.serviceWorker.register('/push-sw.js');
       await navigator.serviceWorker.ready;
       const { publicKey } = await api<{ publicKey: string }>('/api/push/key');
       const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
       await api('/api/push/subscribe', { method: 'POST', json: { subscription: sub.toJSON(), label: browserLabel() } });
+      setPushLost(false);
       toast.success(t('Browser push turned on'), t('This browser now gets an alert when a service goes down or comes back.'));
       load();
     } catch (err) {
@@ -224,6 +239,15 @@ export function NotificationsSection() {
           <Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Add integration')}</Button>
         </div>}
       />
+      {pushLost && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-kumo-line bg-kumo-fill/40 px-4 py-3">
+          <div className="grid gap-0.5">
+            <Text bold>{t('Alerts in this browser are off')}</Text>
+            <Text variant="secondary" size="sm">{t('Notification permission for this site was removed. Allow it again to keep getting alerts here.')}</Text>
+          </div>
+          <Button variant="primary" icon={<BrowserIcon />} loading={subscribing} onClick={subscribe}>{t('Turn on again')}</Button>
+        </div>
+      )}
       {items === null ? (
         <div className="flex justify-center py-20"><Loader /></div>
       ) : items.length === 0 ? (

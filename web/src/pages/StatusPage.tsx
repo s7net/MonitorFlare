@@ -14,7 +14,7 @@ const brandOf = (s: { brandName: string; brandNameFa?: string }) => (isFa && s.b
 const TOOL = 'grid size-8 place-items-center rounded-md text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default aria-[current=page]:text-kumo-default focus-visible:outline-2';
 
 /** The public pages share one centered column. */
-export const COLUMN = 'mx-auto w-full max-w-4xl px-4 sm:px-6';
+export const COLUMN = 'mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8';
 
 const overview = boot.view === 'status';
 const incidentPage = boot.view === 'incidents';

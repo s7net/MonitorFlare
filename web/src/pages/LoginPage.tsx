@@ -83,7 +83,7 @@ export function LoginPage() {
             <LayerCard.Primary className="grid gap-4 px-5 py-4">
               {error && <Banner variant="error" size="sm" icon={<WarningCircleIcon weight="fill" />} description={error} />}
               {step?.options && (
-                <Button type="button" variant="primary" loading={busy} onClick={() => submit()}>Use passkey</Button>
+                <Button type="button" variant="primary" className="w-full justify-center" loading={busy} onClick={() => submit()}>Use passkey</Button>
               )}
               {step ? step.totp && (
                 <Input
@@ -107,11 +107,11 @@ export function LoginPage() {
                   />
                 </>
               )}
-              {(!step || step.totp) && <Button type="submit" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={step ? code.length !== 6 : !username || !password}>
+              {(!step || step.totp) && <Button type="submit" className="w-full justify-center" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={step ? code.length !== 6 : !username || !password}>
                 {step ? 'Verify code' : 'Sign in'}
               </Button>}
               {step && (
-                <Button type="button" variant="ghost" disabled={busy} onClick={reset}>
+                <Button type="button" variant="ghost" className="w-full justify-center" disabled={busy} onClick={reset}>
                   Back to sign in
                 </Button>
               )}

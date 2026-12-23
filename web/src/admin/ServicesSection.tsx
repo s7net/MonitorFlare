@@ -461,6 +461,8 @@ function SslLine({ status, onCheck }: { status?: SslStatus; onCheck: () => Promi
   );
 }
 
+const checkEvery = (m: number) => isFa ? (m === 1 ? 'چک هر دقیقه' : `چک هر ${num(m)} دقیقه`) : (m === 1 ? 'Check every minute' : `Check every ${m} minutes`);
+
 export function ServicesSection({ settings, save }: { settings: Settings; save: (patch: Partial<Settings>, message?: string) => Promise<boolean> }) {
   const toast = useToast();
   const [moving, setMoving] = useState(false);
@@ -608,9 +610,12 @@ export function ServicesSection({ settings, save }: { settings: Settings; save: 
     <>
       <PageHeader
         title={t('Services')}
-        description={t('HTTP, TCP, ping and heartbeat monitors. Checks run every minute.')}
+        description={t('HTTP, TCP, ping and heartbeat monitors.')}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Select aria-label={t('Check every')} className="w-44" value={String(settings.checkInterval || 1)}
+              items={Object.fromEntries([1, 2, 3, 5, 10].map((m) => [String(m), checkEvery(m)]))}
+              onValueChange={(v) => void save({ checkInterval: Number(v) }, t('Check interval saved'))} />
             <Button icon={<DownloadSimpleIcon />} onClick={() => (location.href = '/api/admin/export/csv')}>
               {t('Export SLA report')}
             </Button>

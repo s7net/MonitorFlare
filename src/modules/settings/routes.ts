@@ -35,6 +35,9 @@ function normalizeDomain(value: unknown): string {
   return url.origin;
 }
 
+// Minutes between checks. Each check writes one D1 row per service, so 1 minute uses 1,440 writes per service a day.
+const CHECK_INTERVALS = [1, 2, 3, 5, 10];
+
 function writable(body: unknown) {
   const copy: any = { ...((body as object) || {}) };
   for (const key of PROTECTED) delete copy[key];
@@ -42,6 +45,7 @@ function writable(body: unknown) {
   delete copy.groupParents;
   delete copy.serviceOrder;
   if ('baseUrl' in copy) copy.baseUrl = normalizeDomain(copy.baseUrl);
+  if ('checkInterval' in copy) copy.checkInterval = CHECK_INTERVALS.includes(Number(copy.checkInterval)) ? Number(copy.checkInterval) : 1;
   return copy;
 }
 

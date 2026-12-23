@@ -39,7 +39,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
 📊 *Details:* Status: \`{{status_code}}\` | Latency: \`{{response_time}}ms\`
 🕐 *Time:* \`{{time}}\``,
 
-  checkInterval: 5,
+  checkInterval: 1,
   autoBackupTelegram: false,
   autoBackupIntervalDays: 1,
   autoBackupBotToken: '',
@@ -74,7 +74,7 @@ export class SettingsRepository {
         brandColor: map.get('brand_color') ?? DEFAULT_SETTINGS.brandColor,
         downTemplate: map.get('down_template') ?? DEFAULT_SETTINGS.downTemplate,
         recoveryTemplate: map.get('recovery_template') ?? DEFAULT_SETTINGS.recoveryTemplate,
-        checkInterval: parseInt(map.get('check_interval') || '5', 10),
+        checkInterval: parseInt(map.get('check_interval') || '1', 10) || 1,
         autoBackupTelegram: map.get('auto_backup_telegram') === 'true' || map.get('auto_backup_telegram') === '1',
         autoBackupIntervalDays: parseFloat(map.get('auto_backup_interval_days') || '1'),
         autoBackupBotToken: map.get('auto_backup_bot_token') || '',

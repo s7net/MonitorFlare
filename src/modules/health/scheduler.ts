@@ -37,7 +37,10 @@ export class HealthScheduler {
     const writes: D1PreparedStatement[] = [];
     const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance, writes);
 
-    const services = (await monitoringRepo.getAllServices()).filter(s => !s.paused);
+    // The cron fires every minute; checking every N minutes divides D1 writes by N.
+    const every = Math.max(1, settings.checkInterval || 1);
+    const due = Math.floor(Date.now() / 60_000) % every === 0;
+    const services = due ? (await monitoringRepo.getAllServices()).filter(s => !s.paused) : [];
     console.log(`[CRON] Checking ${services.length} service(s)...`);
 
     // allSettled: one failing check must not drop the others' batched writes.

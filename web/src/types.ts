@@ -69,7 +69,7 @@ export interface Incident {
   affected?: { id: string; name: string }[];
 }
 
-export type IncidentStage = 'investigating' | 'identified' | 'monitoring' | 'resolved';
+export type IncidentStage = 'investigating' | 'identified' | 'partial' | 'monitoring' | 'resolved';
 
 export interface IncidentUpdate {
   id: string;

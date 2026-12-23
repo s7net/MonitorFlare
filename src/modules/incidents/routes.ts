@@ -61,6 +61,26 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
     return { success: true };
   })
 
+  // Admin: correct an update already on the timeline.
+  .put('/incidents/:id/updates/:updateId', async ({ headers, params, body, incidentsRepo, authService, timeline }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { status, message } = (body ?? {}) as { status?: string; message?: string };
+    if (!STAGES.includes(status as Stage)) return ResponseHelper.error('Choose a status for the update', 400);
+    if (!message?.trim()) return ResponseHelper.error('Write what changed', 400);
+    const found = await incidentsRepo.getIncident(params.id);
+    if (!found) return ResponseHelper.error('Incident not found', 404);
+    const [incident] = await timeline.attach([found]);
+    const update = incident.updates.find((u) => u.id === params.updateId);
+    if (!update) return ResponseHelper.error('Update not found', 404);
+    // An incident from before timelines has no stored rows yet; store its one entry with the new text.
+    const write = update.id === incident.id
+      ? timeline.add(incident.id, status as Stage, message.trim(), new Date(incident.startAt))
+      : timeline.change(incident.id, update.id, status as Stage, message.trim());
+    const latest = incident.updates[incident.updates.length - 1].id === update.id;
+    await timeline.run([write, ...(latest ? [timeline.setEnd(incident.id, status as Stage, update.createdAt)] : [])]);
+    return { success: true };
+  })
+
   // Admin: Create incident banner
   .post('/incidents', async ({ headers, body, incidentsRepo, authService, timeline }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);

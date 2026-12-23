@@ -98,15 +98,19 @@ h1, h2, .mf-display { font-weight: 700; letter-spacing: 0; }
 /* Admin, Vercel-like: soft grey sidebar, near-black primary buttons, flat cards. */
 .mf-admin aside > div:first-child { background: #fafafa; }
 [data-mode="dark"] .mf-admin aside > div:first-child { background: #0a0a0a; }
-.mf-admin button[class*="emphasis-bg"] { background: #171717 !important; --tw-ring-color: #171717 !important; }
-[data-mode="dark"] .mf-admin button[class*="emphasis-bg"] { background: #ededed !important; --tw-ring-color: #ededed !important; color: #0a0a0a !important; }
+body:has(.mf-admin) button[class*="emphasis-bg"] { background: #171717 !important; --tw-ring-color: #171717 !important; }
+[data-mode="dark"] body:has(.mf-admin) button[class*="emphasis-bg"] { background: #ededed !important; --tw-ring-color: #ededed !important; }
+/* Kumo's !text-white lives in the utilities layer, where a layered !important beats any unlayered rule. */
+@layer utilities {
+  [data-mode="dark"] body:has(.mf-admin) button[class*="emphasis-bg"] { color: #0a0a0a !important; }
+}
 .mf-admin aside a[data-sidebar="menu-button"][data-active="true"] {
   background: color-mix(in srgb, var(--color-kumo-default, currentColor) 7%, transparent);
   font-weight: 500;
 }
 .mf-admin main [class*="shadow-xs"]:not(button) { box-shadow: none; }
 /* Kumo paints the primary button with a gradient layer; flatten it. */
-.mf-admin button[class*="emphasis-bg"] > span[aria-hidden] { display: none; }
+body:has(.mf-admin) button[class*="emphasis-bg"] > span[aria-hidden] { display: none; }
 
 /* Kumo pins the collapsed sidebar to the left; in Persian it belongs on the right. */
 [dir="rtl"] .mf-admin aside > div:first-child {

@@ -106,6 +106,7 @@ const FA: Record<string, string> = {
   'Investigating': 'در حال بررسی',
   'Identified': 'علت پیدا شد',
   'Monitoring': 'زیر نظر',
+  'Partially resolved': 'بخشی برطرف شد',
   'Resolved': 'برطرف شد',
   'Started': 'شروع',
   'Announcements': 'اطلاعیه‌ها',

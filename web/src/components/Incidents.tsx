@@ -8,6 +8,8 @@ import { num } from '../format';
 export const STAGES: Record<IncidentStage, { label: string; badge: 'error' | 'warning' | 'info' | 'success'; bar: string; dot: string; text: string }> = {
   investigating: { label: 'Investigating', badge: 'error', bar: 'border-s-kumo-danger', dot: 'bg-kumo-danger', text: 'text-kumo-danger' },
   identified: { label: 'Identified', badge: 'warning', bar: 'border-s-kumo-warning', dot: 'bg-kumo-warning', text: 'text-kumo-warning' },
+  // Part of the affected infrastructure is fixed, the rest is still being worked on.
+  partial: { label: 'Partially resolved', badge: 'success', bar: 'border-s-[#129578]', dot: 'bg-[#129578]', text: 'text-[#129578]' },
   monitoring: { label: 'Monitoring', badge: 'info', bar: 'border-s-kumo-info', dot: 'bg-kumo-info', text: 'text-kumo-info' },
   resolved: { label: 'Resolved', badge: 'success', bar: 'border-s-kumo-success', dot: 'bg-kumo-success', text: 'text-kumo-success' },
 };
@@ -55,7 +57,7 @@ export function IncidentCard({ incident }: { incident: Incident }) {
 }
 
 /** Status updates, newest first: stage on the side, then the message and when it was posted. */
-export function Timeline({ updates, compact = false }: { updates: IncidentUpdate[]; compact?: boolean }) {
+export function Timeline({ updates, compact = false, onEdit }: { updates: IncidentUpdate[]; compact?: boolean; onEdit?: (u: IncidentUpdate) => void }) {
   const items = [...updates].reverse();
   return (
     <ol className="divide-y divide-kumo-line">
@@ -67,8 +69,9 @@ export function Timeline({ updates, compact = false }: { updates: IncidentUpdate
           </p>
           <div className="grid min-w-0 gap-1.5">
             <p dir="auto" className="whitespace-pre-wrap text-sm leading-6 text-kumo-default">{u.message}</p>
-            <p className="text-xs text-kumo-subtle">
-              {t('Posted')} <time dateTime={u.createdAt}>{timeAgo(u.createdAt)}</time> · {formatTime(u.createdAt)}
+            <p className="flex flex-wrap items-center gap-x-2 text-xs text-kumo-subtle">
+              <span>{t('Posted')} <time dateTime={u.createdAt}>{timeAgo(u.createdAt)}</time> · {formatTime(u.createdAt)}</span>
+              {onEdit && <button type="button" onClick={() => onEdit(u)} className="cursor-pointer font-medium text-kumo-default underline-offset-4 hover:underline">{t('Edit')}</button>}
             </p>
           </div>
         </li>

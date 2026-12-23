@@ -238,6 +238,12 @@ try {
   const page = await json('/incidents/' + incident.id);
   assert.deepEqual(page.updates.map(u => u.status), ['identified', 'resolved']);
   assert.ok(page.endAt);
+  // Correcting the latest update to "partially resolved" rewrites it and reopens the incident.
+  await put('/incidents/' + incident.id + '/updates/' + page.updates[1].id, { status: 'partial', message: 'Half fixed' });
+  const edited = await json('/incidents/' + incident.id);
+  assert.deepEqual(edited.updates.map(u => [u.status, u.message]), [['identified', 'Looking into it'], ['partial', 'Half fixed']]);
+  assert.equal(edited.endAt, null);
+  await assert.rejects(put('/incidents/' + incident.id + '/updates/missing', { status: 'partial', message: 'x' }));
   await put('/incidents/' + incident.id, { isActive: false });
   assert.deepEqual(await json('/incidents'), []);
   assert.equal((await json('/incidents/history'))[0].id, incident.id);

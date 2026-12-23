@@ -1,6 +1,6 @@
 import type { Incident } from '@/shared/types';
 
-export const STAGES = ['investigating', 'identified', 'monitoring', 'resolved'] as const;
+export const STAGES = ['investigating', 'identified', 'partial', 'monitoring', 'resolved'] as const;
 export type Stage = (typeof STAGES)[number];
 
 export interface IncidentUpdate { id: string; status: Stage; message: string; createdAt: Date }
@@ -20,6 +20,12 @@ export class IncidentUpdates {
   setEnd(incidentId: string, status: Stage, at = new Date()): D1PreparedStatement {
     return this.db.prepare('UPDATE incidents SET end_at = ? WHERE id = ?')
       .bind(status === 'resolved' ? Math.floor(at.getTime() / 1000) : null, incidentId);
+  }
+
+  /** Rewrites one update's status and text. */
+  change(incidentId: string, updateId: string, status: Stage, message: string): D1PreparedStatement {
+    return this.db.prepare('UPDATE incident_updates SET status = ?, message = ? WHERE id = ? AND incident_id = ?')
+      .bind(status, message, updateId, incidentId);
   }
 
   remove(incidentId: string): D1PreparedStatement[] {

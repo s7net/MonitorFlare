@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type FormEvent
 import { Badge, Banner, Button, Empty, Input, InputArea, LayerCard, LayerDialog, Loader, Select, Switch, Text } from '@cloudflare/kumo';
 import { CaretDownIcon, CheckIcon, MegaphoneIcon, PlusIcon, PushPinIcon, XIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
-import type { Incident, IncidentStage, Service } from '../types';
+import type { Incident, IncidentStage, IncidentUpdate, Service } from '../types';
 import { AffectedList, STAGES, StageBadge, Timeline } from '../components/Incidents';
 import { formatTime } from '../components/common';
 import { num } from '../format';
@@ -173,14 +173,16 @@ function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | nul
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // The update being corrected; null posts a new one.
+  const [editing, setEditing] = useState<IncidentUpdate | null>(null);
 
-  useEffect(() => {
-    if (incident) {
-      setStage(incident.status);
-      setMessage('');
-      setError('');
-    }
-  }, [incident]);
+  const reset = () => {
+    setEditing(null);
+    if (incident) setStage(incident.status);
+    setMessage('');
+    setError('');
+  };
+  useEffect(() => { if (incident) reset(); }, [incident]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -188,6 +190,13 @@ function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | nul
     setSaving(true);
     setError('');
     try {
+      if (editing) {
+        await api(`/api/incidents/${incident.id}/updates/${editing.id}`, { method: 'PUT', json: { status: stage, message: message.trim() } });
+        toast.success(t('Update edited'));
+        onSaved();
+        onClose();
+        return;
+      }
       await api(`/api/incidents/${incident.id}/updates`, { method: 'POST', json: { status: stage, message: message.trim() } });
       toast.success(isFa ? `«${incident.title}»: ${t(STAGES[stage].label)}` : `${incident.title} marked ${STAGES[stage].label.toLowerCase()}`);
       onSaved();
@@ -202,21 +211,25 @@ function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | nul
   return (
     <LayerDialog.Root open={Boolean(incident)} onOpenChange={(o) => !o && !saving && onClose()}>
       <LayerDialog.Content>
-        <LayerDialog.Title>{t('Post update')}</LayerDialog.Title>
+        <LayerDialog.Title>{t(editing ? 'Edit update' : 'Post update')}</LayerDialog.Title>
         <LayerDialog.Description>{incident?.title}</LayerDialog.Description>
         <LayerDialog.Body>
           <form id="update-form" onSubmit={submit} className="grid gap-4">
             {error && <Banner variant="error" size="sm" description={error} />}
+            {editing && <div className="flex items-center justify-between gap-3 rounded-lg bg-kumo-fill/50 px-3 py-2 text-sm">
+              <span>{t('Editing an earlier update')}</span>
+              <button type="button" onClick={reset} className="cursor-pointer font-medium underline-offset-4 hover:underline">{t('Cancel')}</button>
+            </div>}
             <Select label={t('Status')} value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? stage)} items={tItems(STAGE_ITEMS)} />
             <InputArea label={t('What changed')} required autoResize minRows={3} maxRows={10} value={message} onChange={(e) => setMessage(e.target.value)} />
           </form>
           {incident && <div className="mt-6 grid gap-3 border-t border-kumo-line pt-4">
             <Text bold>{t('Timeline')}</Text>
-            <Timeline compact updates={incident.updates} />
+            <Timeline compact updates={incident.updates} onEdit={(u) => { setEditing(u); setStage(u.status); setMessage(u.message); setError(''); }} />
           </div>}
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel={t('Cancel')}>
-          <LayerDialog.Action type="submit" form="update-form" loading={saving}>{t('Post update')}</LayerDialog.Action>
+          <LayerDialog.Action type="submit" form="update-form" loading={saving}>{t(editing ? 'Save changes' : 'Post update')}</LayerDialog.Action>
         </LayerDialog.Actions>
       </LayerDialog.Content>
     </LayerDialog.Root>

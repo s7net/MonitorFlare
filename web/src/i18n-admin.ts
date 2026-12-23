@@ -35,7 +35,7 @@ export const FA_ADMIN: Record<string, string> = {
   'Its page and timeline are removed from the status page and from this list.': 'صفحه و تایم‌لاین آن از صفحه وضعیت و این فهرست حذف می‌شود.',
   'Delete announcement': 'حذف اطلاعیه', 'Post update': 'ثبت به‌روزرسانی', 'Timeline': 'تایم‌لاین', 'Delete': 'حذف', 'Edit': 'ویرایش',
   'Could not load incidents': 'اطلاعیه‌ها بارگذاری نشد', 'Delete failed': 'حذف ناموفق بود', 'Edit announcement': 'ویرایش اطلاعیه',
-  'New announcement': 'اطلاعیه جدید', 'Save changes': 'ذخیره تغییرات', 'Publish announcement': 'انتشار اطلاعیه',
+  'New announcement': 'اطلاعیه جدید', 'Edit update': 'ویرایش به‌روزرسانی', 'Update edited': 'به‌روزرسانی ویرایش شد', 'Editing an earlier update': 'در حال ویرایش یک به‌روزرسانی قبلی', 'Save changes': 'ذخیره تغییرات', 'Publish announcement': 'انتشار اطلاعیه',
   'Announcement saved': 'اطلاعیه ذخیره شد', 'Announcement published': 'اطلاعیه منتشر شد', 'Info': 'اطلاع', 'Warning': 'هشدار', 'Critical outage': 'قطعی جدی',
   'Database upgrade': 'ارتقای دیتابیس', 'Message': 'پیام', 'Some requests may fail for a few minutes.': 'ممکن است برخی درخواست‌ها چند دقیقه ناموفق باشند.',
   'Starts': 'شروع', 'Ends': 'پایان', 'Planned work: pauses checks and alerts, and tells visitors in advance.': 'کار برنامه‌ریزی‌شده: چک‌ها و هشدارها متوقف می‌شوند و به بازدیدکنندگان از قبل اطلاع داده می‌شود.',

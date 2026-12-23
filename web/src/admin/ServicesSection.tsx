@@ -13,7 +13,7 @@ import {
   Table,
   Text,
 } from '@cloudflare/kumo';
-import { CopyIcon, CrosshairIcon, DotsSixVerticalIcon, EyeIcon, HeartbeatIcon, IdentificationBadgeIcon, SlidersHorizontalIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from '@phosphor-icons/react';
+import { CopyIcon, DotsSixVerticalIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from '@phosphor-icons/react';
 import { groupTree } from '../../../src/shared/groups';
 import { api, errorMessage } from '../api';
 import type { CheckType, Service, Settings, SslStatus } from '../types';
@@ -89,18 +89,15 @@ const toForm = (s: Service): Form => ({
   sslCheck: Boolean(s.sslCheck),
 });
 
-// One titled block of the service form.
-function Part({ icon, title, hint, children }: { icon: ReactNode; title: string; hint?: string; children: ReactNode }) {
+// One settings row of the service form: what it is on one side, its fields on the other.
+function Part({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <section className="grid min-w-0 gap-4 rounded-xl border border-kumo-line p-4">
-      <header className="flex items-center gap-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-kumo-fill text-kumo-subtle">{icon}</span>
-        <div className="grid min-w-0">
-          <h3 className="text-sm font-medium">{title}</h3>
-          {hint && <p className="text-xs text-kumo-subtle">{hint}</p>}
-        </div>
-      </header>
-      {children}
+    <section className="grid min-w-0 gap-4 border-t border-kumo-line py-6 first:border-t-0 first:pt-0 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-8">
+      <div className="grid content-start gap-1">
+        <h3 className="text-sm font-medium">{title}</h3>
+        {hint && <p className="text-[13px] leading-5 text-kumo-subtle">{hint}</p>}
+      </div>
+      <div className="grid min-w-0 content-start gap-4">{children}</div>
     </section>
   );
 }
@@ -227,9 +224,9 @@ function ServiceDialog({
           ? t('Review the target before saving. Custom headers and public URL visibility are reset.')
           : t('A check runs right after you save.')}</LayerDialog.Description>
         <LayerDialog.Body>
-          <form id="service-form" onSubmit={submit} className="grid gap-4">
+          <form id="service-form" onSubmit={submit} className="grid">
             {error && <Banner variant="error" size="sm" description={error} />}
-            <Part icon={<IdentificationBadgeIcon size={18} />} title={t('Identity')} hint={t('How this service appears on the status page')}>
+            <Part title={t('Identity')} hint={t('How this service appears on the status page')}>
               <div className="grid items-start gap-4 md:grid-cols-2">
                 <Input label={t('Name')} required value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={t('Payments API')} />
                 <Select
@@ -242,7 +239,7 @@ function ServiceDialog({
               </div>
             </Part>
 
-            <Part icon={<CrosshairIcon size={18} />} title={t('Target')} hint={t('What is checked, and how')}>
+            <Part title={t('Target')} hint={t('What is checked, and how')}>
               <div className={`grid items-start gap-4 ${form.checkType === 'globalping' || isDns ? 'md:grid-cols-2' : ''}`}>
                 <Select label={t('Check engine')} value={form.checkType}
                   onValueChange={(v) => set('checkType', (v as CheckType) ?? 'direct')} items={tItems(ENGINES)} />
@@ -296,7 +293,7 @@ function ServiceDialog({
             </Part>
 
             {!isHeartbeat && (
-              <Part icon={<HeartbeatIcon size={18} />} title={t('Healthy when')} hint={t('Rules a check must pass, and when to alert')}>
+              <Part title={t('Healthy when')} hint={t('Rules a check must pass, and when to alert')}>
                 <div className="grid items-start gap-4 sm:grid-cols-2">
                   {showHttp && <>
                     <Select label={t('Method')} value={form.method} onValueChange={(v) => set('method', (v as string) ?? 'GET')} items={tItems(METHODS)} />
@@ -321,7 +318,7 @@ function ServiceDialog({
             )}
 
             {showHttp && (
-              <Part icon={<SlidersHorizontalIcon size={18} />} title={t('Request')} hint={t('Sent with every check')}>
+              <Part title={t('Request')} hint={t('Sent with every check')}>
                 <Input label={t('Custom headers (JSON)')} required={false} dir="ltr" value={form.headers}
                   onChange={(e) => set('headers', e.target.value)} placeholder='{"Authorization": "Bearer …"}'
                   error={headersInvalid ? { message: t('Not valid JSON'), match: true } : undefined} />
@@ -329,7 +326,7 @@ function ServiceDialog({
             )}
 
             {!isHeartbeat && (
-              <Part icon={<EyeIcon size={18} />} title={t('Public page')}>
+              <Part title={t('Public page')}>
                 <Checkbox
                   label={isTcp ? t('Show the host and port on the public status page') : isDns ? t('Show the domain on the public status page') : t('Show the URL on the public status page')}
                   checked={form.showUrl}
@@ -423,12 +420,18 @@ export function ServicesSection({ settings }: { settings: Settings }) {
     load();
   }, [load]);
 
+  // Drag a row by its handle. While dragging, the list is shown as it will be after the drop.
+  const [drag, setDrag] = useState<{ id: string; group: string } | null>(null);
+  const [target, setTarget] = useState<{ group: string; index: number } | null>(null);
+
   const groups = new Map<string, Service[]>();
+  const dragged = drag && target ? services?.find(s => s.id === drag.id) : undefined;
   for (const service of services ?? []) {
     const group = service.groupName || '';
     if (!groups.has(group)) groups.set(group, []);
-    groups.get(group)!.push(service);
+    if (service !== dragged) groups.get(group)!.push(service);
   }
+  if (dragged && target) groups.get(target.group)?.splice(target.index, 0, dragged);
 
   const tree = groupTree([...(settings.serviceGroups ?? []), ...[...groups.keys()].filter(Boolean)], settings.groupParents);
   const paths = new Map(tree.order.map(g => [g, tree.paths.get(g)!]));
@@ -441,25 +444,23 @@ export function ServicesSection({ settings }: { settings: Settings }) {
     tables.get(root)!.push({ group, rows });
   }
 
-  // Drag a row by its handle: drop on the top half of a row to go before it, the bottom half to go after.
-  const [drag, setDrag] = useState<{ id: string; group: string } | null>(null);
-  const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
-  async function drop(group: string, rows: Service[], index: number) {
-    const d = drag;
-    setDrag(null);
-    setOver(null);
-    if (!d || moving) return;
-    const order = rows.map(s => s.id).filter(id => id !== d.id);
-    const from = rows.findIndex(s => s.id === d.id);
-    order.splice(from !== -1 && from < index ? index - 1 : index, 0, d.id);
-    if (d.group === group && order.every((id, i) => id === rows[i].id)) return;
+  const endDrag = () => { setDrag(null); setTarget(null); };
+  async function drop() {
+    const d = drag, to = target;
+    if (!d || !to || moving) return endDrag();
+    const order = (groups.get(to.group) ?? []).map(s => s.id);
+    const before = (services ?? []).filter(s => (s.groupName || '') === to.group).map(s => s.id);
+    if (d.group === to.group && order.join() === before.join()) return endDrag();
+    // Keep the previewed order on screen while it saves.
+    setServices([...groups.values()].flat().map(s => s.id === d.id ? { ...s, groupName: to.group || null } : s));
+    endDrag();
     setMoving(true);
     try {
-      await api('/api/admin/service-order', { method: 'PUT', json: { group, order, moved: d.group === group ? undefined : d.id } });
-      await load();
+      await api('/api/admin/service-order', { method: 'PUT', json: { group: to.group, order, moved: d.group === to.group ? undefined : d.id } });
     } catch (err) {
       toast.error(t('Could not reorder services'), errorMessage(err));
     } finally {
+      await load();
       setMoving(false);
     }
   }
@@ -573,24 +574,25 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                         )}
                         {rows.map((s, index) => (
                           <Table.Row key={s.id} draggable={drag?.id === s.id}
-                            className={`${drag?.id === s.id ? 'opacity-40' : ''} ${over?.id === s.id ? (over.after ? 'shadow-[inset_0_-2px_0_var(--color-kumo-brand)]' : 'shadow-[inset_0_2px_0_var(--color-kumo-brand)]') : ''}`}
+                            className={drag?.id === s.id ? 'bg-kumo-fill [&>td]:opacity-50' : ''}
                             onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id); }}
-                            onDragEnd={() => { setDrag(null); setOver(null); }}
+                            onDragEnd={endDrag}
                             onDragOver={(e) => {
                               if (!drag) return;
                               e.preventDefault();
+                              if (s.id === drag.id) return;
                               const r = e.currentTarget.getBoundingClientRect();
-                              const after = e.clientY > r.top + r.height / 2;
-                              if (over?.id !== s.id || over.after !== after) setOver({ id: s.id, after });
+                              const at = rows.filter(x => x.id !== drag.id).indexOf(s) + (e.clientY > r.top + r.height / 2 ? 1 : 0);
+                              if (target?.group !== group || target.index !== at) setTarget({ group, index: at });
                             }}
-                            onDrop={(e) => { e.preventDefault(); drop(group, rows, over?.id === s.id && over.after ? index + 1 : index); }}>
+                            onDrop={(e) => { e.preventDefault(); drop(); }}>
                             <Table.Cell>
                               <div className="grid min-w-0 gap-0.5">
                                 <div className="flex min-w-0 items-center gap-2">
                                   <span role="button" tabIndex={-1} aria-label={`${t('Drag to reorder')} ${s.name}`} title={t('Drag to reorder')}
                                     className={`-ms-1 grid size-7 shrink-0 place-items-center rounded-md text-kumo-subtle hover:bg-kumo-fill ${moving ? 'cursor-wait' : 'cursor-grab active:cursor-grabbing'}`}
                                     onPointerDown={() => !moving && setDrag({ id: s.id, group })}
-                                    onPointerUp={() => setDrag(d => d?.id === s.id && !over ? null : d)}>
+                                    onPointerUp={() => setDrag(d => d?.id === s.id && !target ? null : d)}>
                                     <DotsSixVerticalIcon size={20} weight="bold" />
                                   </span>
                                   <Text bold truncate>{s.name}</Text>

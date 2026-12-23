@@ -141,3 +141,6 @@ body:has(.mf-admin) button[class*="emphasis-bg"] > span[aria-hidden] { display: 
 }
 /* Addresses, numbers and JSON read in a Latin face: Estedad spaces out slashes and colons. */
 input[dir="ltr"], textarea[dir="ltr"] { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* The service form has a label column, so its dialog is wider. */
+@media (min-width: 768px) { [role="dialog"]:has(#service-form) { width: min(48rem, calc(100vw - 2rem)); max-width: none; } }
+#service-form button[aria-haspopup] { width: 100%; justify-content: space-between; }

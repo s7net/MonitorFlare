@@ -70,7 +70,7 @@ export function UptimeBars({ checks, slots = 90 }: { checks: HealthCheck[]; slot
         <button type="button" onClick={() => select(selected === c.id ? undefined : c.id)}
           key={c.id}
           title={`${formatTime(c.timestamp)} · ${c.status} · ${ms(c.responseTime)}${c.error ? ` · ${c.error}` : ''}`}
-          className={`flex-1 rounded-sm ${c.status === 'healthy' ? 'bg-kumo-success' : 'bg-kumo-danger'}`}
+          className={`flex-1 rounded-sm ${c.status === 'healthy' ? 'bg-[#129578]' : 'bg-kumo-danger'}`}
         />
       ))}
     </div>
@@ -94,8 +94,8 @@ export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
   return (
     <div className="grid gap-1.5" dir="ltr">
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-40 w-full" aria-label="Response time chart">
-        <path d={`${line} L${width},${height} L0,${height} Z`} className="fill-kumo-success/10" />
-        <path d={line} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={2} className="stroke-kumo-success" />
+        <path d={`${line} L${width},${height} L0,${height} Z`} className="fill-[#129578]/10" />
+        <path d={line} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={2} className="stroke-[#129578]" />
         {points.map((c, i) =>
           c.status === 'unhealthy' ? <circle key={c.id} cx={x(i)} cy={y(c.responseTime)} r={4} className="fill-kumo-danger" /> : null,
         )}

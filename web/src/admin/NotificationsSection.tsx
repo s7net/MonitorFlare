@@ -116,7 +116,7 @@ function NotificationDialog({
             )}
           </form>
         </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel="Cancel">
+        <LayerDialog.Actions dismissLabel={t('Cancel')}>
           <LayerDialog.Action type="submit" form="notification-form" loading={saving}>
             {notification ? t('Save changes') : t('Add integration')}
           </LayerDialog.Action>

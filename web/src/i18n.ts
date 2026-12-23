@@ -29,6 +29,9 @@ if (typeof document !== 'undefined') {
 /** Persian for an English interface string; English (or anything missing) passes through. */
 export const t = (text: string) => (isFa ? FA[text] ?? FA_ADMIN[text] ?? text : text);
 
+/** Confirmation title for deleting a named item; the name is isolated so mixed scripts read right. */
+export const confirmDelete = (name: string) => isFa ? `«\u2068${name}\u2069» حذف شود؟` : `Delete “\u2068${name}\u2069”?`;
+
 /** Translates the labels of a Select's items, keeping the keys. */
 export const tItems = <K extends string>(items: Record<K, string>) =>
   Object.fromEntries(Object.entries<string>(items).map(([k, v]) => [k, t(v)])) as Record<K, string>;

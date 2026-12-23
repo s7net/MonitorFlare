@@ -7,7 +7,7 @@ import { STAGES, StageBadge, Timeline } from '../components/Incidents';
 import { formatTime } from '../components/common';
 import { num } from '../format';
 import { ConfirmButton, PageHeader, useToast } from './ui';
-import { t, tItems } from '../i18n';
+import { t, tItems, confirmDelete } from '../i18n';
 
 const SEVERITY = { info: 'Info', warning: 'Warning', critical: 'Critical outage' };
 const STAGE_ITEMS = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.label])) as Record<IncidentStage, string>;
@@ -79,7 +79,7 @@ function IncidentDialog({
             <Checkbox label={t('Pin to the status page')} checked={isActive} onCheckedChange={(v) => setIsActive(Boolean(v))} />
           </form>
         </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel="Cancel">
+        <LayerDialog.Actions dismissLabel={t('Cancel')}>
           <LayerDialog.Action type="submit" form="incident-form" loading={saving}>
             {incident ? t('Save changes') : t('Publish announcement')}
           </LayerDialog.Action>
@@ -137,7 +137,7 @@ function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | nul
             <Timeline compact updates={incident.updates} />
           </div>}
         </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel="Cancel">
+        <LayerDialog.Actions dismissLabel={t('Cancel')}>
           <LayerDialog.Action type="submit" form="update-form" loading={saving}>{t('Post update')}</LayerDialog.Action>
         </LayerDialog.Actions>
       </LayerDialog.Content>
@@ -221,7 +221,7 @@ export function IncidentsSection() {
                       <Button size="sm" variant="primary" onClick={() => setUpdating(i)}>{t('Post update')}</Button>
                       <Button size="sm" onClick={() => openDialog(i)}>{t('Edit')}</Button>
                       <ConfirmButton
-                        title={`Delete “${i.title}”?`}
+                        title={confirmDelete(i.title)}
                         description={t('Its page and timeline are removed from the status page and from this list.')}
                         confirmLabel={t('Delete announcement')}
                         onConfirm={() => remove(i)}

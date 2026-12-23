@@ -91,7 +91,7 @@ export function Passkeys({ totp }: { totp: boolean }) {
             <SensitiveInput label={t('Current password')} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} />
           </form>
         </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel="Cancel">
+        <LayerDialog.Actions dismissLabel={t('Cancel')}>
           <LayerDialog.Action type="submit" form="passkey-form" variant={adding ? 'primary' : 'destructive'}
             loading={busy} disabled={!password || (adding && !name.trim())}>
             {adding ? t('Continue') : t('Remove passkey')}

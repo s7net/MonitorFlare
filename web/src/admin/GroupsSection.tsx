@@ -6,7 +6,7 @@ import { api, errorMessage } from '../api';
 import type { Service } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { ConfirmButton, PageHeader, Section, useToast } from './ui';
-import { t, tItems } from '../i18n';
+import { t, tItems, confirmDelete } from '../i18n';
 
 export function GroupsSection({ settings, reload }: SettingsProps) {
   const toast = useToast();
@@ -106,7 +106,7 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
                 <Button size="sm" shape="square" icon={<ArrowDownIcon />} aria-label={`Move ${group} down`}
                   disabled={busy || index === peers.length - 1} onClick={() => move(group, 1)} />
                 <Button size="sm" disabled={busy} onClick={() => start(group)}>{t('Edit')}</Button>
-                <ConfirmButton disabled={busy} title={`Delete ${group}?`} confirmLabel={t('Delete group')}
+                <ConfirmButton disabled={busy} title={confirmDelete(group)} confirmLabel={t('Delete group')}
                   description={t('Direct services will become ungrouped. Subgroups move up one level. Monitoring and history are kept.')}
                   onConfirm={() => change(group, null)}>{t('Delete')}</ConfirmButton>
               </div>

@@ -176,7 +176,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
               <CodeInput value={code} onChange={setCode} />
             </form>
           </LayerDialog.Body>
-          <LayerDialog.Actions dismissLabel="Cancel">
+          <LayerDialog.Actions dismissLabel={t('Cancel')}>
             <LayerDialog.Action type="submit" form="totp-enable" loading={busy} disabled={code.length !== 6}>
               {t('Turn on')}
             </LayerDialog.Action>
@@ -198,7 +198,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
               <CodeInput value={code} onChange={setCode} />
             </form>
           </LayerDialog.Body>
-          <LayerDialog.Actions dismissLabel="Cancel">
+          <LayerDialog.Actions dismissLabel={t('Cancel')}>
             <LayerDialog.Action type="submit" form="totp-disable" variant="destructive" loading={busy} disabled={code.length !== 6}>
               {t('Turn off')}
             </LayerDialog.Action>

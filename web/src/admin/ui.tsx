@@ -65,8 +65,13 @@ export function ConfirmButton({
   size = 'sm',
   variant = 'secondary-destructive',
   disabled,
+  icon,
+  label,
 }: {
   disabled?: boolean;
+  /** With an icon the trigger is a square icon button; `label` names it for screen readers. */
+  icon?: ReactNode;
+  label?: string;
   children: ReactNode;
   title: string;
   description: string;
@@ -79,16 +84,20 @@ export function ConfirmButton({
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <Button size={size} variant={variant} disabled={disabled} onClick={() => setOpen(true)}>
-        {children}
-      </Button>
+      {icon ? (
+        <Button size={size} variant={variant} shape="square" icon={icon} aria-label={label ?? title} title={label ?? title} disabled={disabled} onClick={() => setOpen(true)} />
+      ) : (
+        <Button size={size} variant={variant} disabled={disabled} onClick={() => setOpen(true)}>
+          {children}
+        </Button>
+      )}
       <LayerDialog.Root open={open} onOpenChange={(o) => !busy && setOpen(o)}>
         <LayerDialog.Content size="sm">
           <LayerDialog.Title>{title}</LayerDialog.Title>
           <LayerDialog.Body>
             <Text variant="secondary">{description}</Text>
           </LayerDialog.Body>
-          <LayerDialog.Actions dismissLabel="Cancel">
+          <LayerDialog.Actions dismissLabel={t('Cancel')}>
             <LayerDialog.Action
               variant={variant === 'primary' || variant === 'secondary' ? 'primary' : 'destructive'}
               loading={busy}

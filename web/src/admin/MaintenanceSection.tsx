@@ -5,7 +5,7 @@ import { api, errorMessage } from '../api';
 import type { MaintenanceWindow, Service } from '../types';
 import { formatTime } from '../components/common';
 import { ConfirmButton, PageHeader, useToast } from './ui';
-import { t } from '../i18n';
+import { t, confirmDelete } from '../i18n';
 
 // <input type="datetime-local"> works in local time without a zone; convert to and from ISO.
 const toLocalInput = (iso: string) => {
@@ -119,7 +119,7 @@ function WindowDialog({
             </div>
           </form>
         </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel="Cancel">
+        <LayerDialog.Actions dismissLabel={t('Cancel')}>
           <LayerDialog.Action type="submit" form="maintenance-form" loading={saving}>
             {current ? t('Save changes') : t('Schedule')}
           </LayerDialog.Action>
@@ -228,7 +228,7 @@ export function MaintenanceSection() {
                       <ConfirmButton
                         size="sm"
                         variant="secondary-destructive"
-                        title={`Delete "${w.title}"?`}
+                        title={confirmDelete(w.title)}
                         description={t('Checks and alerts resume right away if it is in progress.')}
                         confirmLabel={t('Delete')}
                         onConfirm={() => remove(w)}

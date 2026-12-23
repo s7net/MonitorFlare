@@ -13,14 +13,14 @@ import {
   Table,
   Text,
 } from '@cloudflare/kumo';
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon, PauseIcon, PlayIcon, DownloadSimpleIcon, FlaskIcon, PlusIcon, PulseIcon } from '@phosphor-icons/react';
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from '@phosphor-icons/react';
 import { groupTree } from '../../../src/shared/groups';
 import { api, errorMessage } from '../api';
 import type { CheckType, Service, Settings, SslStatus } from '../types';
 import { StatusBadge, timeAgo } from '../components/common';
 import { ConfirmButton, PageHeader, toInt, useToast } from './ui';
 import { TestResult, type CheckResult } from './TesterSection';
-import { t, tItems } from '../i18n';
+import { t, tItems, confirmDelete, isFa } from '../i18n';
 
 export const ENGINES: Record<CheckType, string> = {
   direct: 'Direct from Worker',
@@ -367,7 +367,7 @@ function ServiceDialog({
           {service && <div className="mt-5 grid gap-3 border-t border-kumo-line pt-4">
             <Text bold size="sm">{t('Monitoring history')}</Text>
             <div className="flex flex-wrap gap-2">
-              <ConfirmButton title={`Remove monitoring limit errors for ${service.name}?`}
+              <ConfirmButton title={isFa ? `خطاهای محدودیت پایش ${service.name} حذف شود؟` : `Remove monitoring limit errors for ${service.name}?`}
                 description={t('Only Globalping API rate limits and Worker subrequest limit errors will be deleted. Responses from the target are kept. This cannot be undone.')}
                 confirmLabel={t('Remove quota errors')} onConfirm={() => clearHistory('quota')}>
                 {t('Remove monitoring limit errors')}
@@ -380,7 +380,7 @@ function ServiceDialog({
             </div>
           </div>}
         </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel="Cancel">
+        <LayerDialog.Actions dismissLabel={t('Cancel')}>
           <LayerDialog.Action type="submit" form="service-form" loading={saving} disabled={headersInvalid}>
             {service ? t('Save changes') : t('Add service')}
           </LayerDialog.Action>
@@ -549,14 +549,14 @@ export function ServicesSection({ settings }: { settings: Settings }) {
               </h2>
               <LayerCard className="overflow-x-auto p-0">
                 {/* Fixed widths so the columns line up across every group's table. */}
-                <Table className="w-full min-w-[960px] table-fixed">
+                <Table className="w-full min-w-[820px] table-fixed">
                   <colgroup>
                     <col />
                     <col className="w-28" />
                     <col className="w-28" />
                     <col className="w-28" />
                     <col className="w-40" />
-                    <col className="w-80" />
+                    <col className="w-60" />
                   </colgroup>
                   <Table.Header>
                     <Table.Row>
@@ -617,9 +617,12 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                                   disabled={toggling} onClick={() => toggleMonitoring(s)} />
                                 <Button size="sm" shape="square" icon={<CopyIcon />} title={t('Clone service')}
                                   aria-label={`Clone ${s.name}`} onClick={() => openDialog(null, s)} />
-                                <Button size="sm" onClick={() => openDialog(s)}>{t('Edit')}</Button>
+                                <Button size="sm" shape="square" icon={<PencilSimpleIcon />} title={t('Edit')}
+                                  aria-label={`${t('Edit')} ${s.name}`} onClick={() => openDialog(s)} />
                                 <ConfirmButton
-                                  title={`Delete ${s.name}?`}
+                                  icon={<TrashIcon />}
+                                  label={`${t('Delete')} ${s.name}`}
+                                  title={confirmDelete(s.name)}
                                   description={t('Monitoring stops and the service leaves the status page. This cannot be undone.')}
                                   confirmLabel={t('Delete service')}
                                   onConfirm={() => remove(s)}

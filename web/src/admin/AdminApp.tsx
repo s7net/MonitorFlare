@@ -66,6 +66,28 @@ const navGroup = (group: string) => (isFa && group === 'Monitoring' ? 'پایش'
 const WIDE = new Set(['services', 'groups', 'incidents', 'maintenance']);
 const sectionFromHash = () => SECTIONS.find((s) => `#${s.id}` === location.hash)?.id ?? 'services';
 
+let audio: AudioContext | undefined;
+// Browsers only allow sound after a click on the page, so the context is unlocked on the first one.
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => { audio ??= new AudioContext(); void audio.resume(); }, { once: true });
+
+/** Two short tones for an outage, one for anything else. */
+function beep(urgent: boolean) {
+  if (!audio) return;
+  const tones = urgent ? [880, 660] : [660];
+  tones.forEach((freq, i) => {
+    const at = audio!.currentTime + i * 0.22;
+    const osc = audio!.createOscillator();
+    const gain = audio!.createGain();
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.25, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+    osc.connect(gain).connect(audio!.destination);
+    osc.start(at);
+    osc.stop(at + 0.21);
+  });
+}
+
 export function AdminApp() {
   const toast = useToast();
   const [active, setActive] = useState(sectionFromHash);
@@ -90,6 +112,15 @@ export function AdminApp() {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // An alert pushed while the panel is open beeps here too: macOS often shows browser pushes silently.
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    const onMessage = (e: MessageEvent) => { if (e.data?.type === 'mf-push') beep(Boolean(e.data.urgent)); };
+    sw.addEventListener('message', onMessage);
+    return () => sw.removeEventListener('message', onMessage);
+  }, []);
 
   // Tab title names the open section first, so it stays readable when the tab is narrow.
   useEffect(() => {

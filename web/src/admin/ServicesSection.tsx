@@ -547,7 +547,16 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                 {root || 'Ungrouped'} <span className="text-sm text-kumo-subtle">· {blocks.reduce((n, b) => n + b.rows.length, 0)}</span>
               </h2>
               <LayerCard className="overflow-x-auto p-0">
-                <Table>
+                {/* Fixed widths so the columns line up across every group's table. */}
+                <Table className="min-w-[960px] table-fixed">
+                  <colgroup>
+                    <col />
+                    <col className="w-28" />
+                    <col className="w-28" />
+                    <col className="w-28" />
+                    <col className="w-40" />
+                    <col className="w-80" />
+                  </colgroup>
                   <Table.Header>
                     <Table.Row>
                       <Table.Head>Service</Table.Head>
@@ -571,9 +580,9 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                         )}
                         {rows.map((s, index) => (
                           <Table.Row key={s.id}>
-                            <Table.Cell className="max-w-xs">
-                              <div className="grid gap-0.5">
-                                <div className="flex items-center gap-2">
+                            <Table.Cell>
+                              <div className="grid min-w-0 gap-0.5">
+                                <div className="flex min-w-0 items-center gap-2">
                                   <Text bold truncate>{s.name}</Text>
                                 </div>
                                 <Text variant="mono-secondary" truncate>

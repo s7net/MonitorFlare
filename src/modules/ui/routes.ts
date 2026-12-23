@@ -11,6 +11,20 @@ import { BUILD_ID } from '@/version.generated';
 
 type View = 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'login' | 'admin';
 
+// While Cloudflare rolls out an update, a new page can still get the previous build's script or styles, which
+// browsers then keep for a year. The page checks what it got, and once the right files answer it reloads, one time.
+const HEAL = `addEventListener('load', async () => {
+  const v = '${UI_VERSION}', key = 'mf-ui-' + v;
+  if (window.__MF_UI__ === v && getComputedStyle(document.documentElement).getPropertyValue('--mf-ui').includes(v)) return;
+  try { if (sessionStorage.getItem(key)) return; } catch (e) { return; }
+  for (let i = 0; i < 30; i++) {
+    const fresh = await Promise.all(['js', 'css'].map((ext) => fetch('/_app/app.' + ext + '?v=' + v, { cache: 'reload' })
+      .then(async (r) => { await r.arrayBuffer(); return r.headers.get('x-mf-ui') === v; }).catch(() => false)));
+    if (fresh.every(Boolean)) { sessionStorage.setItem(key, '1'); location.reload(); return; }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+});`;
+
 // The UI is a React app (web/) embedded as strings; every page is the same shell with a boot payload.
 function shell(view: View, adminPath: string, title: string, id?: string) {
   const boot = JSON.stringify({ view, adminPath, [view === 'incident' ? 'incidentId' : 'serviceId']: id, build: BUILD_ID }).replace(/</g, '\\u003c');
@@ -21,7 +35,7 @@ function shell(view: View, adminPath: string, title: string, id?: string) {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${title}</title>
 <link rel="stylesheet" href="/_app/app.css?v=${UI_VERSION}" />${view !== 'admin' && view !== 'login' ? '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
-<script>window.__MF__=${boot};</script>
+<script>window.__MF__=${boot};${HEAL}</script>
 <script type="module" src="/_app/app.js?v=${UI_VERSION}"></script>
 </head>
 <body><div id="root"></div></body>
@@ -52,8 +66,10 @@ self.addEventListener('notificationclick', (event) => {
 });
 `;
 
-const asset = (body: string, type: string) =>
-  new Response(body, { headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable' } });
+// Only a request for this build's own version may be cached; see HEAL.
+const asset = (body: string, type: string, version: unknown) =>
+  new Response(body, { headers: { 'Content-Type': type, 'X-MF-UI': UI_VERSION,
+    'Cache-Control': version === UI_VERSION ? 'public, max-age=31536000, immutable' : 'no-store' } });
 
 const svgResponse = (svg: string) =>
   new Response(svg, { headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=60' } });
@@ -61,8 +77,8 @@ const svgResponse = (svg: string) =>
 const redirect = (location: string) => new Response(null, { status: 302, headers: { Location: location } });
 
 export const uiRoutes = new Elysia({ aot: false })
-  .get('/_app/app.js', () => asset(UI_JS, 'text/javascript; charset=utf-8'))
-  .get('/_app/app.css', () => asset(UI_CSS, 'text/css; charset=utf-8'))
+  .get('/_app/app.js', ({ query }) => asset(`window.__MF_UI__='${UI_VERSION}';${UI_JS}`, 'text/javascript; charset=utf-8', query.v))
+  .get('/_app/app.css', ({ query }) => asset(`${UI_CSS}\n:root{--mf-ui:'${UI_VERSION}'}`, 'text/css; charset=utf-8', query.v))
   // Shows browser push alerts; served from the root so its scope covers the whole site.
   .get('/push-sw.js', () => new Response(PUSH_SW, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } }))
 

@@ -447,6 +447,15 @@ try {
   assert.equal((await fetch('/incidents/' + incident.id)).status, 200);
   await json('/incidents/' + incident.id, { method: 'DELETE', headers });
   assert.equal((await fetch('/api/incidents/' + incident.id)).status, 404);
+  // Page files are cached for good only under their own build's version.
+  const ui = (await (await fetch('/')).text()).match(/app\.css\?v=(\w+)/)[1];
+  for (const file of ['app.js', 'app.css']) {
+    const own = await fetch('/_app/' + file + '?v=' + ui);
+    assert.ok(own.headers.get('cache-control').includes('immutable'));
+    assert.equal(own.headers.get('x-mf-ui'), ui);
+    assert.ok((await own.text()).includes(ui));
+    assert.equal((await fetch('/_app/' + file + '?v=newer')).headers.get('cache-control'), 'no-store');
+  }
   await put('/admin/settings', { baseUrl: 'Status.Example.com/' });
   assert.equal((await admin()).baseUrl, 'https://status.example.com');
   assert.equal((await admin()).cfWorkerName, 'test');

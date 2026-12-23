@@ -91,7 +91,7 @@ export const uiRoutes = new Elysia({ aot: false })
       authService.adminUsername = settings.adminUsername || 'admin';
       const isAdmin = await authService.verifyCookie(headers.cookie);
       if (cleanPath === loginPath) return isAdmin ? redirect(adminPath) : shell('login', adminPath, 'Sign in');
-      return isAdmin ? shell('admin', adminPath, `Admin · ${title}`) : redirect(loginPath);
+      return isAdmin ? shell('admin', adminPath, title) : redirect(loginPath);
     }
 
     if (cleanPath === '/uptime') return shell('uptime', adminPath, title);

@@ -91,6 +91,23 @@ export function AdminApp() {
     reload();
   }, [reload]);
 
+  // Tab title names the open section first, so it stays readable when the tab is narrow.
+  useEffect(() => {
+    const brand = (settings && ((isFa && settings.brandNameFa?.trim()) || settings.brandName)) || 'MonitorFlare';
+    const section = SECTIONS.find((s) => s.id === active);
+    document.title = `${section ? t(section.label) : t('Admin')} · ${brand}`;
+  }, [settings, active]);
+
+  useEffect(() => {
+    const icon = settings?.faviconUrl || settings?.brandLogoUrl;
+    if (!icon) return;
+    const link = document.createElement('link');
+    link.rel = 'icon';
+    link.href = icon;
+    document.head.appendChild(link);
+    return () => link.remove();
+  }, [settings?.faviconUrl, settings?.brandLogoUrl]);
+
   const save = useCallback(
     async (patch: Partial<Settings>, successMessage = t('Settings saved')) => {
       try {

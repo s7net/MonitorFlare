@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Banner, Empty, Loader } from '@cloudflare/kumo';
 import { IncidentCard } from '../components/Incidents';
-import { ClockCounterClockwiseIcon, MegaphoneIcon, PulseIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ClockCounterClockwiseIcon, MegaphoneIcon, PulseIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import { Alerts, Connection, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
@@ -137,7 +137,7 @@ export function StatusPage() {
       <main className={`${COLUMN} grid flex-1 grid-cols-1 content-start gap-10 py-8 sm:py-12`}>
         {!overview && (
           <div className="grid gap-3">
-            <a href="/" className="w-fit text-sm text-kumo-subtle no-underline hover:text-kumo-default">{t('← Back to status')}</a>
+            <a href="/" className="inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-kumo-line px-4 text-sm font-medium text-kumo-default no-underline transition-colors hover:bg-kumo-fill/50"><ArrowLeftIcon size={16} className="rtl:rotate-180" />{t('Back to status')}</a>
             <div className="flex flex-wrap items-end justify-between gap-3">
               <h1 className="text-2xl font-semibold tracking-tight">{pageTitle}</h1>
               {incidentPage && <Alerts services={services ?? []} />}

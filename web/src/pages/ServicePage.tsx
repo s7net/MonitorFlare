@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Badge, Button, Empty, LayerCard, Loader, Table, Text } from '@cloudflare/kumo';
+import { Empty, LayerCard, Loader, Table, Text } from '@cloudflare/kumo';
 import { ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import type { CheckHistory, HealthCheck, Service } from '../types';
-import { LatencyChart, StatusBadge, UptimeBars, formatTime, timeAgo } from '../components/common';
+import { LatencyChart, UptimeBars, formatTime, timeAgo } from '../components/common';
 import { COLUMN, PublicHeader, usePublicSettings } from './StatusPage';
 import { Identity } from '../components/StatusTools';
 import { Heatmap } from '../components/Heatmap';
@@ -12,12 +12,26 @@ import { t } from '../i18n';
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <LayerCard>
-      <LayerCard.Primary className="grid gap-1 px-5 py-4">
-        <Text variant="secondary" size="sm">{label}</Text>
-        <Text variant="heading" size="lg" as="span">{value}</Text>
-      </LayerCard.Primary>
-    </LayerCard>
+    <div className="grid gap-2 rounded-xl border border-kumo-line px-5 py-5 sm:px-6">
+      <span className="text-sm text-kumo-subtle">{label}</span>
+      <span className="text-2xl font-semibold tracking-tight sm:text-3xl">{value}</span>
+    </div>
+  );
+}
+
+const PILL: Record<string, [string, string]> = {
+  healthy: ['Operational', 'bg-[#0a9c63]'],
+  unhealthy: ['Down', 'bg-[#e5000e]'],
+  maintenance: ['Maintenance', 'bg-kumo-info'],
+  pending: ['Pending', 'bg-kumo-line'],
+};
+
+function StatusPill({ status }: { status?: Service['lastStatus'] }) {
+  const [label, dot] = PILL[status ?? 'pending'] ?? PILL.pending;
+  return (
+    <span dir="auto" className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-kumo-line px-4 text-sm font-medium">
+      <span aria-hidden className={`size-2.5 rounded-full ${dot}`} />{t(label)}
+    </span>
   );
 }
 
@@ -64,11 +78,10 @@ export function ServicePage() {
     <div className="flex min-h-screen flex-col bg-kumo-base">
       <PublicHeader settings={settings} />
       <main className={`${COLUMN} grid flex-1 grid-cols-1 content-start gap-8 py-8 sm:py-12`}>
-        <div>
-          <Button variant="ghost" size="sm" icon={<ArrowLeftIcon />} onClick={() => (location.href = '/')}>
-            {t('All services')}
-          </Button>
-        </div>
+        <a href="/" className="inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-kumo-line px-4 text-sm font-medium text-kumo-default no-underline transition-colors hover:bg-kumo-fill/50">
+          <ArrowLeftIcon size={16} className="rtl:rotate-180" />
+          {t('All services')}
+        </a>
 
         {service === undefined ? (
           <div className="flex justify-center py-20"><Loader /></div>
@@ -78,16 +91,16 @@ export function ServicePage() {
           <>
             {/* Service names are usually English, so the header keeps left-to-right order in Persian too. */}
             <div dir="ltr" className="flex flex-wrap items-start justify-between gap-4">
-              <div className="grid justify-items-start gap-1.5">
-                <div className="flex items-center gap-2">
+              <div className="grid min-w-0 justify-items-start gap-2">
+                <div className="flex flex-wrap items-center gap-3">
                   <Identity settings={settings} service={service} />
-                  <Text variant="heading" size="lg" as="h1">{service.name}</Text>
-                  {service.groupName && <Badge variant="neutral">{service.groupName}</Badge>}
+                  <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{service.name}</h1>
+                  {service.groupName && <span className="rounded-md bg-kumo-fill px-2.5 py-1 text-sm font-medium text-kumo-default">{service.groupName}</span>}
                 </div>
-                {service.displayUrl && <p className="truncate font-mono text-sm text-kumo-subtle">{service.displayUrl}</p>}
-                <p dir="auto" className="text-sm text-kumo-subtle">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</p>
+                {service.displayUrl && <p className="max-w-full truncate font-mono text-base text-kumo-subtle">{service.displayUrl}</p>}
+                <p dir="auto" className="text-base text-kumo-subtle">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</p>
               </div>
-              <span dir="auto"><StatusBadge status={service.lastStatus} /></span>
+              <StatusPill status={service.lastStatus} />
             </div>
 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

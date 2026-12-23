@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Banner, Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
 import { IncidentCard } from '../components/Incidents';
-import { BellIcon, CheckCircleIcon, PulseIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
+import { BellIcon, ClockCounterClockwiseIcon, TranslateIcon, CheckCircleIcon, PulseIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import { Alerts, Connection, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
@@ -66,11 +66,16 @@ export function PublicHeader({ settings }: { settings: PublicSettings | null }) 
             className="grid size-9 place-items-center rounded-lg text-kumo-default transition-colors hover:bg-kumo-fill aria-[current=page]:bg-kumo-fill">
             <BellIcon size={20} weight="fill" className="text-kumo-default" />
           </a>
+          <a href="/incidents#history" aria-label={t('History')} title={t('History')}
+            className="grid size-9 place-items-center rounded-lg text-kumo-default transition-colors hover:bg-kumo-fill">
+            <ClockCounterClockwiseIcon size={20} />
+          </a>
           {/* Shows the other language's name in that language, so it reads right to whoever needs it. */}
           <button type="button" onClick={() => setLang(isFa ? 'en' : 'fa')} lang={isFa ? 'en' : 'fa'}
             aria-label={isFa ? 'Switch to English' : 'تغییر زبان به فارسی'}
-            className="h-9 rounded-lg px-2.5 text-sm font-medium text-kumo-default transition-colors hover:bg-kumo-fill focus-visible:outline-2">
-            {isFa ? 'EN' : 'فا'}
+            title={isFa ? 'English' : 'فارسی'}
+            className="grid size-9 place-items-center rounded-lg text-kumo-default transition-colors hover:bg-kumo-fill focus-visible:outline-2">
+            <TranslateIcon size={20} />
           </button>
           <ThemeToggle filled />
         </div>
@@ -160,7 +165,7 @@ export function StatusPage() {
               {incidents.map(i => <IncidentCard key={i.id} incident={i} />)}
             </section>}
             <Alerts services={services} />
-            <section className="grid gap-3">
+            <section id="history" className="grid scroll-mt-20 gap-3">
               <h2 className="font-medium">{t('History')}</h2>
               {history.length === 0 && <p className="text-sm text-kumo-subtle">{t('No past announcements')}</p>}
               {history.map(i => <IncidentCard key={i.id} incident={i} />)}

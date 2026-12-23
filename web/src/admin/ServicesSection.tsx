@@ -548,7 +548,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
               </h2>
               <LayerCard className="overflow-x-auto p-0">
                 {/* Fixed widths so the columns line up across every group's table. */}
-                <Table className="min-w-[960px] table-fixed">
+                <Table className="w-full min-w-[960px] table-fixed">
                   <colgroup>
                     <col />
                     <col className="w-28" />

@@ -60,6 +60,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'updates', label: 'Updates', icon: CloudArrowDownIcon, group: 'Settings', render: (p) => <UpdatesSection {...p} /> },
 ];
 
+const WIDE = new Set(['services', 'groups', 'incidents', 'maintenance']);
 const sectionFromHash = () => SECTIONS.find((s) => `#${s.id}` === location.hash)?.id ?? 'services';
 
 export function AdminApp() {
@@ -162,7 +163,8 @@ export function AdminApp() {
             </Button>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8">
+        {/* List pages grow with the window (e.g. when the sidebar collapses); forms keep a readable width. */}
+        <main className={`mx-auto w-full flex-1 px-4 py-6 md:px-8 ${WIDE.has(current.id) ? 'max-w-[1536px]' : 'max-w-5xl'}`}>
           {settings ? current.render({ settings, save, reload, update }) : (
             <div className="flex justify-center py-20"><Loader /></div>
           )}

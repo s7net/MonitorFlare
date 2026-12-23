@@ -13,6 +13,7 @@ const FAILURES = `CREATE TABLE IF NOT EXISTS check_failures (
   PRIMARY KEY (service_id, timestamp, id)) WITHOUT ROWID`;
 
 // Status updates of an incident, oldest first; the newest one is its current status.
+// created_at is in milliseconds so updates posted in the same second keep their order.
 const UPDATES = `CREATE TABLE IF NOT EXISTS incident_updates (
   incident_id TEXT NOT NULL, created_at INTEGER NOT NULL, id TEXT NOT NULL,
   status TEXT NOT NULL, message TEXT NOT NULL,

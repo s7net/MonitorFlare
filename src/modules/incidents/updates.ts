@@ -12,7 +12,7 @@ export class IncidentUpdates {
 
   add(incidentId: string, status: Stage, message: string, at = new Date()): D1PreparedStatement {
     return this.db.prepare(`INSERT INTO incident_updates (incident_id, created_at, id, status, message) VALUES (?, ?, ?, ?, ?)`)
-      .bind(incidentId, Math.floor(at.getTime() / 1000), crypto.randomUUID(), status, message);
+      .bind(incidentId, at.getTime(), crypto.randomUUID(), status, message);
   }
 
   /** Marks the incident ended when resolved, and open again when a later update reopens it. */
@@ -40,7 +40,7 @@ export class IncidentUpdates {
         .all<{ incident_id: string; created_at: number; id: string; status: Stage; message: string }>();
       for (const r of results) {
         const list = byId.get(r.incident_id) ?? [];
-        list.push({ id: r.id, status: r.status, message: r.message, createdAt: new Date(r.created_at * 1000) });
+        list.push({ id: r.id, status: r.status, message: r.message, createdAt: new Date(r.created_at < 1e12 ? r.created_at * 1000 : r.created_at) });
         byId.set(r.incident_id, list);
       }
     }

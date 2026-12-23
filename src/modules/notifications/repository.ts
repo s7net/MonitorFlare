@@ -7,7 +7,7 @@ export class NotificationRepository {
   constructor(private db: Database) {}
 
   async createNotification(
-    type: 'telegram' | 'slack',
+    type: Notification['type'],
     config: Record<string, any>
   ): Promise<Notification> {
     const notification = {

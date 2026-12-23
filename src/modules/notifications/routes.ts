@@ -8,6 +8,7 @@ import { SlackProvider } from './providers/slack';
 import { SettingsRepository } from '../settings/repository';
 import { AuthService } from '../auth/service';
 import type { Service, Env } from '@/shared/types';
+import { WebPushProvider, vapidKeys, vapidSubject } from './providers/webpush';
 
 export const notificationRoutes = new Elysia({ prefix: '/api' })
   .derive(({ store }) => {
@@ -22,6 +23,23 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
   .onBeforeHandle(async ({ headers, store }) => {
     const isAdmin = await new AuthService(store as unknown as Env).verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
+  })
+
+  // Browser push: the public VAPID key, then one integration row per subscribed browser.
+  .get('/push/key', async ({ store }) => ({ publicKey: (await vapidKeys((store as unknown as Env).DB)).publicKey }))
+
+  .post('/push/subscribe', async ({ body, notificationRepository }) => {
+    const { subscription, label } = (body ?? {}) as { subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } }; label?: string };
+    const endpoint = subscription?.endpoint;
+    const p256dh = subscription?.keys?.p256dh;
+    const auth = subscription?.keys?.auth;
+    if (!endpoint || !/^https:\/\//.test(endpoint) || !p256dh || !auth) return ResponseHelper.error('Invalid push subscription', 400);
+    const existing = (await notificationRepository.getAllNotifications()).find(n => n.type === 'webpush' && n.config?.endpoint === endpoint);
+    if (existing) return { success: true, notification: existing };
+    const notification = await notificationRepository.createNotification('webpush', {
+      endpoint, p256dh, auth, label: String(label || 'Browser').slice(0, 80),
+    });
+    return { success: true, notification };
   })
 
   .post('/notifications', async ({ body, notificationRepository }) => {
@@ -129,6 +147,10 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
       } else if (notification.type === 'discord') {
         const { DiscordProvider } = await import('./providers/discord');
         await DiscordProvider.send(notification.config?.webhookUrl, 'down', testService, { responseTime: 120, statusCode: 500, error: 'Test Notification' });
+      } else if (notification.type === 'webpush') {
+        const result = await WebPushProvider.send((store as unknown as Env).DB, notification.config as any,
+          { title: '🧪 MonitorFlare', body: 'اعلان آزمایشی: اعلان مرورگر درست کار می‌کند.', url: baseUrl }, vapidSubject(baseUrl));
+        if (result === 'gone') return ResponseHelper.error('This browser is no longer subscribed', 410);
       } else if (notification.type === 'webhook') {
         const { CustomWebhookProvider } = await import('./providers/webhook');
         await CustomWebhookProvider.send(notification.config?.webhookUrl, notification.config?.secretHeader, 'down', testService, { responseTime: 120, statusCode: 500, error: 'Test Notification' });

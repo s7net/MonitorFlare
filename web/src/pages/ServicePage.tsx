@@ -7,7 +7,7 @@ import { LatencyChart, UptimeBars, formatTime, timeAgo } from '../components/com
 import { COLUMN, PublicHeader, usePublicSettings } from './StatusPage';
 import { Identity } from '../components/StatusTools';
 import { Heatmap } from '../components/Heatmap';
-import { ms, num, percent, phrases } from '../format';
+import { locale, ms, num, percent, phrases } from '../format';
 import { t } from '../i18n';
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -48,6 +48,26 @@ function StatusPill({ status }: { status?: Service['lastStatus'] }) {
   );
 }
 
+const clock = new Intl.DateTimeFormat(locale, { timeStyle: 'short' });
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+const duration = (minutes: number) => minutes < 60
+  ? phrases.minutes(minutes)
+  : phrases.hoursMinutes(Math.floor(minutes / 60), minutes % 60);
+
+/** Joins failed checks into outage periods: a gap of over 5 minutes starts a new one. */
+export function outagePeriods(failures: HealthCheck[], downNow: boolean) {
+  const times = failures.map((f) => new Date(f.timestamp).getTime()).filter(Number.isFinite).sort((a, b) => b - a);
+  const periods: { start: number; end: number; minutes: number; ongoing: boolean }[] = [];
+  for (const at of times) {
+    const last = periods[periods.length - 1];
+    if (last && last.start - at <= 5 * 60_000) last.start = at;
+    else periods.push({ start: at, end: at, minutes: 0, ongoing: false });
+  }
+  if (periods[0] && downNow) periods[0].ongoing = true;
+  for (const p of periods) p.minutes = Math.max(1, Math.round(((p.ongoing ? Date.now() : p.end) - p.start) / 60_000) + (p.ongoing ? 0 : 1));
+  return periods;
+}
+
 export function ServicePage() {
   const settings = usePublicSettings();
   const id = boot.serviceId ?? location.pathname.split('/').pop() ?? '';
@@ -76,6 +96,7 @@ export function ServicePage() {
   }, [id]);
 
   const { slots, failures } = history;
+  const outages = outagePeriods(failures, service?.lastStatus === 'unhealthy');
   const total = slots.reduce((a, s) => a + s.total, 0);
   const failed = slots.reduce((a, s) => a + s.total - s.healthy, 0);
   const timed = slots.filter((s) => s.avg !== null);
@@ -140,52 +161,22 @@ export function ServicePage() {
             </section>
 
             <section className="grid gap-3">
-              <h2 className="text-lg font-semibold">{t('Recent failures')}</h2>
-              {failures.length === 0 ? (
-                <Text variant="secondary">{t('No failed checks in the recorded history.')}</Text>
+              <h2 className="text-lg font-semibold">{t('Recent outages')}</h2>
+              {outages.length === 0 ? (
+                <Text variant="secondary">{t('No outages in the recorded history.')}</Text>
               ) : (
-                <>
-                {/* Phones get one card per failure instead of a cramped table. */}
-                <ul className="divide-y divide-kumo-line rounded-xl border border-kumo-line sm:hidden">
-                  {failures.slice(0, 20).map((c) => (
-                    <li key={c.id} className="grid gap-1.5 px-4 py-3">
-                      <div className="flex items-center justify-between gap-3 text-sm">
-                        <span className="font-medium">{formatTime(c.timestamp)}</span>
-                        <span className="text-xs text-kumo-subtle">{ms(c.responseTime)}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-kumo-subtle">
-                        <span>{t('Status code')}: <b className="font-medium text-kumo-default">{c.statusCode || '—'}</b></span>
-                        <span>{t('Region')}: <b className="font-medium text-kumo-default">{c.region || '—'}</b></span>
-                      </div>
-                      {c.error && <p dir="ltr" className="break-words font-mono text-xs text-kumo-danger rtl:text-right">{c.error}</p>}
+                <ul className="divide-y divide-kumo-line rounded-xl border border-kumo-line">
+                  {outages.slice(0, 10).map((o) => (
+                    <li key={o.start} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
+                      <span className="text-sm">
+                        {o.ongoing
+                          ? <>{t('From')} {formatTime(o.start)} {t('until now')}</>
+                          : <>{formatTime(o.start)} {t('to')} {sameDay(o.start, o.end) ? clock.format(o.end) : formatTime(o.end)}</>}
+                      </span>
+                      <span className={`text-sm ${o.ongoing ? 'text-kumo-danger' : 'text-kumo-subtle'}`}>{duration(o.minutes)}</span>
                     </li>
                   ))}
                 </ul>
-                <div className="overflow-hidden rounded-xl border border-kumo-line max-sm:hidden">
-                  <Table>
-                    <Table.Header>
-                      <Table.Row>
-                        <Table.Head>{t('Time')}</Table.Head>
-                        <Table.Head>{t('Status code')}</Table.Head>
-                        <Table.Head>{t('Response')}</Table.Head>
-                        <Table.Head>{t('Region')}</Table.Head>
-                        <Table.Head>{t('Error')}</Table.Head>
-                      </Table.Row>
-                    </Table.Header>
-                    <Table.Body>
-                      {failures.slice(0, 20).map((c) => (
-                        <Table.Row key={c.id}>
-                          <Table.Cell>{formatTime(c.timestamp)}</Table.Cell>
-                          <Table.Cell>{c.statusCode || '—'}</Table.Cell>
-                          <Table.Cell>{ms(c.responseTime)}</Table.Cell>
-                          <Table.Cell>{c.region || '—'}</Table.Cell>
-                          <Table.Cell className="max-w-xs truncate">{c.error || '—'}</Table.Cell>
-                        </Table.Row>
-                      ))}
-                    </Table.Body>
-                  </Table>
-                </div>
-                </>
               )}
             </section>
           </>

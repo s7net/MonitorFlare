@@ -83,6 +83,7 @@ const FA: Record<string, string> = {
   'Error': 'خطا',
   'Connection lost': 'اتصال قطع شد',
   'Live': 'زنده',
+  'Recent outages': 'اختلال‌های اخیر', 'No outages in the recorded history.': 'در بازه ثبت‌شده اختلالی نبوده است.', 'From': 'از', 'until now': 'تا این لحظه', 'to': 'تا',
   'Updated': 'به‌روزشده', 'Last checked': 'آخرین بررسی',
   'Alerts enabled': 'هشدارها فعال شد',
   'Keep this page open for alerts.': 'برای دریافت هشدار این صفحه را باز نگه دارید.',

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Banner, Button, Empty, Input, LayerCard, LayerDialog, Loader, SensitiveInput, Select, Switch, Table, Text } from '@cloudflare/kumo';
-import { BellIcon, PaperPlaneTiltIcon, PlusIcon } from '@phosphor-icons/react';
+import { BellIcon, BrowserIcon, PaperPlaneTiltIcon, PlusIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Notification } from '../types';
 import { ConfirmButton, PageHeader, useToast } from './ui';
@@ -13,10 +13,21 @@ const KINDS: Record<Kind, string> = {
   slack: t('Slack webhook'),
   discord: t('Discord webhook'),
   webhook: t('Custom JSON webhook'),
+  webpush: t('Browser push'),
+};
+// Browser push is added from the browser itself, not from the dialog.
+const { webpush: _push, ...DIALOG_KINDS } = KINDS;
+
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const browserLabel = () => {
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
+  return [browser, os].filter(Boolean).join(' · ');
 };
 
 const summary = (n: Notification) =>
-  n.type === 'telegram' ? `Chat ${n.config.chatId || '—'}` : n.config.webhookUrl ? new URL(n.config.webhookUrl, location.origin).host : '—';
+  n.type === 'telegram' ? `Chat ${n.config.chatId || '—'}` : n.type === 'webpush' ? n.config.label || t('Browser') : n.config.webhookUrl ? new URL(n.config.webhookUrl, location.origin).host : '—';
 
 function NotificationDialog({
   open,
@@ -77,7 +88,7 @@ function NotificationDialog({
         <LayerDialog.Body>
           <form id="notification-form" onSubmit={submit} className="grid gap-4">
             {error && <Banner variant="error" size="sm" description={error} />}
-            <Select label={t('Type')} value={type} onValueChange={(v) => setType((v as Kind) ?? 'telegram')} items={tItems(KINDS)} disabled={!!notification} />
+            <Select label={t('Type')} value={type} onValueChange={(v) => setType((v as Kind) ?? 'telegram')} items={tItems(DIALOG_KINDS)} disabled={!!notification} />
             {type === 'telegram' && (
               <>
                 <SensitiveInput label={t('Bot token')} required placeholder="123456789:ABCdef…" {...field('botToken')} />
@@ -173,6 +184,26 @@ export function NotificationsSection() {
     }
   };
 
+  const [subscribing, setSubscribing] = useState(false);
+  const subscribe = async () => {
+    setSubscribing(true);
+    try {
+      if (await Notification.requestPermission() !== 'granted') throw new Error(t('Notifications are blocked for this site in the browser settings.'));
+      const reg = await navigator.serviceWorker.register('/push-sw.js');
+      await navigator.serviceWorker.ready;
+      const { publicKey } = await api<{ publicKey: string }>('/api/push/key');
+      const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      await api('/api/push/subscribe', { method: 'POST', json: { subscription: sub.toJSON(), label: browserLabel() } });
+      toast.success(t('Browser push turned on'), t('This browser now gets an alert when a service goes down or comes back.'));
+      load();
+    } catch (err) {
+      toast.error(t('Could not turn on browser push'), errorMessage(err));
+    } finally {
+      setSubscribing(false);
+    }
+  };
+
   const remove = async (n: Notification) => {
     try {
       await api(`/api/notifications/${n.id}`, { method: 'DELETE' });
@@ -187,8 +218,11 @@ export function NotificationsSection() {
     <>
       <PageHeader
         title={t('Notifications')}
-        description={t('Telegram, Slack, Discord and webhook destinations for alerts.')}
-        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Add integration')}</Button>}
+        description={t('Telegram, Slack, Discord, webhook and browser push destinations for alerts.')}
+        action={<div className="flex flex-wrap gap-2">
+          {pushSupported() && <Button icon={<BrowserIcon />} loading={subscribing} onClick={subscribe}>{t('Alerts in this browser')}</Button>}
+          <Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Add integration')}</Button>
+        </div>}
       />
       {items === null ? (
         <div className="flex justify-center py-20"><Loader /></div>
@@ -221,7 +255,7 @@ export function NotificationsSection() {
                   <Table.Cell>
                     <div className="flex justify-end gap-2">
                       <Button size="sm" icon={<PaperPlaneTiltIcon />} loading={testing === n.id} onClick={() => test(n)}>{t('Send test')}</Button>
-                      <Button size="sm" onClick={() => openDialog(n)}>{t('Edit')}</Button>
+                      {n.type !== 'webpush' && <Button size="sm" onClick={() => openDialog(n)}>{t('Edit')}</Button>}
                       <ConfirmButton
                         title={t('Delete integration?')}
                         description={t('Alerts stop going to this destination.')}

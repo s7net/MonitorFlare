@@ -80,7 +80,7 @@ export interface IncidentUpdate {
 
 export interface Notification {
   id: string;
-  type: 'telegram' | 'slack' | 'discord' | 'webhook';
+  type: 'telegram' | 'slack' | 'discord' | 'webhook' | 'webpush';
   enabled: boolean;
   config: Record<string, string>;
   createdAt: string;

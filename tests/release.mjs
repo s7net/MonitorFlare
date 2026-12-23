@@ -2,6 +2,7 @@
 import { createServer } from 'node:net';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { createECDH, createHmac, createDecipheriv, randomBytes, createPublicKey, verify } from 'node:crypto';
 import { Miniflare, Response } from 'miniflare';
 
 const script = readFileSync(process.argv[2], 'utf8');
@@ -13,12 +14,18 @@ let unavailable = false;
 let fallback = 0;
 let feedAvailable = true;
 let uploads = 0;
+const pushes = [];
+let pushStatus = 201;
 const secret = process.argv.includes('--legacy') ? '' : 'test-worker-secret';
 const options = {
   modules: [{ type: 'ESModule', path: 'index.js', contents: script }], compatibilityDate: '2024-09-23', compatibilityFlags: ['nodejs_compat_v2'],
   d1Databases: ['DB'], bindings: { ADMIN_PASSWORD: 'local-test-only', CF_API_TOKEN: secret },
   async outboundService(request) {
     const { hostname, pathname } = new URL(request.url);
+    if (hostname === 'push.example') {
+      pushes.push({ auth: request.headers.get('authorization'), encoding: request.headers.get('content-encoding'), body: new Uint8Array(await request.arrayBuffer()) });
+      return new Response('', { status: pushStatus });
+    }
     if (hostname === 'api.github.com') return unavailable ? new Response('', { status: 403 }) : new Response('a'.repeat(40));
     if (hostname === 'github.com' && pathname.endsWith('/commits/main.atom')) {
       return new Response(feedAvailable ? '<entry><id>tag:github.com,2008:Grit::Commit/' + 'a'.repeat(40) + '</id></entry>' : '');
@@ -89,6 +96,48 @@ try {
   const login = await json('/auth/login', { method: 'POST', headers, body: JSON.stringify({ username: 'admin', password: 'local-test-only' }) });
   headers.cookie = 'auth=' + login.token;
   const post = (path, data) => json(path, { method: 'POST', headers, body: JSON.stringify(data) });
+  {
+    // Browser push: subscribe a fake browser, send a test, then decrypt what the push service got (RFC 8291).
+    const ua = createECDH('prime256v1'); ua.generateKeys();
+    const authSecret = randomBytes(16);
+    const b64u = b => Buffer.from(b).toString('base64url');
+    const { publicKey } = await json('/push/key', { headers });
+    assert.equal(Buffer.from(publicKey, 'base64url').length, 65);
+    assert.equal((await json('/push/key', { headers })).publicKey, publicKey, 'VAPID key is stable');
+    await assert.rejects(post('/push/subscribe', { subscription: { endpoint: 'http://push.example/x', keys: { p256dh: 'a', auth: 'b' } } }));
+    const subscription = { endpoint: 'https://push.example/sub/1', keys: { p256dh: b64u(ua.getPublicKey()), auth: b64u(authSecret) } };
+    const { notification } = await post('/push/subscribe', { subscription, label: 'Test browser' });
+    assert.equal((await post('/push/subscribe', { subscription })).notification.id, notification.id, 'one row per browser');
+    assert.equal((await post('/notifications/' + notification.id + '/test', {})).success, true);
+    const sent = pushes.at(-1);
+    assert.equal(sent.encoding, 'aes128gcm');
+    const [, jwt, k] = sent.auth.match(/^vapid t=([^,]+), k=(.+)$/);
+    assert.equal(k, publicKey);
+    const [h, c, sig] = jwt.split('.');
+    assert.equal(JSON.parse(Buffer.from(c, 'base64url')).aud, 'https://push.example');
+    const pub = Buffer.from(publicKey, 'base64url');
+    const vapidKey = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64u(pub.subarray(1, 33)), y: b64u(pub.subarray(33)) }, format: 'jwk' });
+    assert.ok(verify('sha256', Buffer.from(h + '.' + c), { key: vapidKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')), 'VAPID signature');
+    const body = Buffer.from(sent.body);
+    const salt = body.subarray(0, 16), idlen = body[20], asPublic = body.subarray(21, 21 + idlen);
+    const hmac = (key, data) => createHmac('sha256', key).update(data).digest();
+    const prkKey = hmac(authSecret, ua.computeSecret(asPublic));
+    const ikm = hmac(prkKey, Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), asPublic, Buffer.from([1])]));
+    const prk = hmac(salt, ikm);
+    const cek = hmac(prk, Buffer.from('Content-Encoding: aes128gcm\0\x01')).subarray(0, 16);
+    const nonce = hmac(prk, Buffer.from('Content-Encoding: nonce\0\x01')).subarray(0, 12);
+    const record = body.subarray(21 + idlen);
+    const decipher = createDecipheriv('aes-128-gcm', cek, nonce);
+    decipher.setAuthTag(record.subarray(-16));
+    const plain = Buffer.concat([decipher.update(record.subarray(0, -16)), decipher.final()]);
+    assert.equal(plain.at(-1), 2);
+    assert.match(JSON.parse(plain.subarray(0, -1).toString()).body, /اعلان آزمایشی/);
+    // A browser that unsubscribed answers 410: the test reports it.
+    pushStatus = 410;
+    await assert.rejects(post('/notifications/' + notification.id + '/test', {}));
+    pushStatus = 201;
+    await json('/notifications/' + notification.id, { method: 'DELETE', headers });
+  }
   // Miniflare's HTTP mock intercepts socket connections. Use a separate local runtime.
   const local = new Miniflare({ ...options, outboundService: undefined });
   try {

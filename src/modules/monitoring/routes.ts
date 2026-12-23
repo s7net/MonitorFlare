@@ -343,7 +343,8 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
       // The last 24 hours in quarter-hours, newest first, and the latest failed checks.
       const [slots, failures] = await Promise.all([
         healthRepository.slots(params.id, Math.floor(Date.now() / 1000) - 86400),
-        healthRepository.failures(params.id),
+        // Enough rows to join into whole outage periods on the page (one check a minute).
+        healthRepository.failures(params.id, 500),
       ]);
       if (await authService.verifyCookie(headers.cookie)) return { slots, failures };
       const service = await monitoringService.getServiceById(params.id);

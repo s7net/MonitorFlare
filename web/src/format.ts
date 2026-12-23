@@ -16,6 +16,8 @@ export const phrases = isFa ? {
   hoursAgo: (n: number) => `${num(n)} ساعت پیش`,
   daysAgo: (n: number) => `${num(n)} روز پیش`,
   failedOf: (failed: number, total: number) => `${num(failed)} از ${num(total)} چک ناموفق`,
+  minutes: (n: number) => `${num(n)} دقیقه`,
+  hoursMinutes: (h: number, m: number) => m ? `${num(h)} ساعت و ${num(m)} دقیقه` : `${num(h)} ساعت`,
 } : {
   servicesDown: (down: number, total: number) => `${down} of ${total} ${total === 1 ? 'service' : 'services'} down`,
   lastChecked: (ago: string) => `Last checked ${ago}`,
@@ -27,4 +29,6 @@ export const phrases = isFa ? {
   hoursAgo: (n: number) => `${n} hours ago`,
   daysAgo: (n: number) => `${n} days ago`,
   failedOf: (failed: number, total: number) => `${num(failed)} of ${num(total)} checks failed`,
+  minutes: (n: number) => `${n} min`,
+  hoursMinutes: (h: number, m: number) => m ? `${h} h ${m} min` : `${h} h`,
 };

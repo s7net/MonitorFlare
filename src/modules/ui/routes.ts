@@ -35,6 +35,19 @@ function shell(view: View, adminPath: string, title: string, id?: string) {
   });
 }
 
+const PUSH_SW = `self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'MonitorFlare', {
+    body: data.body || '', dir: 'auto', tag: data.url || 'monitorflare', renotify: true, data: { url: data.url || '/' },
+  }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(clients.openWindow(event.notification.data && event.notification.data.url || '/'));
+});
+`;
+
 const asset = (body: string, type: string) =>
   new Response(body, { headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable' } });
 
@@ -46,6 +59,8 @@ const redirect = (location: string) => new Response(null, { status: 302, headers
 export const uiRoutes = new Elysia({ aot: false })
   .get('/_app/app.js', () => asset(UI_JS, 'text/javascript; charset=utf-8'))
   .get('/_app/app.css', () => asset(UI_CSS, 'text/css; charset=utf-8'))
+  // Shows browser push alerts; served from the root so its scope covers the whole site.
+  .get('/push-sw.js', () => new Response(PUSH_SW, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } }))
 
   // Explicitly return 404 for standard /admin and /admin/login paths so the admin panel path remains hidden
   .get('/admin', () => new Response('404 Not Found', { status: 404 }))

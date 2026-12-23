@@ -4,6 +4,7 @@ import { TelegramProvider } from './providers/telegram';
 import { SlackProvider } from './providers/slack';
 import { DiscordProvider } from './providers/discord';
 import { CustomWebhookProvider } from './providers/webhook';
+import { WebPushProvider, vapidSubject } from './providers/webpush';
 
 export class NotificationService {
   constructor(
@@ -99,6 +100,16 @@ export class NotificationService {
               details
             );
             sentCount++;
+          } else if (notif.type === 'webpush' && notif.config?.endpoint && this.env?.DB) {
+            const down = alertType === 'down';
+            const result = await WebPushProvider.send(this.env.DB, notif.config as any, {
+              title: `${down ? '🔴' : '🟢'} ${service.name} ${down ? 'قطع شد' : 'دوباره در دسترس است'}`,
+              body: down ? (details.error || 'بررسی ناموفق بود') : `زمان پاسخ ${details.responseTime} میلی‌ثانیه`,
+              url: baseUrl ? `${baseUrl.replace(/\/$/, '')}/monitoring/${service.id}` : undefined,
+            }, vapidSubject(baseUrl));
+            // The browser unsubscribed or the user cleared site data: stop trying.
+            if (result === 'gone') await this.repository.deleteNotification(notif.id);
+            else sentCount++;
           }
         } catch (err) {
           console.error(`[NOTIFICATION] Failed to send to ${notif.type} integration:`, err);

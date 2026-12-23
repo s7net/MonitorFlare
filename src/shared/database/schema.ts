@@ -26,7 +26,7 @@ export const services = sqliteTable('services', {
 
 export const notifications = sqliteTable('notifications', {
   id: text('id').primaryKey(),
-  type: text('type', { enum: ['telegram', 'slack', 'discord', 'webhook'] }).notNull(),
+  type: text('type', { enum: ['telegram', 'slack', 'discord', 'webhook', 'webpush'] }).notNull(),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
   config: text('config').notNull(),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),

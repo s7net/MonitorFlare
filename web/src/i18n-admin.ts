@@ -154,5 +154,6 @@ export const FA_ADMIN: Record<string, string> = {
   "Waiting for it to start": "در انتظار اجرای آن",
   "Updated, reloading": "به‌روز شد، در حال بارگذاری دوباره",
   'Affected services': 'سرویس‌های تحت تأثیر', 'selected': 'انتخاب‌شده', 'None': 'هیچ‌کدام',
+  'Clear': 'پاک کردن', 'Choose services': 'انتخاب سرویس‌ها', 'No matching services': 'سرویسی پیدا نشد',
   'Sign in to MonitorFlare': 'ورود به MonitorFlare', 'Verify code': 'تأیید کد', 'Sign in': 'ورود', 'Sign in with a passkey': 'ورود با کلید عبور',
 };

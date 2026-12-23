@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { Badge, Banner, Button, Empty, Input, InputArea, LayerCard, LayerDialog, Loader, Select, Switch, Text } from '@cloudflare/kumo';
-import { CheckIcon, MagnifyingGlassIcon, MegaphoneIcon, PlusIcon, PushPinIcon } from '@phosphor-icons/react';
+import { CaretDownIcon, CheckIcon, MegaphoneIcon, PlusIcon, PushPinIcon, XIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Incident, IncidentStage, Service } from '../types';
 import { AffectedList, STAGES, StageBadge, Timeline } from '../components/Incidents';
@@ -11,6 +11,69 @@ import { t, tItems, confirmDelete, isFa } from '../i18n';
 
 const SEVERITY = { info: 'Info', warning: 'Warning', critical: t('Critical outage') };
 const STAGE_ITEMS = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.label])) as Record<IncidentStage, string>;
+
+/** Multi-select for many services: chosen ones as removable chips, the rest in a filterable list. */
+function ServicePicker({ services, value, onChange }: { services: Service[]; value: string[]; onChange: Dispatch<SetStateAction<string[]>> }) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const chosen = value.map((id) => services.find((s) => s.id === id)).filter((s): s is Service => !!s);
+  const q = query.trim().toLowerCase();
+  const matches = services.filter((s) => s.name.toLowerCase().includes(q) || (s.groupName ?? '').toLowerCase().includes(q));
+  const toggle = (id: string) => onChange((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  return (
+    <div ref={box} className="grid gap-1.5" onKeyDown={(e) => e.key === 'Escape' && open && (e.stopPropagation(), setOpen(false))}>
+      <div className="flex items-baseline justify-between gap-3">
+        <span id="affected-label" className="text-sm font-medium">{t('Affected services')}</span>
+        {chosen.length > 0 && (
+          <button type="button" className="text-xs text-kumo-subtle hover:text-kumo-default" onClick={() => onChange([])}>{t('Clear')}</button>
+        )}
+      </div>
+      <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-kumo-line bg-kumo-base px-2 py-1.5 focus-within:border-kumo-brand"
+        onClick={() => setOpen(true)}>
+        {chosen.map((s) => (
+          <span key={s.id} className="inline-flex h-6 items-center gap-1 rounded bg-kumo-fill ps-2 pe-1 text-xs">
+            <span dir="auto">{s.name}</span>
+            <button type="button" aria-label={`${t('Remove')} ${s.name}`} className="grid size-4 place-items-center rounded text-kumo-subtle hover:bg-kumo-line hover:text-kumo-default"
+              onClick={(e) => { e.stopPropagation(); toggle(s.id); }}>
+              <XIcon size={10} weight="bold" />
+            </button>
+          </span>
+        ))}
+        <input value={query} onChange={(e) => { setQuery(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
+          aria-labelledby="affected-label" aria-expanded={open} role="combobox"
+          placeholder={chosen.length ? '' : t('Choose services')} className="h-6 min-w-24 flex-1 bg-transparent text-sm outline-none" />
+        <CaretDownIcon size={14} className={`shrink-0 text-kumo-subtle transition-transform ${open ? 'rotate-180' : ''}`} />
+      </div>
+      {open && (
+        <ul role="listbox" aria-multiselectable className="max-h-56 overflow-y-auto rounded-md border border-kumo-line bg-kumo-base py-1 shadow-sm">
+          {matches.length === 0 && <li className="px-3 py-2 text-sm text-kumo-subtle">{t('No matching services')}</li>}
+          {matches.map((s) => {
+            const on = value.includes(s.id);
+            return (
+              <li key={s.id} role="option" aria-selected={on}>
+                <button type="button" onClick={() => toggle(s.id)}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm hover:bg-kumo-fill">
+                  <span className={`grid size-4 shrink-0 place-items-center rounded-sm border ${on ? 'border-kumo-brand bg-kumo-brand text-white' : 'border-kumo-line'}`}>
+                    {on && <CheckIcon size={10} weight="bold" />}
+                  </span>
+                  <span dir="auto" className="min-w-0 flex-1 truncate">{s.name}</span>
+                  {s.groupName && <span className="shrink-0 text-xs text-kumo-subtle">{s.groupName}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 function IncidentDialog({
   open,
@@ -31,7 +94,6 @@ function IncidentDialog({
   const [stage, setStage] = useState<IncidentStage>('investigating');
   const [serviceIds, setServiceIds] = useState<string[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -42,7 +104,6 @@ function IncidentDialog({
   useEffect(() => {
     if (open) {
       setServiceIds(incident?.affected?.map((s) => s.id) ?? []);
-      setQuery('');
       setTitle(incident?.title ?? '');
       setMessage(incident?.message ?? '');
       setSeverity(incident?.severity ?? 'warning');
@@ -86,31 +147,7 @@ function IncidentDialog({
               {!incident && <Select label={t('Status')} value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? 'investigating')} items={tItems(STAGE_ITEMS)} />}
               <Select label={t('Severity')} value={severity} onValueChange={(v) => setSeverity((v as Incident['severity']) ?? 'warning')} items={tItems(SEVERITY)} />
             </div>
-            <fieldset className="grid gap-2">
-              <div className="flex items-baseline justify-between gap-3">
-                <legend className="text-sm font-medium">{t('Affected services')}</legend>
-                <span className="text-xs text-kumo-subtle">{serviceIds.length ? `${num(serviceIds.length)} ${t('selected')}` : t('None')}</span>
-              </div>
-              {services.length > 8 && (
-                <label className="flex h-8 items-center gap-2 rounded-md border border-kumo-line px-2.5 text-sm">
-                  <MagnifyingGlassIcon size={14} className="text-kumo-subtle" />
-                  <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search services')} className="min-w-0 flex-1 bg-transparent outline-none" />
-                </label>
-              )}
-              <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
-                {services.filter((s) => s.name.toLowerCase().includes(query.trim().toLowerCase())).map((s) => {
-                  const on = serviceIds.includes(s.id);
-                  return (
-                    <button key={s.id} type="button" aria-pressed={on}
-                      onClick={() => setServiceIds((ids) => (on ? ids.filter((x) => x !== s.id) : [...ids, s.id]))}
-                      className="inline-flex h-7 items-center gap-1.5 rounded-md border border-kumo-line px-2.5 text-xs text-kumo-default transition-colors hover:bg-kumo-fill aria-pressed:border-kumo-brand aria-pressed:bg-kumo-brand/10">
-                      {on && <CheckIcon size={12} weight="bold" />}
-                      <span dir="auto">{s.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <ServicePicker services={services} value={serviceIds} onChange={setServiceIds} />
             <label className="flex items-center justify-between gap-4 rounded-md border border-kumo-line px-3 py-2.5">
               <span className="grid gap-0.5">
                 <span className="text-sm font-medium">{t('Pin to the status page')}</span>

@@ -9,7 +9,8 @@ import { brandOf, iconOf, notifyVisitors } from '../notifications/providers/webp
 import { SettingsRepository } from '../settings/repository';
 
 const STAGE_FA: Record<Stage, string> = {
-  investigating: 'در حال بررسی', identified: 'علت پیدا شد', partial: 'بخشی برطرف شد', monitoring: 'زیر نظر', resolved: 'برطرف شد',
+  outage: 'قطعی کامل', disrupted: 'دچار اختلال', degraded: 'کند یا ناپایدار', investigating: 'در حال بررسی', identified: 'علت پیدا شد',
+  fixing: 'در حال رفع', partial: 'بخشی برطرف شد', monitoring: 'زیر نظر', maintenance: 'در حال تعمیرات', resolved: 'برطرف شد',
 };
 
 /** Tells subscribed visitors about an announcement; a failed push never fails the admin's request. */

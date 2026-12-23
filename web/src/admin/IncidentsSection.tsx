@@ -10,7 +10,17 @@ import { ConfirmButton, PageHeader, useToast } from './ui';
 import { t, tItems, confirmDelete, isFa } from '../i18n';
 
 const SEVERITY = { info: 'Info', warning: 'Warning', critical: t('Critical outage') };
-const STAGE_ITEMS = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.label])) as Record<IncidentStage, string>;
+const StageLabel = ({ stage }: { stage: IncidentStage }) => (
+  <span className="flex items-center gap-2"><span aria-hidden className={`size-2 shrink-0 rounded-full ${STAGES[stage].dot}`} />{t(STAGES[stage].label)}</span>
+);
+
+function StageSelect({ value, onChange }: { value: IncidentStage; onChange: (stage: IncidentStage) => void }) {
+  return (
+    <Select<IncidentStage> label={t('Status')} value={value} onValueChange={(v) => v && onChange(v)} renderValue={(v) => <StageLabel stage={v} />}>
+      {(Object.keys(STAGES) as IncidentStage[]).map((s) => <Select.Option key={s} value={s}><StageLabel stage={s} /></Select.Option>)}
+    </Select>
+  );
+}
 
 /** Multi-select for many services: chosen ones as removable chips, the rest in a filterable list. */
 function ServicePicker({ services, value, onChange }: { services: Service[]; value: string[]; onChange: Dispatch<SetStateAction<string[]>> }) {
@@ -144,7 +154,7 @@ function IncidentDialog({
               <InputArea label={t('First update')} required autoResize minRows={3} maxRows={10} value={message} onChange={(e) => setMessage(e.target.value)} />
             )}
             <div className="grid gap-4 sm:grid-cols-2 [&_button]:w-full">
-              {!incident && <Select label={t('Status')} value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? 'investigating')} items={tItems(STAGE_ITEMS)} />}
+              {!incident && <StageSelect value={stage} onChange={setStage} />}
               <Select label={t('Severity')} value={severity} onValueChange={(v) => setSeverity((v as Incident['severity']) ?? 'warning')} items={tItems(SEVERITY)} />
             </div>
             <ServicePicker services={services} value={serviceIds} onChange={setServiceIds} />
@@ -220,7 +230,7 @@ function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | nul
               <span>{t('Editing an earlier update')}</span>
               <button type="button" onClick={reset} className="cursor-pointer font-medium underline-offset-4 hover:underline">{t('Cancel')}</button>
             </div>}
-            <Select label={t('Status')} value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? stage)} items={tItems(STAGE_ITEMS)} />
+            <StageSelect value={stage} onChange={setStage} />
             <InputArea label={t('What changed')} required autoResize minRows={3} maxRows={10} value={message} onChange={(e) => setMessage(e.target.value)} />
           </form>
           {incident && <div className="mt-6 grid gap-3 border-t border-kumo-line pt-4">

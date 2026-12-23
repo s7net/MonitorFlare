@@ -425,6 +425,12 @@ try {
   assert.equal((await json('/incidents'))[0].status, 'identified');
   assert.deepEqual((await json('/incidents'))[0].affected.map(a => a.id), [anyService.id]);
   await assert.rejects(post('/incidents/' + incident.id + '/updates', { status: 'done', message: 'x' }));
+  for (const status of ['outage', 'disrupted', 'degraded', 'fixing', 'maintenance']) {
+    const { incident: made } = await post('/incidents', { title: 'Stage ' + status, message: 'x', isActive: false, status });
+    const saved = await json('/incidents/' + made.id);
+    assert.deepEqual([saved.status, saved.endAt], [status, null]);
+    await json('/incidents/' + made.id, { method: 'DELETE', headers });
+  }
   await post('/incidents/' + incident.id + '/updates', { status: 'resolved', message: 'Fixed' });
   const page = await json('/incidents/' + incident.id);
   assert.deepEqual(page.updates.map(u => u.status), ['identified', 'resolved']);

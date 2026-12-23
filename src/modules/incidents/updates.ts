@@ -1,6 +1,6 @@
 import type { Incident } from '@/shared/types';
 
-export const STAGES = ['investigating', 'identified', 'partial', 'monitoring', 'resolved'] as const;
+export const STAGES = ['outage', 'disrupted', 'degraded', 'investigating', 'identified', 'fixing', 'partial', 'monitoring', 'maintenance', 'resolved'] as const;
 export type Stage = (typeof STAGES)[number];
 
 export interface IncidentUpdate { id: string; status: Stage; message: string; createdAt: Date }

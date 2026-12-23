@@ -1,25 +1,28 @@
-import { Badge } from '@cloudflare/kumo';
 import { CaretRightIcon } from '@phosphor-icons/react';
 import type { Incident, IncidentStage, IncidentUpdate } from '../types';
 import { formatTime, timeAgo } from './common';
 import { t } from '../i18n';
 import { num } from '../format';
 
-export const STAGES: Record<IncidentStage, { label: string; badge: 'error' | 'warning' | 'info' | 'success'; bar: string; dot: string; text: string }> = {
-  investigating: { label: 'Investigating', badge: 'error', bar: 'border-s-kumo-danger', dot: 'bg-kumo-danger', text: 'text-kumo-danger' },
-  identified: { label: 'Identified', badge: 'warning', bar: 'border-s-kumo-warning', dot: 'bg-kumo-warning', text: 'text-kumo-warning' },
+// Red means it is broken right now, orange and yellow that it is being looked into, blue and purple that a fix is on its way.
+export const STAGES: Record<IncidentStage, { label: string; dot: string; text: string }> = {
+  outage: { label: 'Major outage', dot: 'bg-kumo-danger', text: 'text-kumo-danger' },
+  disrupted: { label: 'Disrupted', dot: 'bg-kumo-danger', text: 'text-kumo-danger' },
+  degraded: { label: 'Slow or unstable', dot: 'bg-[#ea580c]', text: 'text-[#ea580c]' },
+  investigating: { label: 'Investigating', dot: 'bg-[#ea580c]', text: 'text-[#ea580c]' },
+  identified: { label: 'Identified', dot: 'bg-[#eab308]', text: 'text-[light-dark(#a16207,#eab308)]' },
+  fixing: { label: 'Fix in progress', dot: 'bg-[#0891b2]', text: 'text-[#0891b2]' },
   // Part of the affected infrastructure is fixed, the rest is still being worked on.
-  partial: { label: 'Partially resolved', badge: 'info', bar: 'border-s-[#8b5cf6]', dot: 'bg-[#8b5cf6]', text: 'text-[#8b5cf6]' },
-  monitoring: { label: 'Monitoring', badge: 'info', bar: 'border-s-kumo-info', dot: 'bg-kumo-info', text: 'text-kumo-info' },
-  resolved: { label: 'Resolved', badge: 'success', bar: 'border-s-kumo-success', dot: 'bg-kumo-success', text: 'text-kumo-success' },
+  partial: { label: 'Partially resolved', dot: 'bg-[#8b5cf6]', text: 'text-[#8b5cf6]' },
+  monitoring: { label: 'Monitoring', dot: 'bg-kumo-info', text: 'text-kumo-info' },
+  maintenance: { label: 'Under maintenance', dot: 'bg-[light-dark(#475569,#94a3b8)]', text: 'text-[light-dark(#475569,#94a3b8)]' },
+  resolved: { label: 'Resolved', dot: 'bg-kumo-success', text: 'text-kumo-success' },
 };
 
 export function StageBadge({ stage }: { stage: IncidentStage }) {
-  // Kumo has no purple badge, so "partially resolved" draws its own in the same shape.
-  if (stage === 'partial') return <span className="inline-flex items-center gap-1.5 rounded-full bg-[#8b5cf6]/12 px-2 py-0.5 text-xs font-medium text-[#8b5cf6]">
-    <span aria-hidden className="size-1.5 rounded-full bg-[#8b5cf6]" />{t(STAGES[stage].label)}
+  return <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-current/12 px-2 py-0.5 text-xs font-medium ${STAGES[stage].text}`}>
+    <span aria-hidden className={`size-1.5 rounded-full ${STAGES[stage].dot}`} />{t(STAGES[stage].label)}
   </span>;
-  return <Badge variant={STAGES[stage].badge} appearance="dot">{t(STAGES[stage].label)}</Badge>;
 }
 
 /** Chips naming the affected services; `limit` folds the rest into "+n". */

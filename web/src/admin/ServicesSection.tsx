@@ -672,7 +672,7 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
           {[...tables].map(([root, blocks]) => (
             <section key={root} className="grid min-w-0 grid-cols-1 gap-3">
               <h2 className="break-words font-medium">
-                {root || 'Ungrouped'} <span className="text-sm font-normal text-kumo-subtle">{num(blocks.reduce((n, b) => n + b.rows.length, 0))}</span>
+                {root || t('Ungrouped')} <span className="text-sm font-normal text-kumo-subtle">{num(blocks.reduce((n, b) => n + b.rows.length, 0))}</span>
               </h2>
               <LayerCard className="overflow-x-auto p-0" dir="ltr">
                 {/* Fixed widths so the columns line up across every group's table. */}

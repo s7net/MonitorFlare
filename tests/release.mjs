@@ -265,6 +265,9 @@ try {
   assert.equal(await publicName(), 'Cache A');
   await put('/admin/settings', { brandName: 'Cache B' });
   assert.equal(await publicName(), 'Cache B');
+  const live = await (await fetch('/api/live')).json();
+  assert.deepEqual(live.services, await (await fetch('/api/services?summary=1')).json());
+  assert.ok(Array.isArray(live.incidents) && Array.isArray(live.maintenance));
   // Checks the cron buffered show at once, and move into check_slots (once) before a history clear.
   const slotNow = Math.floor(Date.now() / 900000);
   await db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('check_buffer',?)")

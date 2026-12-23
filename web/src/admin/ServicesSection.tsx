@@ -733,7 +733,9 @@ export function ServicesSection({ settings, save }: { settings: Settings; save: 
                             </Table.Cell>
                             <Table.Cell>
                               <Text size="sm">{t(ENGINE_SHORT[s.checkType] ?? s.checkType)}</Text>
-                              {(s.consecutiveFails ?? 0) > 0 && (
+                              {s.downSince ? (
+                                <Text variant="error" size="xs">{isFa ? `قطع از ${timeAgo(s.downSince)}` : `Down since ${timeAgo(s.downSince)}`}</Text>
+                              ) : (s.consecutiveFails ?? 0) > 0 && (
                                 <Text variant="error" size="xs">
                                   {isFa ? `${num(s.consecutiveFails ?? 0)} خطای پیاپی${(s.maxRetries ?? 1) > 1 ? ` · هشدار پس از ${num(s.maxRetries ?? 1)}` : ''}`
                                     : `${s.consecutiveFails} failed in a row${(s.maxRetries ?? 1) > 1 ? ` · alerts after ${s.maxRetries}` : ''}`}

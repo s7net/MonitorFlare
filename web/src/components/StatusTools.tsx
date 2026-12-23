@@ -247,7 +247,7 @@ export function OverallUptime({ services, children }: { services: Service[]; chi
   useEffect(() => {
     let active = true;
     const load = () => api<History>('/api/uptime?days=1').then(h => { if (active) { setHistory(h); rememberHistory(1, h); } }).catch(() => {});
-    const stop = poll(load, 60000);
+    const stop = poll(load, 5 * 60_000);
     return () => { active = false; stop(); };
   }, []);
   const slots = new Map<number, Bucket>();
@@ -301,7 +301,7 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
         if (active) { setHistory(data); rememberHistory(days, data); setFailed(false); }
       } catch { if (active) setFailed(true); }
     }
-    const stop = poll(load, 60000);
+    const stop = poll(load, 5 * 60_000);
     return () => { active = false; stop(); };
   }, [days]);
   const groups = new Map<string, Service[]>();

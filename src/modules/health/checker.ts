@@ -1,6 +1,7 @@
 import { checkTcp } from './tcp';
 import { checkDns } from './dns';
 import type { Service, SystemSettings } from '@/shared/types';
+import { crossed, downSince } from '@/shared/outage';
 import type { CheckBuffer, HealthRepository } from './repository';
 import type { MonitoringRepository } from '../monitoring/repository';
 import type { NotificationService } from '../notifications/service';
@@ -17,6 +18,8 @@ export class HealthChecker {
     // The cron collects every check's writes into one batch (D1 free allows 50 queries per run).
     private queue?: D1PreparedStatement[],
     private buffer?: CheckBuffer,
+    /** Minutes between two checks of the same service. */
+    private step = 1,
   ) {}
 
   private async write(statements: D1PreparedStatement[]) {
@@ -110,6 +113,8 @@ export class HealthChecker {
         responseTime = Date.now() - startTime;
         statusCode = response.status;
         isHealthy = response.status === service.expectedStatus;
+        // An unread body keeps its connection, and a run may only have six open.
+        if (!isHealthy || !service.keyword?.trim()) await response.body?.cancel().catch(() => {});
 
         if (!isHealthy) {
           errorMsg = `Expected status ${service.expectedStatus}, got ${response.status}`;
@@ -138,7 +143,8 @@ export class HealthChecker {
 
     if (isHealthy) {
       consecutiveFails = 0;
-    } else {
+    } else if (consecutiveFails < maxRetries) {
+      // Counting stops at the alert threshold, so a long outage does not rewrite the row on every check.
       consecutiveFails += 1;
     }
 
@@ -167,9 +173,8 @@ export class HealthChecker {
         baseUrl
       );
     } else if (currentStatus === 'unhealthy' && this.settings.reminderMinutes) {
-      // Cron runs every minute, so failures past the alert threshold count minutes since the down alert.
-      const minutesDown = consecutiveFails - maxRetries;
-      if (minutesDown > 0 && minutesDown % this.settings.reminderMinutes === 0) {
+      const minutesDown = Math.floor(Date.now() / 60_000) - Math.floor(downSince(service) / 60_000);
+      if (crossed(minutesDown, this.step, this.settings.reminderMinutes)) {
         console.log(`[ALERT REMINDER] ${service.name} still down (${minutesDown} min)`);
         await this.notificationService.sendAlert(
           'down',

@@ -47,3 +47,17 @@ export async function withPublicCache(request: Request, handle: () => Promise<Re
   }
   return new Response(body, { headers });
 }
+
+/** The status page's three answers in one, since requests per day are limited too. */
+export async function liveStatus(request: Request, handle: (r: Request) => Promise<Response>): Promise<Response> {
+  const parts = await Promise.all(['/api/services?summary=1', '/api/incidents', '/api/maintenance'].map((path) => {
+    const part = new Request(new URL(path, request.url).toString());
+    return withPublicCache(part, () => handle(part));
+  }));
+  const failed = parts.find((p) => !p.ok);
+  if (failed) return failed;
+  const [services, incidents, maintenance] = await Promise.all(parts.map((p) => p.text()));
+  return new Response(`{"services":${services},"incidents":${incidents},"maintenance":${maintenance}}`, {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+}

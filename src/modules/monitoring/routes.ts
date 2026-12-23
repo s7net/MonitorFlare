@@ -16,6 +16,7 @@ import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
 import { groupTree } from '@/shared/groups';
 import { forgetHistory, uptimeHistory } from './history';
+import { downSince } from '@/shared/outage';
 
 /** What visitors may see of a service: never its headers, keyword or heartbeat token. */
 function publicService(s: ServiceRecord) {
@@ -308,7 +309,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     return services.map((s) => {
       const latestCheck = state.latest.get(s.id);
       return {
-        ...(isAdmin ? s : publicService(s)),
+        ...(isAdmin ? { ...s, downSince: s.lastStatus === 'unhealthy' ? new Date(downSince(s)) : undefined } : publicService(s)),
         lastStatus: s.lastStatus === 'maintenance' ? 'maintenance' : latestCheck ? latestCheck.status : s.lastStatus,
         lastCheckedAt: state.lastChecked(s),
         displayUrl: s.showUrl ? s.url : undefined,

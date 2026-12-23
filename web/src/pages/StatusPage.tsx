@@ -21,7 +21,8 @@ const overview = boot.view === 'status';
 const incidentPage = boot.view === 'incidents';
 const pageTitle = t(incidentPage ? t('Announcements & alerts') : boot.view === 'uptime' ? 'Uptime' : '');
 
-const REFRESH_MS = 20_000;
+// Services are checked once a minute, so a shorter refresh only repeats the same answer.
+const REFRESH_MS = 60_000;
 
 export function usePublicSettings() {
   const [settings, setSettings] = useState<PublicSettings | null>(null);
@@ -103,10 +104,8 @@ export function StatusPage() {
     let alive = true;
     const load = async () => {
       try {
-        const [list, active, windows, past] = await Promise.all([
-          api<Service[]>('/api/services?summary=1'),
-          boot.view === 'uptime' ? [] : api<Incident[]>('/api/incidents'),
-          api<MaintenanceWindow[]>('/api/maintenance'),
+        const [{ services: list, incidents: active, maintenance: windows }, past] = await Promise.all([
+          api<{ services: Service[]; incidents: Incident[]; maintenance: MaintenanceWindow[] }>('/api/live'),
           incidentPage ? api<Incident[]>('/api/incidents/history') : [],
         ]);
         if (!alive) return;
@@ -114,7 +113,7 @@ export function StatusPage() {
           && (!w.serviceIds.length || w.serviceIds.includes(s.id))) ? { ...s, lastStatus: 'maintenance' } : s));
         setFailed(false);
         setHistory(past);
-        setIncidents(active);
+        setIncidents(boot.view === 'uptime' ? [] : active);
         setMaintenance(windows);
         setUpdatedAt(new Date());
       } catch {

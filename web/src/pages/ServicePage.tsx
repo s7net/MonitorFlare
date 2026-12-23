@@ -55,12 +55,12 @@ const duration = (minutes: number) => minutes < 60
   : phrases.hoursMinutes(Math.floor(minutes / 60), minutes % 60);
 
 /** Joins failed checks into outage periods: a gap of over 5 minutes starts a new one. */
-export function outagePeriods(failures: HealthCheck[], downNow: boolean) {
+export function outagePeriods(failures: HealthCheck[], downNow: boolean, gapMinutes = 5) {
   const times = failures.map((f) => new Date(f.timestamp).getTime()).filter(Number.isFinite).sort((a, b) => b - a);
   const periods: { start: number; end: number; minutes: number; ongoing: boolean }[] = [];
   for (const at of times) {
     const last = periods[periods.length - 1];
-    if (last && last.start - at <= 5 * 60_000) last.start = at;
+    if (last && last.start - at <= gapMinutes * 60_000) last.start = at;
     else periods.push({ start: at, end: at, minutes: 0, ongoing: false });
   }
   if (periods[0] && downNow) periods[0].ongoing = true;
@@ -78,15 +78,12 @@ export function ServicePage() {
     let alive = true;
     const load = async () => {
       try {
-        const [list, data] = await Promise.all([api<Service[]>('/api/services'), api<CheckHistory>(`/api/services/${id}/checks`)]);
-        if (!alive) return;
-        setService(list.find((s) => s.id === id) ?? null);
-        setHistory(data);
+        const list = await api<Service[]>('/api/services');
+        if (alive) setService(list.find((s) => s.id === id) ?? null);
       } catch {
         if (alive) setService(null);
       }
     };
-    // History is kept per quarter-hour, so a minute is often enough.
     const stop = poll(load, 60_000);
     return () => {
       alive = false;
@@ -94,8 +91,21 @@ export function ServicePage() {
     };
   }, [id]);
 
+  // Up to 500 failed checks are read each time, so history refreshes less often, and when the status changes.
+  const status = service?.lastStatus;
+  useEffect(() => {
+    let alive = true;
+    const stop = poll(() => api<CheckHistory>(`/api/services/${id}/checks`).then((data) => { if (alive) setHistory(data); }).catch(() => {}), 5 * 60_000);
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [id, status]);
+
   const { slots, failures } = history;
-  const outages = outagePeriods(failures, service?.lastStatus === 'unhealthy');
+  const outages = outagePeriods(failures, service?.lastStatus === 'unhealthy',
+    // Services may be checked less often than every minute; the fullest quarter-hour shows how often.
+    Math.max(5, 30 / Math.max(1, ...slots.map((s) => s.total))));
   const total = slots.reduce((a, s) => a + s.total, 0);
   const failed = slots.reduce((a, s) => a + s.total - s.healthy, 0);
   const timed = slots.filter((s) => s.avg !== null);

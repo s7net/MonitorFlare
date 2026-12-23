@@ -22,6 +22,8 @@ export interface Service {
   maxRetries?: number;
   consecutiveFails?: number;
   lastCheckedAt?: string | null;
+  /** Admin only, while the service is down. */
+  downSince?: string;
   paused?: boolean;
   lastStatus?: 'healthy' | 'unhealthy' | 'maintenance' | null;
   uptime?: number;

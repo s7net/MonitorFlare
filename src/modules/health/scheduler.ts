@@ -37,7 +37,6 @@ export class HealthScheduler {
     const maintenance = await listWindows(this.env.DB);
     const writes: D1PreparedStatement[] = [];
     const { buffer, raw } = await healthRepo.loadBuffer();
-    const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance, writes, buffer);
 
     // The cron fires every minute; checking every N minutes divides D1 writes by N.
     const every = Math.max(1, settings.checkInterval || 1);
@@ -51,6 +50,7 @@ export class HealthScheduler {
     // When every round is too full for a certificate check, one turn an hour is left to certificates.
     const sslTurn = minute % 60 === 7 && all.some((s) => s.sslCheck) && rounds.every((r) => budget - cost(r) < SSL_REQUESTS);
     const services = !due ? [] : sslTurn ? all.filter((s) => !checkCost(s.checkType)) : rounds[Math.floor(minute / every) % rounds.length];
+    const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance, writes, buffer, every * rounds.length);
     if (rounds.length > 1) console.log(`[CRON] ${all.length} services in ${rounds.length} rounds (${budget} requests per run)`);
     console.log(`[CRON] Checking ${services.length} service(s)...`);
 

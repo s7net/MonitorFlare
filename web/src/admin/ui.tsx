@@ -19,12 +19,12 @@ export function useToast() {
 
 export function PageHeader({ title, description, action }: { title: string; description?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="grid gap-1.5">
-        <Text variant="heading" size="lg" as="h1">{title}</Text>
-        {description && <Text variant="secondary">{description}</Text>}
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {description && <p className="max-w-2xl text-sm text-kumo-subtle">{description}</p>}
       </div>
-      {action}
+      {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
     </div>
   );
 }
@@ -42,15 +42,15 @@ export function Section({
   footer?: ReactNode;
 }) {
   return (
-    <section className="grid gap-3">
-      <div className="grid gap-1">
-        <Text variant="heading" as="h2">{title}</Text>
-        {description && <Text variant="secondary">{description}</Text>}
+    <section className="overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
+      <div className="grid gap-5 px-5 py-5 sm:px-6">
+        <div className="grid gap-1">
+          <h2 className="text-base font-semibold">{title}</h2>
+          {description && <p className="text-sm text-kumo-subtle">{description}</p>}
+        </div>
+        {children}
       </div>
-      <LayerCard>
-        <LayerCard.Primary className="grid gap-4 px-5 py-4">{children}</LayerCard.Primary>
-        {footer && <LayerCard.Secondary className="flex justify-end gap-2 px-5 py-3">{footer}</LayerCard.Secondary>}
-      </LayerCard>
+      {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-kumo-line bg-kumo-fill/30 px-5 py-3 sm:px-6">{footer}</div>}
     </section>
   );
 }

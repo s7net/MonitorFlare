@@ -17,7 +17,7 @@ import {
 } from '@phosphor-icons/react';
 import { api, boot, errorMessage } from '../api';
 import type { Settings } from '../types';
-import { LangToggle, ThemeToggle } from '../components/common';
+import { LangToggle, ThemeToggle, cachedBrand, rememberBrand } from '../components/common';
 import { useToast } from './ui';
 import { GroupsSection } from './GroupsSection';
 import { ServicesSection } from './ServicesSection';
@@ -111,20 +111,22 @@ export function AdminApp() {
     location.href = `${boot.adminPath}/login`;
   };
 
+  if (settings) rememberBrand(settings);
+  const brand = settings ?? cachedBrand();
   const current = SECTIONS.find((s) => s.id === active)!;
   const groups = [...new Set(SECTIONS.map((s) => s.group))];
 
   return (
-    <Sidebar.Provider defaultOpen collapsible="icon" className="h-svh bg-kumo-canvas">
+    <Sidebar.Provider defaultOpen collapsible="icon" className="mf-admin h-svh bg-kumo-base">
       <Sidebar>
         <Sidebar.Header>
-          <div className="mf-sidebar-brand flex w-full min-w-0 items-center gap-2 px-2 py-1.5" title={settings?.brandName || 'MonitorFlare'}>
-            {settings?.brandLogoUrl ? (
-              <img src={settings.brandLogoUrl} alt="" className="size-6 shrink-0 rounded-md object-contain" />
+          <div className="mf-sidebar-brand flex w-full min-w-0 items-center gap-2 px-2 py-1.5" title={brand?.brandName ?? ''}>
+            {!brand ? <span className="size-5 shrink-0" /> : brand.brandLogoUrl ? (
+              <img src={brand.brandLogoUrl} alt="" className="size-6 shrink-0 rounded-md object-contain" />
             ) : (
-              <PulseIcon size={20} className="shrink-0 text-kumo-brand" style={settings?.brandColor ? { color: settings.brandColor } : undefined} />
+              <PulseIcon size={20} className="shrink-0 text-kumo-brand" style={brand.brandColor ? { color: brand.brandColor } : undefined} />
             )}
-            <Text variant="heading" as="span" truncate>{settings?.brandName || 'MonitorFlare'}</Text>
+            <span className="truncate text-[15px] font-semibold">{brand?.brandName ?? ''}</span>
           </div>
         </Sidebar.Header>
         <Sidebar.Content>
@@ -152,12 +154,13 @@ export function AdminApp() {
       </Sidebar>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b border-kumo-line bg-kumo-base px-4">
-          <div className="flex items-center gap-2">
+        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-kumo-line bg-kumo-base/80 px-4 backdrop-blur-md">
+          <div className="flex min-w-0 items-center gap-2 text-sm">
             <Sidebar.Trigger />
-            <Text variant="secondary">{navGroup(current.group)}</Text>
-            <Text variant="secondary">/</Text>
-            <Text bold>{t(current.label)}</Text>
+            <span aria-hidden className="mx-1 h-4 w-px bg-kumo-line" />
+            <span className="text-kumo-subtle max-sm:hidden">{navGroup(current.group)}</span>
+            <span aria-hidden className="text-kumo-line max-sm:hidden">/</span>
+            <span className="truncate font-medium">{t(current.label)}</span>
           </div>
           <div className="flex items-center gap-1">
             <LangToggle />
@@ -168,7 +171,7 @@ export function AdminApp() {
           </div>
         </header>
         {/* List pages grow with the window (e.g. when the sidebar collapses); forms keep a readable width. */}
-        <main className={`mx-auto w-full flex-1 px-4 py-6 md:px-8 ${WIDE.has(current.id) ? 'max-w-[1536px]' : 'max-w-5xl'}`}>
+        <main className={`mx-auto w-full flex-1 px-4 py-8 md:px-8 md:py-10 ${WIDE.has(current.id) ? 'max-w-[1536px]' : 'max-w-4xl'}`}>
           {settings ? current.render({ settings, save, reload, update }) : (
             <div className="flex justify-center py-20"><Loader /></div>
           )}

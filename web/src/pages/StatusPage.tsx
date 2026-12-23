@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Banner, Empty, Loader } from '@cloudflare/kumo';
 import { IncidentCard } from '../components/Incidents';
-import { ClockCounterClockwiseIcon, MegaphoneIcon, PulseIcon, RssIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ClockCounterClockwiseIcon, MegaphoneIcon, PulseIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import { Alerts, Connection, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
-import { LangToggle, ThemeToggle, formatTime } from '../components/common';
+import { LangToggle, ThemeToggle, cachedBrand, formatTime, rememberBrand } from '../components/common';
 import { phrases } from '../format';
 import { isFa, t } from '../i18n';
 
@@ -29,6 +29,7 @@ export function usePublicSettings() {
   }, []);
   useEffect(() => {
     if (!settings) return;
+    rememberBrand(settings);
     document.title = [pageTitle, brandOf(settings)].filter(Boolean).join(' · ');
     if (/^#[0-9a-f]{6}$/i.test(settings.brandColor)) {
       document.documentElement.style.setProperty('--mf-brand', settings.brandColor);
@@ -55,17 +56,18 @@ export function usePublicSettings() {
   return settings;
 }
 
-export function PublicHeader({ settings }: { settings: PublicSettings | null }) {
+export function PublicHeader({ settings: loaded }: { settings: PublicSettings | null }) {
+  const settings = loaded ?? cachedBrand();
   return (
     <header className="sticky top-0 z-10 border-b border-kumo-line bg-kumo-base/80 backdrop-blur-md">
       <div className={`${COLUMN} flex h-14 items-center justify-between gap-3`}>
         <a href="/" className="flex min-w-0 items-center gap-2.5 no-underline">
-          {settings?.brandLogoUrl ? (
+          {!settings ? <span className="size-5 shrink-0" /> : settings.brandLogoUrl ? (
             <img src={settings.brandLogoUrl} alt="" className="size-6 shrink-0 rounded-md object-contain" />
           ) : (
             <PulseIcon size={20} className="shrink-0 text-kumo-brand" style={{ color: 'var(--mf-brand)' }} />
           )}
-          <span className="truncate text-[15px] font-semibold">{settings ? brandOf(settings) : t('Status')}</span>
+          <span className="truncate text-[15px] font-semibold">{settings ? brandOf(settings) : ''}</span>
         </a>
         <nav className="-me-1.5 flex shrink-0 items-center gap-0.5">
           <a href="/incidents" aria-label={t('Announcements & alerts')} title={t('Announcements & alerts')}
@@ -200,7 +202,6 @@ export function StatusPage() {
           </>
         )}
       </main>
-      <PublicFooter />
     </div>
   );
 }
@@ -231,15 +232,3 @@ function MaintenanceRow({ window: w }: { window: MaintenanceWindow }) {
   );
 }
 
-export function PublicFooter() {
-  return (
-    <footer className="border-t border-kumo-line">
-      <div className={`${COLUMN} flex h-14 items-center justify-between gap-3 text-xs text-kumo-subtle`}>
-        <a href="https://github.com/s7net/MonitorFlare" target="_blank" rel="noreferrer" className="no-underline hover:text-kumo-default">
-          {t('Powered by')} MonitorFlare
-        </a>
-        <a href="/incidents.rss" className="flex items-center gap-1 no-underline hover:text-kumo-default"><RssIcon size={14} />RSS</a>
-      </div>
-    </footer>
-  );
-}

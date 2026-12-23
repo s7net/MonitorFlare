@@ -4,7 +4,7 @@ import { ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import type { CheckHistory, HealthCheck, Service } from '../types';
 import { LatencyChart, StatusBadge, UptimeBars, formatTime, timeAgo } from '../components/common';
-import { COLUMN, PublicFooter, PublicHeader, usePublicSettings } from './StatusPage';
+import { COLUMN, PublicHeader, usePublicSettings } from './StatusPage';
 import { Identity } from '../components/StatusTools';
 import { Heatmap } from '../components/Heatmap';
 import { ms, num, percent, phrases } from '../format';
@@ -76,17 +76,18 @@ export function ServicePage() {
           <Empty icon={<MagnifyingGlassIcon size={48} />} title={t('Service not found')} description={t('It may have been removed.')} />
         ) : (
           <>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="grid gap-1.5">
+            {/* Service names are usually English, so the header keeps left-to-right order in Persian too. */}
+            <div dir="ltr" className="flex flex-wrap items-start justify-between gap-4">
+              <div className="grid justify-items-start gap-1.5">
                 <div className="flex items-center gap-2">
                   <Identity settings={settings} service={service} />
                   <Text variant="heading" size="lg" as="h1">{service.name}</Text>
                   {service.groupName && <Badge variant="neutral">{service.groupName}</Badge>}
                 </div>
-                {service.displayUrl && <p dir="ltr" className="truncate font-mono text-sm text-kumo-subtle rtl:text-right">{service.displayUrl}</p>}
-                <Text variant="secondary" size="sm">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</Text>
+                {service.displayUrl && <p className="truncate font-mono text-sm text-kumo-subtle">{service.displayUrl}</p>}
+                <p dir="auto" className="text-sm text-kumo-subtle">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</p>
               </div>
-              <StatusBadge status={service.lastStatus} />
+              <span dir="auto"><StatusBadge status={service.lastStatus} /></span>
             </div>
 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -150,7 +151,6 @@ export function ServicePage() {
           </>
         )}
       </main>
-      <PublicFooter />
     </div>
   );
 }

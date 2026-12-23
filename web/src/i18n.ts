@@ -13,6 +13,12 @@ export function setLang(next: 'fa' | 'en') {
 if (typeof document !== 'undefined') {
   document.documentElement.lang = lang;
   document.documentElement.dir = isFa ? 'rtl' : 'ltr';
+  // The server title says MonitorFlare; show the brand from the last visit until settings load.
+  try {
+    const b = JSON.parse(localStorage.getItem('mf-brand') || 'null');
+    const name = (isFa && b?.brandNameFa?.trim()) || b?.brandName;
+    if (name) document.title = document.title.replace('MonitorFlare', name);
+  } catch { /* no cached brand */ }
   // Vazirmatn everywhere, in both languages (it has Latin glyphs too).
   const fonts = ['https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/Vazirmatn-font-face.css'];
   for (const href of fonts) {

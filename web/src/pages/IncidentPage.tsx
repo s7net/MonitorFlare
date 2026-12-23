@@ -5,7 +5,7 @@ import { api, boot } from '../api';
 import type { Incident } from '../types';
 import { formatTime } from '../components/common';
 import { AffectedList, StageBadge, Timeline } from '../components/Incidents';
-import { COLUMN, PublicFooter, PublicHeader, usePublicSettings } from './StatusPage';
+import { COLUMN, PublicHeader, usePublicSettings } from './StatusPage';
 import { t } from '../i18n';
 
 /** One announcement at /incidents/<uuid>: current stage and the full timeline. */
@@ -56,7 +56,6 @@ export function IncidentPage() {
           </>
         )}
       </main>
-      <PublicFooter />
     </div>
   );
 }

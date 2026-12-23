@@ -10,6 +10,15 @@ const NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dar
 const ICON = { system: DesktopIcon, light: SunIcon, dark: MoonIcon };
 
 /** Switches between Persian and English; the label names the other language in that language. */
+/** Brand from the last visit, so a refresh doesn't flash the default name and logo before settings load. */
+export interface Brand { brandName: string; brandNameFa?: string; brandLogoUrl?: string; brandColor?: string }
+export function cachedBrand(): Brand | null {
+  try { return JSON.parse(localStorage.getItem('mf-brand') || 'null'); } catch { return null; }
+}
+export function rememberBrand(s: Brand) {
+  localStorage.setItem('mf-brand', JSON.stringify({ brandName: s.brandName, brandNameFa: s.brandNameFa, brandLogoUrl: s.brandLogoUrl, brandColor: s.brandColor }));
+}
+
 export function LangToggle({ className }: { className?: string }) {
   const label = isFa ? 'English' : 'فارسی';
   const onClick = () => setLang(isFa ? 'en' : 'fa');

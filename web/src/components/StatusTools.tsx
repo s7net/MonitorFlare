@@ -106,7 +106,7 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
       <a href={`/monitoring/${s.id}`} className="group flex min-w-0 items-center gap-2.5 no-underline">
         <span role="img" aria-label={t(statusText)} title={t(statusText)} className={`size-2 shrink-0 rounded-full ${DOT[s.lastStatus ?? 'pending'] ?? DOT.pending}`} />
         <Identity service={s} settings={settings} />
-        <span className="truncate text-sm font-medium text-kumo-default underline-offset-4 group-hover:underline">{s.name}</span>
+        <span className="truncate text-base font-medium text-kumo-default underline-offset-4 group-hover:underline">{s.name}</span>
       </a>
       <div className="flex shrink-0 items-center gap-3">
         {total > 0 && <span className="font-mono text-xs tabular-nums text-kumo-subtle">{percent(healthy * 100 / total)}</span>}
@@ -189,7 +189,7 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
   const caret = <CaretDownIcon size={subgroup ? 12 : 14} className={`shrink-0 text-kumo-subtle transition-transform duration-200 ease-out ${open ? '' : '-rotate-90'}`} />;
   if (subgroup) return <div>
     <button type="button" onClick={toggle} aria-expanded={open}
-      className="flex w-full cursor-pointer items-center justify-between gap-3 bg-kumo-fill/40 px-4 py-2 text-start text-xs font-medium text-kumo-subtle transition-colors hover:bg-kumo-fill/70 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5">
+      className="flex w-full cursor-pointer items-center justify-between gap-3 bg-kumo-fill/40 px-4 py-2 text-start text-sm font-medium text-kumo-subtle transition-colors hover:bg-kumo-fill/70 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5">
       <span className="flex min-w-0 items-center gap-2">{caret}<span className="truncate text-kumo-default">{name}</span><span className="font-normal">{num(list.length)}</span></span>
       {tone && <span className={`shrink-0 font-normal ${tone}`}>{label}</span>}
     </button>
@@ -200,10 +200,10 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
       className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md text-start focus-visible:outline-2 focus-visible:outline-offset-4">
       <span className="flex min-w-0 items-center gap-2">
         {caret}
-        <span className="truncate text-sm font-medium text-kumo-default">{name}</span>
-        <span className="text-xs text-kumo-subtle">{num(list.length)}</span>
+        <span className="truncate text-lg font-medium text-kumo-default">{name}</span>
+        <span className="text-sm text-kumo-subtle">{num(list.length)}</span>
       </span>
-      {tone && <span className={`shrink-0 text-xs ${tone}`}>{label}</span>}
+      {tone && <span className={`shrink-0 text-sm ${tone}`}>{label}</span>}
     </button>
     {open && <>
       <div className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">{children}{nested}</div>

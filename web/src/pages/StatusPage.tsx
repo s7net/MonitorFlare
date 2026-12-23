@@ -218,7 +218,7 @@ const TONE = {
 };
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="text-sm font-medium text-kumo-subtle">{children}</h2>;
+  return <h2 className="text-base font-medium text-kumo-subtle">{children}</h2>;
 }
 
 /** A maintenance window in the same row style as announcements. */

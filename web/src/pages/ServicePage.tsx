@@ -11,10 +11,15 @@ import { ms, num, percent, phrases } from '../format';
 import { t } from '../i18n';
 
 function Stat({ label, value }: { label: string; value: string }) {
+  // The unit (e.g. milliseconds) is set smaller so long units never cut the number.
+  const [number, ...rest] = value.split(' ');
+  const unit = rest.join(' ');
   return (
     <div className="grid min-w-0 gap-1.5 rounded-xl border border-kumo-line p-4 sm:gap-2 sm:p-5 sm:px-6">
       <span className="truncate text-xs text-kumo-subtle sm:text-sm">{label}</span>
-      <span className="truncate text-xl font-semibold tracking-tight sm:text-3xl">{value}</span>
+      <span className="flex flex-wrap items-baseline gap-x-1.5 text-xl font-semibold tracking-tight sm:text-3xl">
+        {number}{unit && <span className="text-sm font-medium text-kumo-subtle sm:text-base">{unit}</span>}
+      </span>
     </div>
   );
 }

@@ -22,7 +22,6 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
   const [botToken, setBotToken] = useState(settings.autoBackupBotToken || '');
   const [chatId, setChatId] = useState(settings.autoBackupChatId || '');
   const [saving, setSaving] = useState(false);
-  const [sending, setSending] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -55,18 +54,6 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
     }
   };
 
-  const sendNow = async () => {
-    setSending(true);
-    try {
-      await api('/api/admin/backup/telegram', { method: 'POST' });
-      toast.success(t('Backup sent to Telegram'));
-      reload();
-    } catch (err) {
-      toast.error(t('Backup failed'), errorMessage(err));
-    } finally {
-      setSending(false);
-    }
-  };
 
   const restore = async () => {
     if (!file) return;
@@ -89,28 +76,25 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
         <Section
           title={t('Manual backup')}
           footer={
-            <>
-              <Button icon={<PaperPlaneTiltIcon />} loading={sending} onClick={sendNow}>{t('Send to Telegram')}</Button>
-              <Button variant="primary" icon={<DownloadSimpleIcon />} onClick={() => (location.href = '/api/admin/backup')}>
-                {t('Download JSON')}
-              </Button>
-            </>
+            <Button variant="primary" icon={<DownloadSimpleIcon />} onClick={() => (location.href = '/api/admin/backup')}>
+              {t('Download JSON')}
+            </Button>
           }
         >
           <Text variant="secondary">
             {t('Includes settings, services, integrations and incidents. The file contains secrets such as bot tokens, so store it safely.')}
           </Text>
-          <Text variant="secondary" size="sm">Last Telegram backup: {formatTime(settings.lastBackupAt)}</Text>
         </Section>
 
         <form onSubmit={saveSchedule}>
           <Section
             title={t('Scheduled backup to Telegram')}
             footer={<>
-              <Button icon={<PaperPlaneTiltIcon />} loading={testing} onClick={sendTest}>{t('Send test backup')}</Button>
+              <Button icon={<PaperPlaneTiltIcon />} loading={testing} onClick={sendTest}>{t('Send to Telegram')}</Button>
               <Button type="submit" variant="primary" loading={saving}>{t('Save schedule')}</Button>
             </>}
           >
+            <Text variant="secondary" size="sm">{t('Last Telegram backup')}: {formatTime(settings.lastBackupAt)}</Text>
             <Switch label={t('Send a backup automatically')} checked={auto} onCheckedChange={(v) => setAuto(Boolean(v))} />
             {auto && (
               <div className="grid items-start gap-4 md:grid-cols-3">

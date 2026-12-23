@@ -4,7 +4,7 @@ import { CaretDownIcon, CheckIcon, MegaphoneIcon, PlusIcon, PushPinIcon, XIcon }
 import { api, errorMessage } from '../api';
 import type { Incident, IncidentStage, IncidentUpdate, Service } from '../types';
 import { AffectedList, STAGES, StageBadge, Timeline } from '../components/Incidents';
-import { formatTime } from '../components/common';
+import { Pager, formatTime, usePage } from '../components/common';
 import { num } from '../format';
 import { ConfirmButton, PageHeader, useToast } from './ui';
 import { t, tItems, confirmDelete, isFa } from '../i18n';
@@ -239,6 +239,7 @@ function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | nul
 export function IncidentsSection() {
   const toast = useToast();
   const [items, setItems] = useState<Incident[] | null>(null);
+  const paged = usePage(items ?? []);
   const [editing, setEditing] = useState<Incident | null>(null);
   const [open, setOpen] = useState(false);
   const [updating, setUpdating] = useState<Incident | null>(null);
@@ -289,7 +290,7 @@ export function IncidentsSection() {
         />
       ) : (
         <ul className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line">
-          {items.map((i) => {
+          {paged.slice.map((i) => {
             const latest = i.updates[i.updates.length - 1];
             return (
               <li key={i.id}>
@@ -326,6 +327,7 @@ export function IncidentsSection() {
           })}
         </ul>
       )}
+      <Pager page={paged.page} pages={paged.pages} onPage={paged.setPage} />
       <IncidentDialog open={open} incident={editing} onClose={() => setOpen(false)} onSaved={load} />
       <UpdateDialog incident={updating} onClose={() => setUpdating(null)} onSaved={load} />
     </>

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Toasty, TooltipProvider } from '@cloudflare/kumo';
+import { KumoLocaleProvider, Toasty, TooltipProvider } from '@cloudflare/kumo';
+import { isFa } from './i18n';
 import './index.css';
 import './theme';
 import { boot } from './api';
@@ -15,10 +16,13 @@ const View = VIEWS[boot.view] ?? StatusPage;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <TooltipProvider>
-      <Toasty>
-        <View />
-      </Toasty>
-    </TooltipProvider>
+    {/* Kumo's own words (optional field marker, dialog buttons) in Persian too. */}
+    <KumoLocaleProvider translations={isFa ? { label: { optional: '(اختیاری)', tooltip: 'اطلاعات بیشتر' }, layerDialog: { close: 'بستن', cancel: 'انصراف' } } : undefined}>
+      <TooltipProvider>
+        <Toasty>
+          <View />
+        </Toasty>
+      </TooltipProvider>
+    </KumoLocaleProvider>
   </StrictMode>,
 );

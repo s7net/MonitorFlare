@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Badge, Button, Tooltip } from '@cloudflare/kumo';
-import { DesktopIcon, MoonIcon, SunIcon, TranslateIcon } from '@phosphor-icons/react';
+import { CaretLeftIcon, CaretRightIcon, DesktopIcon, MoonIcon, SunIcon, TranslateIcon } from '@phosphor-icons/react';
 import type { HealthCheck, Service } from '../types';
 import { useTheme, type ThemeMode } from '../theme';
-import { locale, ms, phrases } from '../format';
+import { locale, ms, num, phrases } from '../format';
 import { isFa, setLang, t } from '../i18n';
 
 const NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dark: 'system' };
@@ -130,4 +130,28 @@ export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
       </div>
     </div>
   );
+}
+
+/** Page of a list, clamped so a shrinking list never leaves you on an empty page. */
+export function usePage<T>(items: T[], perPage = 10) {
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(items.length / perPage));
+  const current = Math.min(page, pages);
+  return { page: current, pages, setPage, slice: items.slice((current - 1) * perPage, current * perPage) };
+}
+
+export function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (page: number) => void }) {
+  if (pages <= 1) return null;
+  // Back to the top of the list, not the page, so a list low on the page stays in view.
+  const go = (p: number, from: HTMLElement) => { onPage(p); from.closest('section, ul, div')?.parentElement?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const btn = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-kumo-line px-3 text-sm text-kumo-default transition-colors hover:bg-kumo-fill disabled:cursor-not-allowed disabled:opacity-40';
+  return <nav aria-label={t('Pages')} className="flex items-center justify-between gap-3 pt-1">
+    <button type="button" className={btn} disabled={page <= 1} onClick={(e) => go(page - 1, e.currentTarget)}>
+      <CaretLeftIcon size={14} className="rtl:rotate-180" />{t('Previous')}
+    </button>
+    <span className="text-sm text-kumo-subtle">{isFa ? `صفحه ${num(page)} از ${num(pages)}` : `Page ${page} of ${pages}`}</span>
+    <button type="button" className={btn} disabled={page >= pages} onClick={(e) => go(page + 1, e.currentTarget)}>
+      {t('Next')}<CaretRightIcon size={14} className="rtl:rotate-180" />
+    </button>
+  </nav>;
 }

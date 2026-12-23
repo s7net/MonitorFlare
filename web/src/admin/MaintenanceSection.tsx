@@ -3,7 +3,7 @@ import { Badge, Banner, Button, Checkbox, Empty, Input, InputArea, LayerCard, La
 import { PlusIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { MaintenanceWindow, Service } from '../types';
-import { formatTime } from '../components/common';
+import { Pager, formatTime, usePage } from '../components/common';
 import { ConfirmButton, PageHeader, useToast } from './ui';
 import { t, confirmDelete } from '../i18n';
 
@@ -132,6 +132,7 @@ function WindowDialog({
 export function MaintenanceSection() {
   const toast = useToast();
   const [items, setItems] = useState<MaintenanceWindow[] | null>(null);
+  const paged = usePage(items ?? []);
   const [services, setServices] = useState<Service[]>([]);
   const [editing, setEditing] = useState<MaintenanceWindow | null>(null);
   const [open, setOpen] = useState(false);
@@ -207,7 +208,7 @@ export function MaintenanceSection() {
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {items.map((w) => (
+              {paged.slice.map((w) => (
                 <Table.Row key={w.id}>
                   <Table.Cell>
                     <div className="grid gap-0.5">
@@ -243,6 +244,7 @@ export function MaintenanceSection() {
           </Table>
         </LayerCard>
       )}
+      <Pager page={paged.page} pages={paged.pages} onPage={paged.setPage} />
       <WindowDialog open={open} window={editing} services={services} onClose={() => setOpen(false)} onSave={save} />
     </>
   );

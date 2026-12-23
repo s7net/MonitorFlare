@@ -548,16 +548,16 @@ export function ServicesSection({ settings }: { settings: Settings }) {
               <h2 className="break-words font-medium">
                 {root || 'Ungrouped'} <span className="text-sm font-normal text-kumo-subtle">{num(blocks.reduce((n, b) => n + b.rows.length, 0))}</span>
               </h2>
-              <LayerCard className="overflow-x-auto p-0">
+              <LayerCard className="overflow-x-auto p-0" dir="ltr">
                 {/* Fixed widths so the columns line up across every group's table. */}
-                <Table className="w-full min-w-[820px] table-fixed">
+                <Table className="w-full min-w-[880px] table-fixed">
                   <colgroup>
                     <col />
                     <col className="w-28" />
                     <col className="w-28" />
                     <col className="w-28" />
-                    <col className="w-40" />
-                    <col className="w-60" />
+                    <col className="w-36" />
+                    <col className="w-72" />
                   </colgroup>
                   <Table.Header>
                     <Table.Row>
@@ -587,11 +587,6 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                                 <div className="flex min-w-0 items-center gap-2">
                                   <Text bold truncate>{s.name}</Text>
                                 </div>
-                                {/* Addresses read left to right even in Persian; aligned with the name. */}
-                                <span dir="ltr" className="truncate font-mono text-xs text-kumo-subtle rtl:text-right">
-                                  {s.checkType === 'heartbeat' ? `heartbeat/${s.heartbeatToken ?? ''}` : s.url}
-                                </span>
-                                {!s.paused && s.sslCheck && <SslLine status={ssl[s.id]} onCheck={() => checkSsl(s)} />}
                               </div>
                             </Table.Cell>
                             <Table.Cell>
@@ -609,22 +604,23 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                             <Table.Cell>
                               <div className="flex justify-end gap-0.5">
                                 {rows.length > 1 && <>
-                                  <Button size="sm" variant="ghost" shape="square" icon={<ArrowUpIcon />} aria-label={`Move ${s.name} up`}
+                                  <Button variant="ghost" shape="square" icon={<ArrowUpIcon size={20} />} aria-label={`Move ${s.name} up`}
                                     disabled={moving || index === 0} onClick={() => move(group, rows, index, -1)} />
-                                  <Button size="sm" variant="ghost" shape="square" icon={<ArrowDownIcon />} aria-label={`Move ${s.name} down`}
+                                  <Button variant="ghost" shape="square" icon={<ArrowDownIcon size={20} />} aria-label={`Move ${s.name} down`}
                                     disabled={moving || index === rows.length - 1} onClick={() => move(group, rows, index, 1)} />
                                 </>}
-                                <Button size="sm" variant="ghost" shape="square" icon={s.paused ? <PlayIcon /> : <PauseIcon />}
+                                <Button variant="ghost" shape="square" icon={s.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}
                                   title={s.paused ? t('Resume monitoring') : t('Pause monitoring')}
                                   aria-label={`${s.paused ? t('Resume') : t('Pause')} ${s.name}`}
                                   disabled={toggling} onClick={() => toggleMonitoring(s)} />
-                                <Button size="sm" variant="ghost" shape="square" icon={<CopyIcon />} title={t('Clone service')}
+                                <Button variant="ghost" shape="square" icon={<CopyIcon size={20} />} title={t('Clone service')}
                                   aria-label={`Clone ${s.name}`} onClick={() => openDialog(null, s)} />
-                                <Button size="sm" variant="ghost" shape="square" icon={<PencilSimpleIcon />} title={t('Edit')}
+                                <Button variant="ghost" shape="square" icon={<PencilSimpleIcon size={20} />} title={t('Edit')}
                                   aria-label={`${t('Edit')} ${s.name}`} onClick={() => openDialog(s)} />
                                 <ConfirmButton
                                   variant="ghost"
-                                  icon={<TrashIcon />}
+                                  size="base"
+                                  icon={<TrashIcon size={20} />}
                                   label={`${t('Delete')} ${s.name}`}
                                   title={confirmDelete(s.name)}
                                   description={t('Monitoring stops and the service leaves the status page. This cannot be undone.')}

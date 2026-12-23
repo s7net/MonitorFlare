@@ -5,7 +5,7 @@ import { ArrowLeftIcon, ClockCounterClockwiseIcon, MegaphoneIcon, PulseIcon, Wre
 import { api, boot } from '../api';
 import { Alerts, Connection, OverallUptime, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
-import { LangToggle, ThemeToggle, cachedBrand, formatTime, rememberBrand } from '../components/common';
+import { LangToggle, Pager, ThemeToggle, cachedBrand, formatTime, rememberBrand, usePage } from '../components/common';
 import { phrases } from '../format';
 import { isFa, t } from '../i18n';
 
@@ -93,6 +93,7 @@ export function StatusPage() {
   const settings = usePublicSettings();
   const [services, setServices] = useState<Service[] | null>(null);
   const [history, setHistory] = useState<Incident[]>([]);
+  const historyPage = usePage(history);
   const [failed, setFailed] = useState(false);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [maintenance, setMaintenance] = useState<MaintenanceWindow[]>([]);
@@ -164,9 +165,12 @@ export function StatusPage() {
             <section id="history" className="grid scroll-mt-20 gap-3">
               <SectionTitle>{t('History')}</SectionTitle>
               {history.length === 0 ? <p className="text-sm text-kumo-subtle">{t('No past announcements')}</p> : (
-                <div className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line">
-                  {history.map(i => <IncidentCard key={i.id} incident={i} />)}
-                </div>
+                <>
+                  <div className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line">
+                    {historyPage.slice.map(i => <IncidentCard key={i.id} incident={i} />)}
+                  </div>
+                  <Pager page={historyPage.page} pages={historyPage.pages} onPage={historyPage.setPage} />
+                </>
               )}
             </section>
           </>

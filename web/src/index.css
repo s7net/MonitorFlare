@@ -124,3 +124,6 @@ body:has(.mf-admin) button[class*="emphasis-bg"] > span[aria-hidden] { display: 
 @media (min-width: 40rem) { [dir="rtl"] .fixed.end-4.bottom-4 { inset-inline-start: 2rem; } }
 /* Collapsed sidebar: Kumo nudges each icon 3px left to centre it in LTR; in Persian the nudge goes right. */
 [dir="rtl"] .mf-admin aside[data-state="collapsed"] a[data-sidebar="menu-button"] > div { translate: 3px 0 !important; }
+/* The services table is laid out left to right for English names; Persian cell text keeps its own order. */
+.mf-admin [dir="ltr"] td :is(span, p) { unicode-bidi: plaintext; }
+.mf-admin [dir="ltr"] th { text-align: left; }

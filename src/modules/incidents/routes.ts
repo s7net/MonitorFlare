@@ -50,7 +50,7 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
   // Public: everything not pinned, newest first.
   .get('/incidents/history', async ({ incidentsRepo, timeline }) => {
     const incidents = await incidentsRepo.getAllIncidents();
-    return timeline.attach(incidents.filter(i => !i.isActive && +i.startAt <= Date.now()).slice(0, 50));
+    return timeline.attach(incidents.filter(i => !i.isActive && +i.startAt <= Date.now()).slice(0, 200));
   })
 
   // Admin: Get all incidents (active & past)

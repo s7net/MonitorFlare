@@ -5,6 +5,7 @@ import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { PageHeader, Section } from './ui';
 import { t, tItems, isFa } from '../i18n';
+import { UploadSimpleIcon } from '@phosphor-icons/react';
 
 export function AppearanceSection({ settings, save }: SettingsProps) {
   const [domain, setDomain] = useState(settings.baseUrl || location.origin);
@@ -104,10 +105,10 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
                   onBlur={(e) => setPreviewUrl(e.target.value.trim())}
                   placeholder="https://example.com/logo.png"
                 />}
-                <label className="grid gap-1 text-sm">
-                  {uploaded ? t('Replace logo') : t('Or upload a logo')} (PNG, JPEG, WebP, up to 64 KB)
-                  <input type="file" disabled={reading} accept="image/png,image/jpeg,image/webp"
-                    className="w-full file:cursor-pointer file:rounded-md file:border file:border-kumo-line file:px-3 file:py-1"
+                <label className={`inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-kumo-line px-3 py-1.5 text-sm hover:bg-kumo-fill ${reading ? 'pointer-events-none opacity-50' : ''}`}>
+                  <UploadSimpleIcon size={16} className="text-kumo-subtle" />
+                  {uploaded ? t('Replace logo') : t('Or upload a logo')} <span className="text-kumo-subtle">(PNG, JPEG, WebP · {t('up to 64 KB')})</span>
+                  <input type="file" disabled={reading} accept="image/png,image/jpeg,image/webp" className="sr-only"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (file) chooseLogo(file);
@@ -132,8 +133,9 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
               <Input label={t('Favicon URL')} type="url" required={false} value={faviconUrl}
                 placeholder="https://example.com/favicon.png" description={t('Defaults to the uploaded logo.')}
                 onChange={e => setFavicon(e.target.value)} />
-              <label className="grid gap-1 text-sm">Brand color
-                <input type="color" value={brandColor} onChange={e => setBrandColor(e.target.value)} />
+              <label className="grid w-fit gap-1.5 text-sm font-medium">{t('Brand color')}
+                <input type="color" value={brandColor} onChange={e => setBrandColor(e.target.value)}
+                  className="h-9 w-16 cursor-pointer rounded-lg border border-kumo-line bg-transparent p-1" />
               </label>
             </div>
           </Section>
@@ -146,7 +148,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
               {serviceError && <span role="alert">{serviceError}</span>}
               {oversized && <span role="alert">{t('Use smaller logos or URLs. Combined encoded limit is 512 KB.')}</span>}
               {services.map(s => (
-                <fieldset key={s.id} className="grid gap-3 sm:grid-cols-2">
+                <fieldset key={s.id} className="grid items-start gap-3 sm:grid-cols-2">
                   <legend className="mb-2 font-medium">{s.name}</legend>
                   <div className="grid min-w-0 gap-2">
                     {serviceAppearance[s.id]?.logo?.startsWith('data:') ? (
@@ -158,9 +160,10 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
                       <Input label={t('Logo URL')} type="url" required={false} value={serviceAppearance[s.id]?.logo || ''}
                         onChange={e => change(s.id, { logo: e.target.value })} />
                     )}
-                    <label className="grid gap-1 text-sm">
-                      Upload logo (up to 64 KB)
-                      <input type="file" disabled={reading} accept="image/png,image/jpeg,image/webp" className="w-full"
+                    {/* A plain button instead of the browser's file input, which is always in English. */}
+                    <label className={`inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-kumo-line px-3 py-1.5 text-sm hover:bg-kumo-fill ${reading ? 'pointer-events-none opacity-50' : ''}`}>
+                      <UploadSimpleIcon size={16} className="text-kumo-subtle" />{t('Upload logo (up to 64 KB)')}
+                      <input type="file" disabled={reading} accept="image/png,image/jpeg,image/webp" className="sr-only"
                         onChange={e => {
                           const file = e.target.files?.[0];
                           if (file) chooseLogo(file, s.id);

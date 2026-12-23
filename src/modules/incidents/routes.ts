@@ -5,7 +5,7 @@ import { IncidentUpdates, STAGES, type Stage } from './updates';
 import { AuthService } from '../auth/service';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
-import { notifyVisitors } from '../notifications/providers/webpush';
+import { brandOf, iconOf, notifyVisitors } from '../notifications/providers/webpush';
 import { SettingsRepository } from '../settings/repository';
 
 const STAGE_FA: Record<Stage, string> = {
@@ -15,11 +15,13 @@ const STAGE_FA: Record<Stage, string> = {
 /** Tells subscribed visitors about an announcement; a failed push never fails the admin's request. */
 async function pushAnnouncement(env: Env, incidentId: string, title: string, stage: Stage, message: string) {
   try {
-    const { baseUrl = '' } = await new SettingsRepository(createDatabase(env.DB)).getAllSettings();
+    const settings = await new SettingsRepository(createDatabase(env.DB)).getAllSettings();
+    const baseUrl = settings.baseUrl || '';
     const base = baseUrl.replace(/\/$/, '');
     await notifyVisitors(env.DB, baseUrl, {
-      title: `${title} · ${STAGE_FA[stage]}`,
-      body: message.length > 180 ? message.slice(0, 177) + '…' : message,
+      title: brandOf(settings),
+      body: `${title} · ${STAGE_FA[stage]}\n${message.length > 160 ? message.slice(0, 157) + '…' : message}`,
+      icon: iconOf(settings),
       url: base ? `${base}/incidents/${incidentId}` : `/incidents/${incidentId}`,
     });
   } catch (err) {

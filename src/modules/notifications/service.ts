@@ -4,7 +4,7 @@ import { TelegramProvider } from './providers/telegram';
 import { SlackProvider } from './providers/slack';
 import { DiscordProvider } from './providers/discord';
 import { CustomWebhookProvider } from './providers/webhook';
-import { WebPushProvider, vapidSubject } from './providers/webpush';
+import { WebPushProvider, brandOf, iconOf, vapidSubject } from './providers/webpush';
 
 export class NotificationService {
   constructor(
@@ -103,8 +103,10 @@ export class NotificationService {
           } else if (notif.type === 'webpush' && notif.config?.endpoint && this.env?.DB) {
             const down = alertType === 'down';
             const result = await WebPushProvider.send(this.env.DB, notif.config as any, {
-              title: `${down ? '🔴' : '🟢'} ${service.name} ${down ? 'قطع شد' : 'دوباره در دسترس است'}`,
-              body: down ? (details.error || 'بررسی ناموفق بود') : `زمان پاسخ ${details.responseTime} میلی‌ثانیه`,
+              title: brandOf(this.settings),
+              body: `${down ? '🔴' : '🟢'} ${service.name} ${down ? 'قطع شد' : 'دوباره در دسترس است'}\n`
+                + (down ? (details.error || 'بررسی ناموفق بود') : `زمان پاسخ ${details.responseTime} میلی‌ثانیه`),
+              icon: iconOf(this.settings),
               url: baseUrl ? `${baseUrl.replace(/\/$/, '')}/monitoring/${service.id}` : undefined,
               urgent: down,
             }, vapidSubject(baseUrl));
@@ -167,7 +169,7 @@ export class NotificationService {
     }
 
     try {
-      await TelegramProvider.sendDocument(botToken, backupChatId, backupJson, filename);
+      await TelegramProvider.sendDocument(botToken, backupChatId, backupJson, filename, `📦 ${brandOf(this.settings)} backup`);
       console.log(`[BACKUP] Successfully sent backup file to Telegram chat ID: ${backupChatId}`);
       return true;
     } catch (err) {

@@ -8,7 +8,7 @@ import { SlackProvider } from './providers/slack';
 import { SettingsRepository } from '../settings/repository';
 import { AuthService } from '../auth/service';
 import type { Service, Env } from '@/shared/types';
-import { WebPushProvider, isPushEndpoint, vapidKeys, vapidSubject } from './providers/webpush';
+import { WebPushProvider, brandOf, iconOf, isPushEndpoint, vapidKeys, vapidSubject } from './providers/webpush';
 import { ensureStorage } from '@/shared/database/storage';
 
 export const notificationRoutes = new Elysia({ prefix: '/api' })
@@ -138,7 +138,7 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
         await TelegramProvider.sendMessage(
           botToken,
           chatId,
-          '🧪 *MONITORFLARE TEST NOTIFICATION*\n\nYour MonitorFlare Telegram notification integration is working perfectly!',
+          `🧪 *${brandOf(siteSettings)}*\n\nاعلان آزمایشی: اتصال تلگرام درست کار می‌کند.`,
           baseUrl,
           testService.id,
           testService.url
@@ -150,7 +150,7 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
         await DiscordProvider.send(notification.config?.webhookUrl, 'down', testService, { responseTime: 120, statusCode: 500, error: 'Test Notification' });
       } else if (notification.type === 'webpush') {
         const result = await WebPushProvider.send((store as unknown as Env).DB, notification.config as any,
-          { title: '🧪 MonitorFlare', body: 'اعلان آزمایشی: اعلان مرورگر درست کار می‌کند.', url: baseUrl }, vapidSubject(baseUrl));
+          { title: brandOf(siteSettings), body: '🧪 اعلان آزمایشی: اعلان مرورگر درست کار می‌کند.', url: baseUrl, icon: iconOf(siteSettings) }, vapidSubject(baseUrl));
         if (result === 'gone') {
           await notificationRepository.deleteNotification(notification.id);
           return ResponseHelper.error('This browser is no longer subscribed', 410);

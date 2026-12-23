@@ -41,7 +41,7 @@ const PUSH_SW = `self.addEventListener('push', (event) => {
   // Open tabs of the site play their own sound, since some systems show pushes silently.
   event.waitUntil(self.clients.matchAll({ type: 'window' }).then((tabs) => tabs.forEach((tab) => tab.postMessage({ type: 'mf-push', urgent: !!data.urgent }))));
   event.waitUntil(self.registration.showNotification(data.title || 'MonitorFlare', {
-    body: data.body || '', dir: 'auto', tag: data.url || 'monitorflare', renotify: true, data: { url: data.url || '/' },
+    body: data.body || '', icon: data.icon, dir: 'auto', tag: data.url || 'monitorflare', renotify: true, data: { url: data.url || '/' },
     // Outages stay on screen until dismissed; the sound itself is the operating system's setting.
     silent: false, requireInteraction: !!data.urgent, vibrate: data.urgent ? [200, 100, 200] : [100],
   }));

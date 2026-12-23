@@ -101,6 +101,7 @@ try {
     const ua = createECDH('prime256v1'); ua.generateKeys();
     const authSecret = randomBytes(16);
     const b64u = b => Buffer.from(b).toString('base64url');
+    await db.prepare("INSERT OR REPLACE INTO settings VALUES ('brand_name_fa','Push Brand')").run();
     const { publicKey } = await json('/push/key', { headers });
     assert.equal(Buffer.from(publicKey, 'base64url').length, 65);
     assert.equal((await json('/push/key', { headers })).publicKey, publicKey, 'VAPID key is stable');
@@ -131,7 +132,9 @@ try {
     decipher.setAuthTag(record.subarray(-16));
     const plain = Buffer.concat([decipher.update(record.subarray(0, -16)), decipher.final()]);
     assert.equal(plain.at(-1), 2);
-    assert.match(JSON.parse(plain.subarray(0, -1).toString()).body, /اعلان آزمایشی/);
+    const pushed = JSON.parse(plain.subarray(0, -1).toString());
+    assert.match(pushed.body, /اعلان آزمایشی/);
+    assert.equal(pushed.title, 'Push Brand', 'pushes carry the brand name');
     // A browser that unsubscribed answers 410: the test reports it.
     pushStatus = 410;
     await assert.rejects(post('/notifications/' + notification.id + '/test', {}));

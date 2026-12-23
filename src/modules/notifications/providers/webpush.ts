@@ -99,7 +99,7 @@ export async function encryptPayload(sub: PushSubscriptionConfig, payload: strin
 
 export const WebPushProvider = {
   /** Sends one notification. Returns 'gone' when the browser dropped the subscription. */
-  async send(db: D1Database, sub: PushSubscriptionConfig, message: { title: string; body: string; url?: string; urgent?: boolean }, subject: string) {
+  async send(db: D1Database, sub: PushSubscriptionConfig, message: PushMessage, subject: string) {
     const keys = await vapidKeys(db);
     const res = await fetch(sub.endpoint, {
       method: 'POST',
@@ -132,7 +132,7 @@ export const isPushEndpoint = (endpoint: string) => {
 const VISITOR_BATCH = 40;
 
 /** Sends an announcement to subscribed visitors and forgets browsers that unsubscribed. */
-export async function notifyVisitors(db: D1Database, baseUrl: string, message: { title: string; body: string; url?: string }) {
+export async function notifyVisitors(db: D1Database, baseUrl: string, message: PushMessage) {
   const { results } = await db.prepare('SELECT endpoint, p256dh, auth FROM push_subscribers ORDER BY created_at DESC LIMIT ?')
     .bind(VISITOR_BATCH).all<PushSubscriptionConfig>();
   const gone: string[] = [];
@@ -142,3 +142,10 @@ export async function notifyVisitors(db: D1Database, baseUrl: string, message: {
   if (gone.length) await db.batch(gone.map((e) => db.prepare('DELETE FROM push_subscribers WHERE endpoint = ?').bind(e)));
   return results.length;
 }
+
+export interface PushMessage { title: string; body: string; url?: string; urgent?: boolean; icon?: string }
+
+interface Brand { brandName?: string; brandNameFa?: string; faviconUrl?: string; brandLogoUrl?: string }
+/** Notifications go out under the instance's own name and icon, not MonitorFlare's. */
+export const brandOf = (s?: Brand) => s?.brandNameFa?.trim() || s?.brandName?.trim() || 'MonitorFlare';
+export const iconOf = (s?: Brand) => s?.faviconUrl?.trim() || s?.brandLogoUrl?.trim() || undefined;

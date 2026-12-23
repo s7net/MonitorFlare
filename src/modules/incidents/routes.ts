@@ -6,6 +6,12 @@ import { AuthService } from '../auth/service';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
 
+/** Affected service ids from a request body: strings only, at most 200. */
+const serviceIdsOf = (body: unknown): string[] => {
+  const ids = (body as { serviceIds?: unknown })?.serviceIds;
+  return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, 200) : [];
+};
+
 export const incidentRoutes = new Elysia({ prefix: '/api' })
   .derive(({ store }) => {
     const env = store as unknown as Env;
@@ -63,7 +69,8 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
     try {
       const status = STAGES.includes((body as any)?.status) ? (body as any).status as Stage : 'investigating';
       const incident = await incidentsRepo.createIncident(body as any);
-      await timeline.run([timeline.add(incident.id, status, incident.message, incident.startAt), timeline.setEnd(incident.id, status, incident.startAt)]);
+      await timeline.run([timeline.add(incident.id, status, incident.message, incident.startAt), timeline.setEnd(incident.id, status, incident.startAt),
+        ...timeline.setAffected(incident.id, serviceIdsOf(body))]);
       return { success: true, incident };
     } catch (err) {
       return ResponseHelper.error(err instanceof Error ? err.message : 'Error creating incident', 400);
@@ -71,12 +78,13 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
   })
 
   // Admin: Update incident banner
-  .put('/incidents/:id', async ({ headers, params, body, incidentsRepo, authService }) => {
+  .put('/incidents/:id', async ({ headers, params, body, incidentsRepo, authService, timeline }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
     try {
       await incidentsRepo.updateIncident(params.id, body as any);
+      if (Array.isArray((body as any)?.serviceIds)) await timeline.run(timeline.setAffected(params.id, serviceIdsOf(body)));
       return { success: true };
     } catch (err) {
       return ResponseHelper.error(err instanceof Error ? err.message : 'Error updating incident', 400);
@@ -90,7 +98,7 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
 
     try {
       await incidentsRepo.deleteIncident(params.id);
-      await timeline.run([timeline.remove(params.id)]);
+      await timeline.run(timeline.remove(params.id));
       return { success: true };
     } catch (err) {
       return ResponseHelper.error(err instanceof Error ? err.message : 'Error deleting incident', 400);

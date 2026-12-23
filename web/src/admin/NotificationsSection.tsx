@@ -4,15 +4,15 @@ import { BellIcon, PaperPlaneTiltIcon, PlusIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Notification } from '../types';
 import { ConfirmButton, PageHeader, useToast } from './ui';
-import { t, tItems } from '../i18n';
+import { t, tItems, isFa } from '../i18n';
 
 type Kind = Notification['type'];
 
 const KINDS: Record<Kind, string> = {
-  telegram: 'Telegram bot',
-  slack: 'Slack webhook',
-  discord: 'Discord webhook',
-  webhook: 'Custom JSON webhook',
+  telegram: t('Telegram bot'),
+  slack: t('Slack webhook'),
+  discord: t('Discord webhook'),
+  webhook: t('Custom JSON webhook'),
 };
 
 const summary = (n: Notification) =>
@@ -59,7 +59,7 @@ function NotificationDialog({
         method: notification ? 'PATCH' : 'POST',
         json: { type, config: clean },
       });
-      toast.success(notification ? 'Integration updated' : 'Integration added');
+      toast.success(notification ? t('Integration updated') : t('Integration added'));
       onSaved();
       onClose();
     } catch (err) {
@@ -165,7 +165,7 @@ export function NotificationsSection() {
     setTesting(n.id);
     try {
       await api(`/api/notifications/${n.id}/test`, { method: 'POST' });
-      toast.success(t('Test notification sent'), `Check your ${KINDS[n.type]}.`);
+      toast.success(t('Test notification sent'), isFa ? `${t(KINDS[n.type])} را بررسی کنید.` : `Check your ${KINDS[n.type]}.`);
     } catch (err) {
       toast.error(t('Test failed'), errorMessage(err));
     } finally {

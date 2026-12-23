@@ -7,7 +7,7 @@ import { t } from '../i18n';
 interface Sample { time: number; down: number }
 const hours = Array.from({ length: 24 }, (_, h) => h);
 const levels = ['#129578', '#eec446', '#ed883d', '#dc444c', '#991b38'];
-const labels = ['No downtime', 'Brief', 'Moderate', 'Long', 'Severe', 'No data'].map(t);
+const labels = [t('No downtime'), 'Brief', 'Moderate', 'Long', 'Severe', t('No data')].map(t);
 const level = (n?: number) => n === undefined ? 5 : n === 0 ? 0 : n <= 5 ? 1 : n <= 15 ? 2 : n <= 30 ? 3 : 4;
 const key = (date: Date, hour: number) => date.toDateString() + '-' + hour;
 

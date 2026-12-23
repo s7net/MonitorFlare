@@ -85,7 +85,7 @@ export function TesterSection() {
               label={t('Check engine')}
               value={engine}
               onValueChange={(v) => setEngine((v as 'direct' | 'tcp' | 'globalping') ?? 'direct')}
-              items={tItems({ direct: 'Direct from Worker', tcp: 'TCP Ping (Direct)', globalping: 'Globalping multi-region' })}
+              items={tItems({ direct: t('Direct from Worker'), tcp: 'TCP Ping (Direct)', globalping: t('Globalping multi-region') })}
             />
             {engine === 'globalping' && (
               <Select label={t('Protocol')} value={protocol} onValueChange={(v) => setProtocol((v as 'http' | 'ping') ?? 'http')} items={tItems(PROTOCOLS)} />

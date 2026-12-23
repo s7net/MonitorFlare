@@ -18,7 +18,7 @@ type State =
   | { kind: 'updating'; step: 1 | 2 | 3; info: VersionInfo }
   | { kind: 'failed'; message: string; info: VersionInfo };
 
-const STEPS = ['Installing the new version', 'Waiting for it to start', 'Updated, reloading'];
+const STEPS = [t('Installing the new version'), t('Waiting for it to start'), t('Updated, reloading')];
 
 const EXPECTED = 'mf-update-expected';
 

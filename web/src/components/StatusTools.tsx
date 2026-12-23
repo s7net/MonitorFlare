@@ -18,7 +18,7 @@ export function Connection({ updated, failed }: { updated: Date | null; failed: 
   const offline = failed || !updated || now - +updated > 45000;
   return <div className="flex flex-wrap items-center gap-2 text-xs text-kumo-subtle">
     {offline && <span className="size-2 rounded-full bg-kumo-warning" />}
-    {t(offline ? 'Connection lost' : 'Live')} {updated && <>· {t('Updated')} {timeAgo(updated)}</>}
+    {t(offline ? t('Connection lost') : 'Live')} {updated && <>· {t('Updated')} {timeAgo(updated)}</>}
   </div>;
 }
 
@@ -56,7 +56,7 @@ export function Alerts({ services, hidden = false }: { services: Service[]; hidd
     <div className="inline-flex divide-x divide-kumo-line overflow-hidden rounded-lg border border-kumo-line bg-kumo-base rtl:divide-x-reverse">
       <button type="button" className={`${seg} aria-pressed:bg-kumo-fill`} onClick={toggle} aria-pressed={enabled}
         title={t('Keep this page open for alerts.')}>
-        <Icon size={16} className="text-kumo-subtle" />{t(enabled ? 'Disable alerts' : 'Browser alerts')}
+        <Icon size={16} className="text-kumo-subtle" />{t(enabled ? t('Disable alerts') : t('Browser alerts'))}
       </button>
       <a className={`${seg} no-underline`} href="/incidents.rss"><RssIcon size={16} className="text-kumo-subtle" />RSS</a>
     </div>
@@ -278,7 +278,7 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
     {/* Service names are usually English, so the list keeps left-to-right order in Persian too. */}
     <div dir="ltr" className="min-w-0">{renderGroups('')}</div>
     {!compact && <div className="flex flex-wrap gap-4 text-xs text-kumo-subtle">
-      {['Operational', 'Minor issues', 'Partial outage', 'Down', 'No data'].map((label, i) =>
+      {['Operational', t('Minor issues'), t('Partial outage'), 'Down', t('No data')].map((label, i) =>
         <span key={label} className="flex items-center gap-1.5"><span className={'size-2.5 rounded-sm ' +
           ['bg-[#0a9c63]','bg-[#f0b100]','bg-[#ff6a00]','bg-[#e5000e]','bg-kumo-fill'][i]} />{t(label)}</span>)}
     </div>}

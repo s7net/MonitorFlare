@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Badge, Banner, Button, Checkbox, Empty, Input, InputArea, LayerCard, LayerDialog, Loader, Select, Text } from '@cloudflare/kumo';
-import { MegaphoneIcon, PlusIcon, PushPinIcon } from '@phosphor-icons/react';
+import { Badge, Banner, Button, Empty, Input, InputArea, LayerCard, LayerDialog, Loader, Select, Switch, Text } from '@cloudflare/kumo';
+import { CheckIcon, MagnifyingGlassIcon, MegaphoneIcon, PlusIcon, PushPinIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
-import type { Incident, IncidentStage } from '../types';
-import { STAGES, StageBadge, Timeline } from '../components/Incidents';
+import type { Incident, IncidentStage, Service } from '../types';
+import { AffectedList, STAGES, StageBadge, Timeline } from '../components/Incidents';
 import { formatTime } from '../components/common';
 import { num } from '../format';
 import { ConfirmButton, PageHeader, useToast } from './ui';
-import { t, tItems, confirmDelete } from '../i18n';
+import { t, tItems, confirmDelete, isFa } from '../i18n';
 
-const SEVERITY = { info: 'Info', warning: 'Warning', critical: 'Critical outage' };
+const SEVERITY = { info: 'Info', warning: 'Warning', critical: t('Critical outage') };
 const STAGE_ITEMS = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.label])) as Record<IncidentStage, string>;
 
 function IncidentDialog({
@@ -29,11 +29,20 @@ function IncidentDialog({
   const [severity, setSeverity] = useState<Incident['severity']>('warning');
   const [isActive, setIsActive] = useState(true);
   const [stage, setStage] = useState<IncidentStage>('investigating');
+  const [serviceIds, setServiceIds] = useState<string[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
+  const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (open) api<Service[]>('/api/services').then(setServices).catch(() => setServices([]));
+  }, [open]);
+
+  useEffect(() => {
     if (open) {
+      setServiceIds(incident?.affected?.map((s) => s.id) ?? []);
+      setQuery('');
       setTitle(incident?.title ?? '');
       setMessage(incident?.message ?? '');
       setSeverity(incident?.severity ?? 'warning');
@@ -50,9 +59,9 @@ function IncidentDialog({
     try {
       await api(incident ? `/api/incidents/${incident.id}` : '/api/incidents', {
         method: incident ? 'PUT' : 'POST',
-        json: incident ? { title: title.trim(), severity, isActive } : { title: title.trim(), message: message.trim(), severity, isActive, status: stage },
+        json: incident ? { title: title.trim(), severity, isActive, serviceIds } : { title: title.trim(), message: message.trim(), severity, isActive, status: stage, serviceIds },
       });
-      toast.success(incident ? 'Announcement saved' : 'Announcement published');
+      toast.success(incident ? t('Announcement saved') : t('Announcement published'));
       onSaved();
       onClose();
     } catch (err) {
@@ -66,17 +75,49 @@ function IncidentDialog({
     <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <LayerDialog.Content>
         <LayerDialog.Title>{incident ? t('Edit announcement') : t('New announcement')}</LayerDialog.Title>
-        <LayerDialog.Description>Pinned announcements show under the overall status; the rest are in the history.</LayerDialog.Description>
         <LayerDialog.Body>
           <form id="incident-form" onSubmit={submit} className="grid gap-4">
             {error && <Banner variant="error" size="sm" description={error} />}
             <Input label={t('Title')} required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('Scheduled maintenance')} />
-            {!incident && <>
-              <InputArea label={t('First update')} required autoResize minRows={4} maxRows={12} value={message} onChange={(e) => setMessage(e.target.value)} />
-              <Select label={t('Status')} value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? 'investigating')} items={tItems(STAGE_ITEMS)} />
-            </>}
-            <Select label={t('Severity')} value={severity} onValueChange={(v) => setSeverity((v as Incident['severity']) ?? 'warning')} items={tItems(SEVERITY)} />
-            <Checkbox label={t('Pin to the status page')} checked={isActive} onCheckedChange={(v) => setIsActive(Boolean(v))} />
+            {!incident && (
+              <InputArea label={t('First update')} required autoResize minRows={3} maxRows={10} value={message} onChange={(e) => setMessage(e.target.value)} />
+            )}
+            <div className="grid gap-4 sm:grid-cols-2 [&_button]:w-full">
+              {!incident && <Select label={t('Status')} value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? 'investigating')} items={tItems(STAGE_ITEMS)} />}
+              <Select label={t('Severity')} value={severity} onValueChange={(v) => setSeverity((v as Incident['severity']) ?? 'warning')} items={tItems(SEVERITY)} />
+            </div>
+            <fieldset className="grid gap-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <legend className="text-sm font-medium">{t('Affected services')}</legend>
+                <span className="text-xs text-kumo-subtle">{serviceIds.length ? `${num(serviceIds.length)} ${t('selected')}` : t('None')}</span>
+              </div>
+              {services.length > 8 && (
+                <label className="flex h-8 items-center gap-2 rounded-md border border-kumo-line px-2.5 text-sm">
+                  <MagnifyingGlassIcon size={14} className="text-kumo-subtle" />
+                  <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search services')} className="min-w-0 flex-1 bg-transparent outline-none" />
+                </label>
+              )}
+              <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
+                {services.filter((s) => s.name.toLowerCase().includes(query.trim().toLowerCase())).map((s) => {
+                  const on = serviceIds.includes(s.id);
+                  return (
+                    <button key={s.id} type="button" aria-pressed={on}
+                      onClick={() => setServiceIds((ids) => (on ? ids.filter((x) => x !== s.id) : [...ids, s.id]))}
+                      className="inline-flex h-7 items-center gap-1.5 rounded-md border border-kumo-line px-2.5 text-xs text-kumo-default transition-colors hover:bg-kumo-fill aria-pressed:border-kumo-brand aria-pressed:bg-kumo-brand/10">
+                      {on && <CheckIcon size={12} weight="bold" />}
+                      <span dir="auto">{s.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <label className="flex items-center justify-between gap-4 rounded-md border border-kumo-line px-3 py-2.5">
+              <span className="grid gap-0.5">
+                <span className="text-sm font-medium">{t('Pin to the status page')}</span>
+                <span className="text-xs text-kumo-subtle">{t('Pinned announcements show under the overall status; the rest are in the history.')}</span>
+              </span>
+              <Switch checked={isActive} onCheckedChange={(v) => setIsActive(Boolean(v))} aria-label={t('Pin to the status page')} />
+            </label>
           </form>
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel={t('Cancel')}>
@@ -111,7 +152,7 @@ function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | nul
     setError('');
     try {
       await api(`/api/incidents/${incident.id}/updates`, { method: 'POST', json: { status: stage, message: message.trim() } });
-      toast.success(`${incident.title} marked ${STAGES[stage].label.toLowerCase()}`);
+      toast.success(isFa ? `«${incident.title}»: ${t(STAGES[stage].label)}` : `${incident.title} marked ${STAGES[stage].label.toLowerCase()}`);
       onSaved();
       onClose();
     } catch (err) {
@@ -211,6 +252,7 @@ export function IncidentsSection() {
                         <StageBadge stage={i.status} />
                         {i.isActive && <Badge variant="neutral"><PushPinIcon size={12} weight="fill" className="me-1 inline" />{t('Pinned')}</Badge>}
                       </div>
+                      <AffectedList affected={i.affected} limit={6} />
                       {latest && <Text variant="secondary" size="sm" truncate><span dir="auto">{latest.message}</span></Text>}
                       <p className="font-mono text-xs text-kumo-subtle">
                         {num(i.updates.length)} {t(i.updates.length === 1 ? 'update' : 'updates')} · {t('last')} {formatTime(latest?.createdAt ?? i.startAt)}

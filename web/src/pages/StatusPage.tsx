@@ -15,7 +15,7 @@ const TOOL = 'grid size-8 place-items-center rounded-md text-kumo-subtle transit
 
 const overview = boot.view === 'status';
 const incidentPage = boot.view === 'incidents';
-const pageTitle = t(incidentPage ? 'Announcements & alerts' : boot.view === 'uptime' ? 'Uptime' : '');
+const pageTitle = t(incidentPage ? t('Announcements & alerts') : boot.view === 'uptime' ? 'Uptime' : '');
 
 const REFRESH_MS = 20_000;
 
@@ -147,7 +147,7 @@ export function StatusPage() {
               key={w.id}
               variant="default"
               icon={<WrenchIcon weight="fill" />}
-              title={`${t(active ? 'Maintenance in progress' : 'Scheduled maintenance')}: ${w.title}`}
+              title={`${active ? t('Maintenance in progress') : t('Scheduled maintenance')}: ${w.title}`}
               description={w.message ? `${w.message} (${range})` : range}
             />
           );

@@ -21,17 +21,18 @@ import { StatusBadge, timeAgo } from '../components/common';
 import { ConfirmButton, PageHeader, toInt, useToast } from './ui';
 import { TestResult, type CheckResult } from './TesterSection';
 import { t, tItems, confirmDelete, isFa } from '../i18n';
+import { num } from '../format';
 
 export const ENGINES: Record<CheckType, string> = {
-  direct: 'Direct from Worker',
+  direct: t('Direct from Worker'),
   tcp: 'TCP Ping (Direct)',
-  globalping: 'Globalping multi-region',
-  heartbeat: 'Heartbeat (passive ping)',
+  globalping: t('Globalping multi-region'),
+  heartbeat: t('Heartbeat (passive ping)'),
   dns: 'DNS resolution',
 };
 const ENGINE_SHORT: Record<CheckType, string> = { direct: 'Direct', tcp: 'TCP', globalping: 'Globalping', heartbeat: 'Heartbeat', dns: 'DNS' };
 export const METHODS = { GET: 'GET', POST: 'POST', HEAD: 'HEAD' };
-export const DNS_RECORDS = { A: 'A (IPv4)', AAAA: 'AAAA (IPv6)', CNAME: 'CNAME', MX: 'MX (mail)', TXT: 'TXT', NS: 'NS' };
+export const DNS_RECORDS = { A: t('A (IPv4)'), AAAA: 'AAAA (IPv6)', CNAME: 'CNAME', MX: 'MX (mail)', TXT: 'TXT', NS: 'NS' };
 export const PROTOCOLS = { http: 'HTTP / HTTPS', ping: 'ICMP ping' };
 
 interface Form {
@@ -167,7 +168,7 @@ function ServiceDialog({
         method: service ? 'PUT' : 'POST',
         json: payload(),
       });
-      toast.success(service ? 'Service updated' : 'Service added', service?.paused ? 'Monitoring remains paused.' : 'A health check ran right away.');
+      toast.success(service ? t('Service updated') : t('Service added'), service?.paused ? t('Monitoring remains paused.') : t('A health check ran right away.'));
       onSaved();
       onClose();
     } catch (err) {
@@ -193,7 +194,7 @@ function ServiceDialog({
     if (!service) return;
     try {
       const { removed } = await api<{ removed: number }>(`/api/admin/monitoring/${service.id}/history/${scope}`, { method: 'DELETE' });
-      toast.success(t('History updated'), `${removed} records removed.`);
+      toast.success(t('History updated'), isFa ? `${num(removed)} رکورد حذف شد.` : `${removed} records removed.`);
       onSaved();
     } catch (err) {
       toast.error(t('Could not clear history'), errorMessage(err));
@@ -205,10 +206,10 @@ function ServiceDialog({
   return (
     <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <LayerDialog.Content size="lg">
-        <LayerDialog.Title>{service ? `Edit ${service.name}` : source ? 'Clone service' : 'Add service'}</LayerDialog.Title>
-        <LayerDialog.Description>{service?.paused ? 'Monitoring remains paused.' : source
-          ? 'Review the target before saving. Custom headers and public URL visibility are reset.'
-          : 'A check runs right after you save.'}</LayerDialog.Description>
+        <LayerDialog.Title>{service ? `Edit ${service.name}` : source ? t('Clone service') : t('Add service')}</LayerDialog.Title>
+        <LayerDialog.Description>{service?.paused ? t('Monitoring remains paused.') : source
+          ? t('Review the target before saving. Custom headers and public URL visibility are reset.')
+          : t('A check runs right after you save.')}</LayerDialog.Description>
         <LayerDialog.Body>
           <form id="service-form" onSubmit={submit} className="grid gap-5">
             {error && <Banner variant="error" size="sm" description={error} />}
@@ -218,7 +219,7 @@ function ServiceDialog({
                 label={t('Group')}
                 value={form.groupName ? 'group:' + form.groupName : 'none'}
                 onValueChange={(v) => set('groupName', v?.startsWith('group:') ? v.slice(6) : '')}
-                items={tItems({ none: 'No group', ...Object.fromEntries(Array.from(groups, ([g, path]) => ['group:' + g, path.join(' / ')])) })}
+                items={tItems({ none: t('No group'), ...Object.fromEntries(Array.from(groups, ([g, path]) => ['group:' + g, path.join(' / ')])) })}
                 description={groups.size ? undefined : t('Create groups in Monitoring → Groups.')}
               />
               <Select
@@ -327,7 +328,7 @@ function ServiceDialog({
                       value={form.headers}
                       onChange={(e) => set('headers', e.target.value)}
                       placeholder='{"Authorization": "Bearer …"}'
-                      error={headersInvalid ? { message: 'Not valid JSON', match: true } : undefined}
+                      error={headersInvalid ? { message: t('Not valid JSON'), match: true } : undefined}
                     />
                   </div>
                 )}
@@ -372,7 +373,7 @@ function ServiceDialog({
                 confirmLabel={t('Remove quota errors')} onConfirm={() => clearHistory('quota')}>
                 {t('Remove monitoring limit errors')}
               </ConfirmButton>
-              <ConfirmButton title={`Clear all history for ${service.name}?`}
+              <ConfirmButton title={isFa ? `کل تاریخچه ${service.name} پاک شود؟` : `Clear all history for ${service.name}?`}
                 description={t('Permanently delete all check results and uptime statistics for this service. Monitoring settings are kept.')}
                 confirmLabel={t('Delete all checks')} onConfirm={() => clearHistory('all')}>
                 {t('Clear all history')}
@@ -399,13 +400,13 @@ function SslLine({ status, onCheck }: { status?: SslStatus; onCheck: () => Promi
   };
   const days = status?.expiresAt ? Math.floor((Date.parse(status.expiresAt) - Date.now()) / 86_400_000) : null;
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2">
       {days === null ? (
-        <Text variant="secondary" size="xs">{status?.error ? `SSL: ${status.error}` : 'SSL: not checked yet'}</Text>
+        <Text variant="secondary" size="xs" truncate>{status?.error ? `SSL: ${status.error}` : t('SSL: not checked yet')}</Text>
       ) : (
-        <Text size="xs" variant={days <= 14 ? 'error' : 'secondary'}>
-          {days < 0 ? 'SSL certificate expired' : `SSL expires in ${days} days`}
-        </Text>
+        <span className={`whitespace-nowrap text-xs ${days <= 14 ? 'text-kumo-danger' : 'text-kumo-subtle'}`}>
+          {days < 0 ? t('SSL certificate expired') : isFa ? `انقضای SSL تا ${num(days)} روز دیگر` : `SSL expires in ${days} days`}
+        </span>
       )}
       <Button size="xs" variant="ghost" loading={busy} onClick={run}>{t('Check now')}</Button>
     </div>
@@ -479,8 +480,8 @@ export function ServicesSection({ settings }: { settings: Settings }) {
     try {
       await api(`/api/admin/monitoring/${s.id}`, { method: 'PUT', json: { paused: !s.paused } });
       await load();
-      toast.success(s.paused ? 'Monitoring resumed' : 'Monitoring paused',
-        s.paused ? 'Checks resume on the next scheduled run.' : 'Hidden from the status page. History retained.');
+      toast.success(s.paused ? t('Monitoring resumed') : t('Monitoring paused'),
+        s.paused ? t('Checks resume on the next scheduled run.') : t('Hidden from the status page. History retained.'));
     } catch (err) {
       toast.error(t('Could not change monitoring'), errorMessage(err));
     } finally {
@@ -586,9 +587,10 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                                 <div className="flex min-w-0 items-center gap-2">
                                   <Text bold truncate>{s.name}</Text>
                                 </div>
-                                <Text variant="mono-secondary" truncate>
+                                {/* Addresses read left to right even in Persian; aligned with the name. */}
+                                <span dir="ltr" className="truncate font-mono text-xs text-kumo-subtle rtl:text-right">
                                   {s.checkType === 'heartbeat' ? `heartbeat/${s.heartbeatToken ?? ''}` : s.url}
-                                </Text>
+                                </span>
                                 {!s.paused && s.sslCheck && <SslLine status={ssl[s.id]} onCheck={() => checkSsl(s)} />}
                               </div>
                             </Table.Cell>
@@ -596,7 +598,8 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                               <Text size="sm">{t(ENGINE_SHORT[s.checkType] ?? s.checkType)}</Text>
                               {(s.consecutiveFails ?? 0) > 0 && (
                                 <Text variant="error" size="xs">
-                                  {s.consecutiveFails} failed in a row{(s.maxRetries ?? 1) > 1 ? ` · alerts after ${s.maxRetries}` : ''}
+                                  {isFa ? `${num(s.consecutiveFails ?? 0)} خطای پیاپی${(s.maxRetries ?? 1) > 1 ? ` · هشدار پس از ${num(s.maxRetries ?? 1)}` : ''}`
+                                    : `${s.consecutiveFails} failed in a row${(s.maxRetries ?? 1) > 1 ? ` · alerts after ${s.maxRetries}` : ''}`}
                                 </Text>
                               )}
                             </Table.Cell>

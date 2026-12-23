@@ -159,7 +159,7 @@ export function MaintenanceSection() {
   const save = async (w: MaintenanceWindow) => {
     const list = items ?? [];
     await persist(w.id ? list.map((x) => (x.id === w.id ? w : x)) : [...list, w]);
-    toast.success(w.id ? 'Maintenance updated' : 'Maintenance scheduled');
+    toast.success(w.id ? t('Maintenance updated') : t('Maintenance scheduled'));
   };
 
   const remove = async (w: MaintenanceWindow) => {
@@ -177,7 +177,7 @@ export function MaintenanceSection() {
   };
 
   const names = (ids: string[]) =>
-    ids.length === 0 ? 'All services' : ids.map((id) => services.find((s) => s.id === id)?.name ?? 'Removed service').join(', ');
+    ids.length === 0 ? t('All services') : ids.map((id) => services.find((s) => s.id === id)?.name ?? t('Removed service')).join(', ');
 
   return (
     <>

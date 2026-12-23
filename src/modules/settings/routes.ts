@@ -297,7 +297,12 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
         const created = await incidentsRepo.createIncident(inc);
         const updates = (Array.isArray(inc.updates) ? inc.updates : [])
           .filter((u: any) => STAGES.includes(u?.status) && typeof u?.message === 'string' && !isNaN(Date.parse(u?.createdAt)));
-        if (updates.length) await timeline.run(updates.map((u: any) => timeline.add(created.id, u.status as Stage, u.message, new Date(u.createdAt))));
+        const affected = (Array.isArray(inc.affected) ? inc.affected : []).map((a: any) => a?.id).filter((id: unknown) => typeof id === 'string');
+        const statements = [
+          ...updates.map((u: any) => timeline.add(created.id, u.status as Stage, u.message, new Date(u.createdAt))),
+          ...(affected.length ? timeline.setAffected(created.id, affected) : []),
+        ];
+        if (statements.length) await timeline.run(statements);
       }
     }
 

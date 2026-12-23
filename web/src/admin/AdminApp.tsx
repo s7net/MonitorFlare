@@ -52,12 +52,12 @@ const SECTIONS: SectionDef[] = [
   { id: 'groups', label: 'Groups', icon: FoldersIcon, group: 'Monitoring', render: (p) => <GroupsSection {...p} /> },
   { id: 'incidents', label: 'Announcements', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
   { id: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
-  { id: 'tester', label: 'Test a check', icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
+  { id: 'tester', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
   { id: 'notifications', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
-  { id: 'templates', label: 'Alert templates', icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
-  { id: 'appearance', label: 'Status page', icon: PaintBrushIcon, group: 'Settings', render: (p) => <AppearanceSection {...p} /> },
+  { id: 'templates', label: t('Alert templates'), icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
+  { id: 'appearance', label: t('Status page'), icon: PaintBrushIcon, group: 'Settings', render: (p) => <AppearanceSection {...p} /> },
   { id: 'security', label: 'Security', icon: ShieldCheckIcon, group: 'Settings', render: (p) => <SecuritySection {...p} /> },
-  { id: 'backup', label: 'Backup and restore', icon: DatabaseIcon, group: 'Settings', render: (p) => <BackupSection {...p} /> },
+  { id: 'backup', label: t('Backup and restore'), icon: DatabaseIcon, group: 'Settings', render: (p) => <BackupSection {...p} /> },
   { id: 'updates', label: 'Updates', icon: CloudArrowDownIcon, group: 'Settings', render: (p) => <UpdatesSection {...p} /> },
 ];
 
@@ -92,7 +92,7 @@ export function AdminApp() {
   }, [reload]);
 
   const save = useCallback(
-    async (patch: Partial<Settings>, successMessage = 'Settings saved') => {
+    async (patch: Partial<Settings>, successMessage = t('Settings saved')) => {
       try {
         const res = await api<{ settings: Settings }>('/api/admin/settings', { method: 'PUT', json: patch });
         setSettings(res.settings);
@@ -144,7 +144,7 @@ export function AdminApp() {
         {/* Kumo's footer is one 48px row, so it holds a single item; sign-out lives in the header. */}
         <Sidebar.Footer>
           <Sidebar.Menu>
-            <Sidebar.MenuButton icon={ArrowSquareOutIcon} tooltip="View status page" href={settings?.baseUrl || "/"} target="_blank">
+            <Sidebar.MenuButton icon={ArrowSquareOutIcon} tooltip={t('View status page')} href={settings?.baseUrl || "/"} target="_blank">
               {t('View status page')}
             </Sidebar.MenuButton>
           </Sidebar.Menu>

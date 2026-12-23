@@ -55,7 +55,7 @@ export function LoginPage() {
       }
     } catch (err) {
       if (sent) reset();
-      setError(err instanceof Error && err.name === 'NotAllowedError' ? 'Passkey request cancelled or timed out.' : errorMessage(err));
+      setError(err instanceof Error && err.name === 'NotAllowedError' ? t('Passkey request cancelled or timed out.') : errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -75,9 +75,9 @@ export function LoginPage() {
               {step ? t('Two-factor authentication') : t('Sign in to MonitorFlare')}
             </Text>
             <Text variant="secondary">
-              {!step ? 'Use the admin credentials from your installation.' : step.options
-                ? step.totp ? 'Use a passkey or enter your authenticator code.' : 'Use your passkey to finish signing in.'
-                : 'Enter the 6-digit code from your authenticator app.'}
+              {!step ? t('Use the admin credentials from your installation.') : step.options
+                ? step.totp ? t('Use a passkey or enter your authenticator code.') : t('Use your passkey to finish signing in.')
+                : t('Enter the 6-digit code from your authenticator app.')}
             </Text>
           </div>
 

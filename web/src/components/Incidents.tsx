@@ -3,6 +3,7 @@ import { CaretRightIcon } from '@phosphor-icons/react';
 import type { Incident, IncidentStage, IncidentUpdate } from '../types';
 import { formatTime, timeAgo } from './common';
 import { t } from '../i18n';
+import { num } from '../format';
 
 export const STAGES: Record<IncidentStage, { label: string; badge: 'error' | 'warning' | 'info' | 'success'; bar: string; dot: string; text: string }> = {
   investigating: { label: 'Investigating', badge: 'error', bar: 'border-s-kumo-danger', dot: 'bg-kumo-danger', text: 'text-kumo-danger' },
@@ -13,6 +14,20 @@ export const STAGES: Record<IncidentStage, { label: string; badge: 'error' | 'wa
 
 export function StageBadge({ stage }: { stage: IncidentStage }) {
   return <Badge variant={STAGES[stage].badge} appearance="dot">{t(STAGES[stage].label)}</Badge>;
+}
+
+/** Chips naming the affected services; `limit` folds the rest into "+n". */
+export function AffectedList({ affected, limit }: { affected?: Incident['affected']; limit?: number }) {
+  if (!affected?.length) return null;
+  const shown = limit ? affected.slice(0, limit) : affected;
+  return (
+    <ul className="flex flex-wrap items-center gap-1.5" aria-label={t('Affected services')}>
+      {shown.map((s) => (
+        <li key={s.id} dir="auto" className="rounded-md border border-kumo-line bg-kumo-base px-2 py-0.5 text-xs text-kumo-default">{s.name}</li>
+      ))}
+      {affected.length > shown.length && <li className="text-xs text-kumo-subtle">+{num(affected.length - shown.length)}</li>}
+    </ul>
+  );
 }
 
 /** One announcement: colored by its current stage, links to its own page. */
@@ -29,6 +44,7 @@ export function IncidentCard({ incident }: { incident: Incident }) {
               <CaretRightIcon size={16} className="text-kumo-subtle rtl:rotate-180" />
             </div>
           </div>
+          <AffectedList affected={incident.affected} limit={4} />
           {latest && <p dir="auto" className="line-clamp-2 whitespace-pre-wrap text-sm text-kumo-subtle">{latest.message}</p>}
           <p className="font-mono text-xs text-kumo-subtle">
             {latest ? t('Updated') + ' ' + formatTime(latest.createdAt) : formatTime(incident.startAt)}

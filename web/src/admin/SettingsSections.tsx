@@ -4,7 +4,7 @@ import { api } from '../api';
 import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { PageHeader, Section } from './ui';
-import { t, tItems } from '../i18n';
+import { t, tItems, isFa } from '../i18n';
 
 export function AppearanceSection({ settings, save }: SettingsProps) {
   const [domain, setDomain] = useState(settings.baseUrl || location.origin);
@@ -191,8 +191,9 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
             <ClipboardText text={`[![Status](${publicUrl}/badge.svg)](${publicUrl}/)`} />
           </div>
           <Text variant="secondary" size="sm">
-            Each service has its own badge too; copy it from the service's edit dialog. Add{' '}
-            <span className="font-mono text-[0.9em]">?label=API</span> to change the label.
+            {isFa ? <>هر سرویس نشان مخصوص خودش را هم دارد؛ آن را از پنجره ویرایش سرویس کپی کنید. برای تغییر برچسب{' '}
+            <span dir="ltr" className="font-mono text-[0.9em]">?label=API</span> را اضافه کنید.</> : <>Each service has its own badge too; copy it from the service's edit dialog. Add{' '}
+            <span className="font-mono text-[0.9em]">?label=API</span> to change the label.</>}
           </Text>
           <div className="grid gap-1.5">
             <Text bold size="sm">{t('Incidents RSS feed')}</Text>
@@ -246,7 +247,7 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    await save({ downTemplate, recoveryTemplate, reminderMinutes: Number(reminderMinutes) }, 'Alert settings saved');
+    await save({ downTemplate, recoveryTemplate, reminderMinutes: Number(reminderMinutes) }, t('Alert settings saved'));
     setBusy(false);
   };
 

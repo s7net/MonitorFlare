@@ -229,8 +229,10 @@ try {
   await group(null, 'Legacy');
   assert.equal(totalOf(await checksOf('s')), 4);
   // Announcements: pinned ones are public with a timeline; resolving ends them, unpinning moves them to history.
-  const { incident } = await post('/incidents', { title: 'API errors', message: 'Looking into it', isActive: true, status: 'identified' });
+  const anyService = (await json('/services'))[0];
+  const { incident } = await post('/incidents', { title: 'API errors', message: 'Looking into it', isActive: true, status: 'identified', serviceIds: [anyService.id, 'missing'] });
   assert.equal((await json('/incidents'))[0].status, 'identified');
+  assert.deepEqual((await json('/incidents'))[0].affected.map(a => a.id), [anyService.id]);
   await assert.rejects(post('/incidents/' + incident.id + '/updates', { status: 'done', message: 'x' }));
   await post('/incidents/' + incident.id + '/updates', { status: 'resolved', message: 'Fixed' });
   const page = await json('/incidents/' + incident.id);

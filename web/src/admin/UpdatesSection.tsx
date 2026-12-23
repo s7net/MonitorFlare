@@ -24,7 +24,7 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
         corsProxyUrl: corsProxyUrl.trim(),
         autoUpdateGithub,
       },
-      'Update settings saved',
+      t('Update settings saved'),
     );
     setSaving(false);
   };

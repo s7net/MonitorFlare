@@ -4,7 +4,8 @@ export const STAGES = ['investigating', 'identified', 'monitoring', 'resolved'] 
 export type Stage = (typeof STAGES)[number];
 
 export interface IncidentUpdate { id: string; status: Stage; message: string; createdAt: Date }
-export type IncidentWithUpdates = Incident & { status: Stage; updates: IncidentUpdate[] };
+export interface AffectedService { id: string; name: string }
+export type IncidentWithUpdates = Incident & { status: Stage; updates: IncidentUpdate[]; affected: AffectedService[] };
 
 /** The timeline of status updates behind each incident. */
 export class IncidentUpdates {
@@ -21,8 +22,20 @@ export class IncidentUpdates {
       .bind(status === 'resolved' ? Math.floor(at.getTime() / 1000) : null, incidentId);
   }
 
-  remove(incidentId: string): D1PreparedStatement {
-    return this.db.prepare('DELETE FROM incident_updates WHERE incident_id = ?').bind(incidentId);
+  remove(incidentId: string): D1PreparedStatement[] {
+    return [
+      this.db.prepare('DELETE FROM incident_updates WHERE incident_id = ?').bind(incidentId),
+      this.db.prepare('DELETE FROM incident_services WHERE incident_id = ?').bind(incidentId),
+    ];
+  }
+
+  /** Replaces the incident's affected services. */
+  setAffected(incidentId: string, serviceIds: string[]): D1PreparedStatement[] {
+    return [
+      this.db.prepare('DELETE FROM incident_services WHERE incident_id = ?').bind(incidentId),
+      ...[...new Set(serviceIds)].map((id) =>
+        this.db.prepare('INSERT INTO incident_services (incident_id, service_id) SELECT ?, id FROM services WHERE id = ?').bind(incidentId, id)),
+    ];
   }
 
   async run(statements: D1PreparedStatement[]) {
@@ -32,6 +45,7 @@ export class IncidentUpdates {
   /** Adds each incident's timeline and current status. Incidents from before timelines get one entry from their message. */
   async attach(incidents: Incident[]): Promise<IncidentWithUpdates[]> {
     const byId = new Map<string, IncidentUpdate[]>();
+    const affected = new Map<string, AffectedService[]>();
     for (let i = 0; i < incidents.length; i += 90) {
       const ids = incidents.slice(i, i + 90).map((x) => x.id);
       if (!ids.length) break;
@@ -43,12 +57,16 @@ export class IncidentUpdates {
         list.push({ id: r.id, status: r.status, message: r.message, createdAt: new Date(r.created_at < 1e12 ? r.created_at * 1000 : r.created_at) });
         byId.set(r.incident_id, list);
       }
+      const hit = await this.db.prepare(`SELECT a.incident_id, s.id, s.name FROM incident_services a JOIN services s ON s.id = a.service_id
+        WHERE a.incident_id IN (${ids.map(() => '?').join(',')}) ORDER BY s.name`).bind(...ids)
+        .all<{ incident_id: string; id: string; name: string }>();
+      for (const r of hit.results) affected.set(r.incident_id, [...(affected.get(r.incident_id) ?? []), { id: r.id, name: r.name }]);
     }
     return incidents.map((incident) => {
       const updates = byId.get(incident.id) ?? [{
         id: incident.id, status: incident.endAt ? 'resolved' : 'investigating', message: incident.message, createdAt: incident.startAt,
       }];
-      return { ...incident, status: updates[updates.length - 1].status, updates };
+      return { ...incident, status: updates[updates.length - 1].status, updates, affected: affected.get(incident.id) ?? [] };
     });
   }
 }

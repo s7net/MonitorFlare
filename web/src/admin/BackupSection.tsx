@@ -8,11 +8,11 @@ import { ConfirmButton, PageHeader, Section, useToast } from './ui';
 import { t, tItems } from '../i18n';
 
 const INTERVALS = {
-  '0.25': 'Every 6 hours',
-  '0.5': 'Every 12 hours',
-  '1': 'Every day',
-  '3': 'Every 3 days',
-  '7': 'Every week',
+  '0.25': t('Every 6 hours'),
+  '0.5': t('Every 12 hours'),
+  '1': t('Every day'),
+  '3': t('Every 3 days'),
+  '7': t('Every week'),
 };
 
 export function BackupSection({ settings, save, reload }: SettingsProps) {
@@ -36,7 +36,7 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
         autoBackupBotToken: botToken.trim(),
         autoBackupChatId: chatId.trim(),
       },
-      'Backup schedule saved',
+      t('Backup schedule saved'),
     );
     setSaving(false);
   };
@@ -78,7 +78,7 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
       if (fileInput.current) fileInput.current.value = '';
       reload();
     } catch (err) {
-      toast.error(t('Restore failed'), err instanceof SyntaxError ? 'The file is not valid JSON.' : errorMessage(err));
+      toast.error(t('Restore failed'), err instanceof SyntaxError ? t('The file is not valid JSON.') : errorMessage(err));
     }
   };
 

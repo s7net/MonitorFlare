@@ -62,7 +62,7 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
       await reload();
       if (previous) setServices(list => list?.map(s => s.groupName === previous ? { ...s, groupName: next } : s));
       start();
-      toast.success(!next ? 'Group removed' : previous ? 'Group updated' : 'Group created');
+      toast.success(!next ? t('Group removed') : previous ? t('Group updated') : t('Group created'));
     } catch (err) {
       toast.error(t('Could not save group'), errorMessage(err));
     } finally {
@@ -81,7 +81,7 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
           </Button>
         </>}>
           <Select label={t('Parent group')} value={parent ? 'group:' + parent : 'none'}
-            items={tItems({ none: 'Top level', ...Object.fromEntries(parents.map(g => ['group:' + g, tree.paths.get(g)!.join(' / ')])) })}
+            items={tItems({ none: t('Top level'), ...Object.fromEntries(parents.map(g => ['group:' + g, tree.paths.get(g)!.join(' / ')])) })}
             onValueChange={v => setParent(v?.startsWith('group:') ? v.slice(6) : '')} />
           <Input required label={t('Group name')} maxLength={80} placeholder={t('Core APIs')} value={name}
             onChange={e => setName(e.target.value)} />

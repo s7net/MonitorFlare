@@ -4,7 +4,7 @@ import { KeyIcon } from '@phosphor-icons/react';
 import { browserSupportsWebAuthn, startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 import { api, errorMessage } from '../api';
 import { Section, useToast } from './ui';
-import { t } from '../i18n';
+import { t, isFa } from '../i18n';
 
 interface Passkey { id: string; name: string; rpID: string; createdAt: string }
 interface Registration { token: string; options: PublicKeyCredentialCreationOptionsJSON }
@@ -51,11 +51,11 @@ export function Passkeys({ totp }: { totp: boolean }) {
       } else {
         await api('/api/admin/passkeys/remove', { method: 'POST', json: { password, id: action.id } });
       }
-      toast.success(adding ? 'Passkey added' : 'Passkey removed');
+      toast.success(adding ? t('Passkey added') : t('Passkey removed'));
       open(null);
       await load();
     } catch (err) {
-      setError(err instanceof Error && err.name === 'NotAllowedError' ? 'Passkey setup was cancelled or timed out.' : errorMessage(err));
+      setError(err instanceof Error && err.name === 'NotAllowedError' ? t('Passkey setup was cancelled or timed out.') : errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -65,7 +65,7 @@ export function Passkeys({ totp }: { totp: boolean }) {
     <Section title={t('Passkeys')} description={t('Verify with a passkey after entering your password.')}
       footer={<Button variant="primary" icon={<KeyIcon />} disabled={!supported || loadError} onClick={() => open('add')}>{t('Add passkey')}</Button>}>
       <Text size="sm" variant="secondary">
-        Passkeys work on {location.hostname}. {totp ? t('You can also use your authenticator code.') : t('Set up an authenticator app as a backup before changing domains or devices.')}
+        {isFa ? <>کلیدهای عبور روی <span dir="ltr">{location.hostname}</span> کار می‌کنند.</> : <>Passkeys work on {location.hostname}.</>} {totp ? t('You can also use your authenticator code.') : t('Set up an authenticator app as a backup before changing domains or devices.')}
       </Text>
       {!supported && <Banner variant="alert" title={t('Use a passkey-compatible browser over HTTPS.')} />}
       {loadError && <Banner variant="error" title={t('Could not load passkeys. Reload this page.')} />}
@@ -81,8 +81,8 @@ export function Passkeys({ totp }: { totp: boolean }) {
       <LayerDialog.Content size="sm">
         <LayerDialog.Title>{adding ? t('Add passkey') : t('Remove passkey')}</LayerDialog.Title>
         <LayerDialog.Description>
-          {adding ? 'Confirm your password, then follow the prompt on your device.' :
-            action && `Remove “${action.name}” from this account? ${keys.length === 1 && !totp ? t('Sign-in will require only your password.') : ''}`}
+          {adding ? t('Confirm your password, then follow the prompt on your device.') :
+            action && `${isFa ? `«\u2068${action.name}\u2069» از این حساب حذف شود؟` : `Remove “${action.name}” from this account?`} ${keys.length === 1 && !totp ? t('Sign-in will require only your password.') : ''}`}
         </LayerDialog.Description>
         <LayerDialog.Body>
           <form id="passkey-form" className="grid gap-4" onSubmit={submit}>

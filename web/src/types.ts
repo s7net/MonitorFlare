@@ -65,6 +65,8 @@ export interface Incident {
   /** The newest update's stage; the card takes its color. */
   status: IncidentStage;
   updates: IncidentUpdate[];
+  /** Services the incident affects. */
+  affected?: { id: string; name: string }[];
 }
 
 export type IncidentStage = 'investigating' | 'identified' | 'monitoring' | 'resolved';

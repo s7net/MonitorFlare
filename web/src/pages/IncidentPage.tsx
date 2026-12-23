@@ -4,7 +4,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import type { Incident } from '../types';
 import { formatTime } from '../components/common';
-import { StageBadge, Timeline } from '../components/Incidents';
+import { AffectedList, StageBadge, Timeline } from '../components/Incidents';
 import { PublicHeader, usePublicSettings } from './StatusPage';
 import { t } from '../i18n';
 
@@ -42,6 +42,12 @@ export function IncidentPage() {
                 {t('Started') + ' ' + formatTime(incident.startAt)}{incident.endAt ? ' · ' + t('Resolved') + ' ' + formatTime(incident.endAt) : ''}
               </p>
             </div>
+            {!!incident.affected?.length && (
+              <div className="grid gap-2">
+                <h2 className="text-sm font-medium text-kumo-subtle">{t('Affected services')}</h2>
+                <AffectedList affected={incident.affected} />
+              </div>
+            )}
             <LayerCard>
               <LayerCard.Primary className="px-5 py-5 sm:px-6">
                 <Timeline updates={incident.updates} />

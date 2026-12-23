@@ -13,11 +13,8 @@ export function setLang(next: 'fa' | 'en') {
 if (typeof document !== 'undefined') {
   document.documentElement.lang = lang;
   document.documentElement.dir = isFa ? 'rtl' : 'ltr';
-  const fonts = [
-    'https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5/wdth.css',
-    'https://cdn.jsdelivr.net/npm/@fontsource/space-mono@5/index.css',
-    ...(isFa ? ['https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/Vazirmatn-font-face.css'] : []),
-  ];
+  // Vazirmatn everywhere, in both languages (it has Latin glyphs too).
+  const fonts = ['https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/Vazirmatn-font-face.css'];
   for (const href of fonts) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
@@ -105,6 +102,8 @@ const FA: Record<string, string> = {
   'Monitoring': 'زیر نظر',
   'Resolved': 'برطرف شد',
   'Started': 'شروع',
+  'Affected services': 'سرویس‌های تحت تأثیر',
+  'Affected': 'تحت تأثیر',
   'Posted': 'ثبت',
   '← All announcements': '→ همه اطلاعیه‌ها',
   'Announcement not found': 'اطلاعیه پیدا نشد',

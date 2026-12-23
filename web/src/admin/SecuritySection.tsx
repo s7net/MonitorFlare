@@ -47,7 +47,7 @@ function PasswordSection() {
       setCurrent('');
       setNext('');
       setConfirm('');
-      toast.success(t('Password changed'), 'Other signed-in sessions were signed out.');
+      toast.success(t('Password changed'), t('Other signed-in sessions were signed out.'));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -81,7 +81,7 @@ function PasswordSection() {
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            error={mismatch ? { message: 'Passwords do not match', match: true } : undefined}
+            error={mismatch ? { message: t('Passwords do not match'), match: true } : undefined}
           />
         </div>
       </Section>
@@ -163,7 +163,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
             <form
               id="totp-enable"
               className="grid gap-4"
-              onSubmit={submit('/api/admin/2fa/enable', { secret: setup?.secret, code }, 'Authenticator app is on', () => setSetup(null))}
+              onSubmit={submit('/api/admin/2fa/enable', { secret: setup?.secret, code }, t('Authenticator app is on'), () => setSetup(null))}
             >
               {error && <Banner variant="error" size="sm" description={error} />}
               {setup && (
@@ -192,7 +192,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
             <form
               id="totp-disable"
               className="grid gap-4"
-              onSubmit={submit('/api/admin/2fa/disable', { code }, 'Authenticator app is off', () => setDisableOpen(false))}
+              onSubmit={submit('/api/admin/2fa/disable', { code }, t('Authenticator app is off'), () => setDisableOpen(false))}
             >
               {error && <Banner variant="error" size="sm" description={error} />}
               <CodeInput value={code} onChange={setCode} />

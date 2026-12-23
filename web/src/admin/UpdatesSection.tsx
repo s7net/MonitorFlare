@@ -7,8 +7,8 @@ import { PageHeader, Section } from './ui';
 import { t } from '../i18n';
 
 export function UpdatesSection({ settings, save, update }: SettingsProps) {
-  // A saved token is never shown back, not even masked: the field only takes a new one.
-  const savedToken = settings.cfApiToken || '';
+  // The server sends only the saved token's last four characters; the field only takes a new one.
+  const savedToken = settings.cfApiTokenEnd || '';
   const [cfApiToken, setToken] = useState('');
   const [replacing, setReplacing] = useState(!savedToken);
   const [cfAccountId, setAccount] = useState(settings.cfAccountId || '');
@@ -37,8 +37,8 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
       <PageHeader title={t('Updates')} description={t('Install the latest MonitorFlare release from GitHub. Data and settings are kept.')} />
       <div className="grid gap-8">
         <Section title={t('Latest release')}>
-          <UpdateStatus controller={update} canUpdate={!!(settings.hasWorkerToken || settings.cfApiToken)} />
-          {!settings.hasWorkerToken && !settings.cfApiToken && <Text variant="secondary" size="sm">{t('Save a Cloudflare API token below to enable updates.')}</Text>}
+          <UpdateStatus controller={update} canUpdate={!!(settings.hasWorkerToken || savedToken)} />
+          {!settings.hasWorkerToken && !savedToken && <Text variant="secondary" size="sm">{t('Save a Cloudflare API token below to enable updates.')}</Text>}
         </Section>
 
         <form onSubmit={submit}>
@@ -56,7 +56,7 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
                     <span className="flex items-center gap-2 text-sm">
                       <CheckCircleIcon size={18} weight="fill" className="text-kumo-success" />
                       {t('Cloudflare API token saved')}
-                      <bdi className="font-mono text-xs text-kumo-subtle">…{savedToken.slice(-4)}</bdi>
+                      <bdi className="font-mono text-xs text-kumo-subtle">…{savedToken}</bdi>
                     </span>
                     {!replacing && <Button size="sm" onClick={() => setReplacing(true)}>{t('Replace token')}</Button>}
                   </div>

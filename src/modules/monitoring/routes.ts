@@ -17,6 +17,7 @@ import type { Env } from '@/shared/types';
 import { groupTree } from '@/shared/groups';
 import { forgetHistory, uptimeHistory } from './history';
 import { downSince } from '@/shared/outage';
+import { SettingsRepository } from '../settings/repository';
 
 /** What visitors may see of a service: never its headers, keyword or heartbeat token. */
 function publicService(s: ServiceRecord) {
@@ -437,13 +438,19 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
-  .delete('/services/:id', async ({ headers, params, monitoringService, healthRepository, authService }) => {
+  .delete('/services/:id', async ({ headers, params, store, monitoringService, healthRepository, authService }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
     try {
       await monitoringService.deleteService(params.id);
       await healthRepository.run(healthRepository.deleteForService(params.id));
+      // Its logo and flag too, and any left by services removed before.
+      const settingsRepo = new SettingsRepository(createDatabase((store as unknown as Env).DB));
+      const looks = Object.entries((await settingsRepo.getAllSettings()).serviceAppearance ?? {});
+      const live = new Set((await monitoringService.getAllServices()).map((s) => s.id));
+      const kept = looks.filter(([id]) => live.has(id));
+      if (kept.length < looks.length) await settingsRepo.updateSettings({ serviceAppearance: Object.fromEntries(kept) });
       return { success: true };
     } catch (error) {
       console.error('[Monitoring] Delete error:', error);

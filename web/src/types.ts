@@ -111,7 +111,9 @@ export interface Settings extends PublicSettings {
   lastBackupAt?: string | null;
   totpEnabled?: boolean;
   hasWorkerToken?: boolean;
+  /** Write only; the server answers with cfApiTokenEnd. */
   cfApiToken?: string;
+  cfApiTokenEnd?: string;
   cfAccountId?: string;
   baseUrl?: string;
   serviceGroups?: string[];

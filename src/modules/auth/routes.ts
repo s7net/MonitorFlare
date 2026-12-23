@@ -1,5 +1,6 @@
 import { Elysia } from 'elysia';
 import { AuthService } from './service';
+import { hashPassword, isLegacyHash } from './password';
 import { createDatabase } from '@/shared/database';
 import { SettingsRepository } from '../settings/repository';
 import { TOTP } from '@/shared/totp';
@@ -43,7 +44,14 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     const isPassValid = await authService.verifyPassword(password);
 
     if (isUserValid && isPassValid) {
-      const secondStep = await beginLogin(env.DB, new URL(request.url), username, await settingsRepository.getAllSettings());
+      const settings = await settingsRepository.getAllSettings();
+      // The password is only known here, so this is where an old hash is replaced. A hash set as a
+      // Worker secret stays the owner's; a failed write must not block signing in.
+      if (settings.adminPasswordHash && isLegacyHash(settings.adminPasswordHash)) {
+        await settingsRepository.updateSettings({ adminPasswordHash: await hashPassword(password) })
+          .catch((err) => console.error('[Auth] Could not upgrade the password hash:', err));
+      }
+      const secondStep = await beginLogin(env.DB, new URL(request.url), username, settings);
       if (secondStep) return secondStep;
       authService.clearFailedAttempts(ip);
       const token = await authService.createToken(username);
@@ -109,7 +117,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     if (newPassword.length < 8) return fail('The new password must be at least 8 characters');
     if (newPassword === currentPassword) return fail('The new password must be different');
 
-    await settingsRepository.updateSettings({ adminPasswordHash: await authService.hashPassword(newPassword) });
+    await settingsRepository.updateSettings({ adminPasswordHash: await hashPassword(newPassword) });
     await env.DB.prepare("DELETE FROM settings WHERE key GLOB 'second-step:*'").run();
     await authService.rotateSessionSecret();
     return { success: true, token: await authService.createToken(authService.adminUsername) };

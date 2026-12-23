@@ -2,7 +2,7 @@
 import { createServer } from 'node:net';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { createECDH, createHmac, createDecipheriv, randomBytes, createPublicKey, verify } from 'node:crypto';
+import { createECDH, createHash, createHmac, createDecipheriv, randomBytes, createPublicKey, verify } from 'node:crypto';
 import { Miniflare, Response } from 'miniflare';
 
 const script = readFileSync(process.argv[2], 'utf8');
@@ -95,6 +95,21 @@ try {
   const headers = { 'Content-Type': 'application/json' };
   const login = await json('/auth/login', { method: 'POST', headers, body: JSON.stringify({ username: 'admin', password: 'local-test-only' }) });
   headers.cookie = 'auth=' + login.token;
+  {
+    // An unsalted hash from the installer still signs in, and is replaced by a salted one.
+    const stored = () => db.prepare("SELECT value FROM settings WHERE key='admin_password_hash'").first('value');
+    const signIn = password => json('/auth/login', { method: 'POST', headers, body: JSON.stringify({ username: 'admin', password }) });
+    const legacy = createHash('sha256').update('monitorflare:local-test-only').digest('hex');
+    await db.prepare("INSERT OR REPLACE INTO settings VALUES ('admin_password_hash',?)").bind(legacy).run();
+    await assert.rejects(signIn('wrong'));
+    assert.equal(await stored(), legacy);
+    assert.ok((await signIn('local-test-only')).token);
+    const salted = await stored();
+    assert.match(salted, /^pbkdf2\$20000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+    await assert.rejects(signIn('wrong'));
+    assert.ok((await signIn('local-test-only')).token);
+    assert.equal(await stored(), salted);
+  }
   const post = (path, data) => json(path, { method: 'POST', headers, body: JSON.stringify(data) });
   {
     // Browser push: subscribe a fake browser, send a test, then decrypt what the push service got (RFC 8291).
@@ -206,6 +221,15 @@ try {
   assert.deepEqual((await json('/settings')).serviceAppearance, serviceAppearance);
   const saved = await json('/admin/settings', { headers });
   assert.equal(saved.hasWorkerToken, Boolean(secret));
+  assert.equal(saved.cfApiToken, undefined);
+  assert.equal(saved.cfApiTokenEnd, secret ? '' : 'fake');
+  {
+    // Deleting a service removes its logo and flag and leaves the others.
+    const { service } = await post('/services', { name: 'Logo', url: 'https://example.com/x', checkType: 'heartbeat' });
+    await json('/admin/settings', { method: 'PUT', headers, body: JSON.stringify({ serviceAppearance: { ...serviceAppearance, [service.id]: { country: 'IR' } } }) });
+    await json('/services/' + service.id, { method: 'DELETE', headers });
+    assert.deepEqual((await json('/settings')).serviceAppearance, serviceAppearance);
+  }
   if (secret) {
     assert.equal(saved.cfApiToken, undefined);
     assert.equal(await db.prepare("SELECT value FROM settings WHERE key='cf_api_token'").first(), null);

@@ -492,7 +492,7 @@ function RequestBudget({ services, settings, save }: { services: Service[]; sett
 
 const checkEvery = (m: number) => isFa ? (m === 1 ? 'چک هر دقیقه' : `چک هر ${num(m)} دقیقه`) : (m === 1 ? 'Check every minute' : `Check every ${m} minutes`);
 
-export function ServicesSection({ settings, save }: { settings: Settings; save: (patch: Partial<Settings>, message?: string) => Promise<boolean> }) {
+export function ServicesSection({ settings, save, reload }: { settings: Settings; save: (patch: Partial<Settings>, message?: string) => Promise<boolean>; reload: () => Promise<void> }) {
   const toast = useToast();
   const [moving, setMoving] = useState(false);
   const [services, setServices] = useState<Service[] | null>(null);
@@ -628,8 +628,10 @@ export function ServicesSection({ settings, save }: { settings: Settings; save: 
   const remove = async (s: Service) => {
     try {
       await api(`/api/services/${s.id}`, { method: 'DELETE' });
-      toast.success(`Deleted ${s.name}`);
+      toast.success(isFa ? `${s.name} حذف شد` : `Deleted ${s.name}`);
       load();
+      // The server dropped its logo and flag; a later logo save must not send them back.
+      void reload();
     } catch (err) {
       toast.error(t('Delete failed'), errorMessage(err));
     }

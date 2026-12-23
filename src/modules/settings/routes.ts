@@ -21,8 +21,10 @@ function withoutSecrets<T extends object>(settings: T, env: Env) {
   const copy: any = { ...settings };
   for (const key of HIDDEN) delete copy[key];
   const hasWorkerToken = Boolean(env.CF_API_TOKEN?.trim());
-  if (hasWorkerToken) delete copy.cfApiToken;
-  return { ...copy, hasWorkerToken };
+  // Only the ending, so the admin can tell which token is saved.
+  const cfApiTokenEnd = hasWorkerToken ? '' : String(copy.cfApiToken || '').trim().slice(-4);
+  delete copy.cfApiToken;
+  return { ...copy, hasWorkerToken, cfApiTokenEnd };
 }
 
 function normalizeDomain(value: unknown): string {

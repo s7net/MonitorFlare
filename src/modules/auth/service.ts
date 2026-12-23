@@ -1,4 +1,5 @@
 import type { Env } from '@/shared/types';
+import { matchesHash } from './password';
 
 // Simple in-memory rate limiting map for Workers (persists within warm instances)
 const failedAttemptsMap = new Map<string, { count: number; resetAt: number }>();
@@ -38,17 +39,6 @@ export class AuthService {
   }
 
   /**
-   * Hashes a plain password using SHA-256 for verification matching.
-   */
-  async hashPassword(password: string): Promise<string> {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(`monitorflare:${password}`);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  }
-
-  /**
    * Signs out every session by replacing the stored per-install secret. A SESSION_SECRET
    * set as a Worker secret cannot be changed from here, so existing sessions stay valid then.
    */
@@ -59,10 +49,7 @@ export class AuthService {
   }
 
   async verifyPassword(password: string): Promise<boolean> {
-    if (this.adminPasswordHash) {
-      const inputHash = await this.hashPassword(password);
-      return inputHash === this.adminPasswordHash;
-    }
+    if (this.adminPasswordHash) return matchesHash(password, this.adminPasswordHash);
     // Plain ADMIN_PASSWORD only if explicitly configured; there is no default password.
     return Boolean(this.adminPasswordFallback) && password === this.adminPasswordFallback;
   }

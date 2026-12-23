@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Loader, Text } from '@cloudflare/kumo';
 import { ArrowsClockwiseIcon, CheckCircleIcon, CloudArrowDownIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage } from '../api';
-import { t } from '../i18n';
+import { isFa, t } from '../i18n';
+import { num } from '../format';
 
 interface VersionInfo {
   current: string;
@@ -23,6 +24,24 @@ const STEPS = [t('Installing the new version'), t('Waiting for it to start'), t(
 const EXPECTED = 'mf-update-expected';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Cloudflare rolls new code out gradually, so for a while some requests still get the old build.
+ * Fetch the page itself in the background until it comes from the new build several times in a
+ * row; only then reload, once, instead of reloading the visible page over and over.
+ */
+async function waitForPage(build: string, maxMs = 180_000): Promise<boolean> {
+  const end = Date.now() + maxMs;
+  let streak = 0;
+  while (Date.now() < end) {
+    const html = await fetch(`${location.pathname}?build=${Date.now()}`, { cache: 'no-store', credentials: 'same-origin' })
+      .then((r) => r.text()).catch(() => '');
+    streak = html.includes(`"build":"${build}"`) ? streak + 1 : 0;
+    if (streak >= 3) return true;
+    await sleep(2000);
+  }
+  return false;
+}
 
 // Keep an in-flight installation alive when the user switches admin sections.
 export function useUpdate(active: boolean) {
@@ -46,31 +65,31 @@ export function useUpdate(active: boolean) {
       setState({ kind: 'failed', message: errorMessage(err), info });
       return;
     }
-    // The upload returns before Cloudflare serves the new code everywhere; poll until it does.
+    // The upload returns before Cloudflare serves the new code everywhere; wait until the page itself is new.
     setState({ kind: 'updating', step: 2, info });
-    for (let i = 0; i < 45; i++) {
-      await sleep(2000);
-      const running = await api<{ build: string }>('/api/version', { cache: 'no-store' }).catch(() => null);
-      if (installed && running?.build === installed) {
-        setState({ kind: 'updating', step: 3, info });
-        await sleep(1200);
-        sessionStorage.setItem(EXPECTED, JSON.stringify({ build: installed, tries: 0 }));
-        location.reload();
-        return;
-      }
+    if (installed && await waitForPage(installed)) {
+      setState({ kind: 'updating', step: 3, info });
+      sessionStorage.setItem(EXPECTED, JSON.stringify({ build: installed, tries: 0 }));
+      location.reload();
+      return;
     }
-    setState({ kind: 'failed', message: 'Installed, but the new version has not started after 90 seconds. Reload the page in a minute.', info });
+    setState({ kind: 'failed', message: t('Installed, but the new version has not reached this browser yet. Reload the page in a minute.'), info });
   }, []);
 
   useEffect(() => {
-    // Right after an update some requests still reach servers with the old code, so the reload
-    // can bring the old page back. Reload again until the page itself is the installed build.
+    // Right after an update the reload can still land on the old code. Wait for the new page in
+    // the background and reload once more, rather than reloading in a loop.
     const expected = JSON.parse(sessionStorage.getItem(EXPECTED) || 'null') as { build: string; tries: number } | null;
-    if (expected && boot.build !== expected.build && expected.tries < 10) {
-      setState({ kind: 'updating', step: 3, info: { current: boot.build ?? '', builtAt: '', latest: expected.build, upToDate: false } });
+    if (expected && boot.build !== expected.build && expected.tries < 2) {
+      setState({ kind: 'updating', step: 2, info: { current: boot.build ?? '', builtAt: '', latest: expected.build, upToDate: false } });
       sessionStorage.setItem(EXPECTED, JSON.stringify({ ...expected, tries: expected.tries + 1 }));
-      const timer = setTimeout(() => location.reload(), 2000);
-      return () => clearTimeout(timer);
+      let live = true;
+      void waitForPage(expected.build).then((ok) => {
+        if (!live) return;
+        if (ok) location.reload();
+        else { sessionStorage.removeItem(EXPECTED); void check(); }
+      });
+      return () => { live = false; };
     }
     sessionStorage.removeItem(EXPECTED);
   }, []);
@@ -123,7 +142,7 @@ export function UpdateStatus({ controller, canUpdate }: { controller: ReturnType
             <>
               {state.step < 3 ? <Loader size="sm" /> : <CheckCircleIcon size={16} weight="fill" className="shrink-0 text-kumo-success" />}
               <Text size="sm">
-                Step {state.step} of 3: {STEPS[state.step - 1]}
+                {isFa ? `مرحله ${num(state.step)} از ۳: ` : `Step ${state.step} of 3: `}{STEPS[state.step - 1]}
                 {state.step < 3 ? '…' : ''}
               </Text>
             </>

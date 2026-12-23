@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
+import { Empty, Loader, Text } from '@cloudflare/kumo';
 import { MegaphoneIcon, ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import type { Incident } from '../types';
@@ -51,11 +51,9 @@ export function IncidentPage() {
                 <AffectedList affected={incident.affected} />
               </div>
             )}
-            <LayerCard>
-              <LayerCard.Primary className="px-5 py-5 sm:px-6">
+            <div className="rounded-xl border border-kumo-line p-5 sm:p-6">
                 <Timeline updates={incident.updates} />
-              </LayerCard.Primary>
-            </LayerCard>
+            </div>
           </>
         )}
       </main>

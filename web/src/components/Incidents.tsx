@@ -63,20 +63,43 @@ export function IncidentCard({ incident }: { incident: Incident }) {
 /** Status updates, newest first: stage on the side, then the message and when it was posted. */
 export function Timeline({ updates, compact = false, onEdit }: { updates: IncidentUpdate[]; compact?: boolean; onEdit?: (u: IncidentUpdate) => void }) {
   const items = [...updates].reverse();
-  return (
+  const posted = (u: IncidentUpdate) => (
+    <p className="flex flex-wrap items-center gap-x-2 text-xs text-kumo-subtle">
+      <span>{t('Posted')} <time dateTime={u.createdAt}>{timeAgo(u.createdAt)}</time> · {formatTime(u.createdAt)}</span>
+      {onEdit && <button type="button" onClick={() => onEdit(u)} className="cursor-pointer font-medium text-kumo-default underline-offset-4 hover:underline">{t('Edit')}</button>}
+    </p>
+  );
+  if (compact) return (
     <ol className="divide-y divide-kumo-line">
       {items.map((u) => (
-        <li key={u.id} className={`grid gap-x-6 gap-y-1 py-4 first:pt-0 last:pb-0 ${compact ? '' : 'sm:grid-cols-[9rem_minmax(0,1fr)]'}`}>
+        <li key={u.id} className="grid gap-1 py-4 first:pt-0 last:pb-0">
           <p className={`flex items-center gap-2 text-sm font-semibold ${STAGES[u.status].text}`}>
             <span aria-hidden className={`size-2 shrink-0 rounded-full ${STAGES[u.status].dot}`} />
             {t(STAGES[u.status].label)}
           </p>
+          <p dir="auto" className="whitespace-pre-wrap text-sm leading-6 text-kumo-default">{u.message}</p>
+          {posted(u)}
+        </li>
+      ))}
+    </ol>
+  );
+  // A vertical line joins the updates, newest on top and marked as the latest.
+  return (
+    <ol className="relative">
+      {items.map((u, i) => (
+        <li key={u.id} className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-4 pb-8 last:pb-0">
+          {i < items.length - 1 && <span aria-hidden className="absolute start-[9px] top-6 bottom-0 w-px bg-kumo-line" />}
+          <span aria-hidden className="relative z-[1] mt-1 grid size-5 place-items-center rounded-full bg-kumo-base">
+            {i === 0 && <span className={`absolute inset-0 rounded-full opacity-20 ${STAGES[u.status].dot}`} />}
+            <span className={`relative rounded-full ${STAGES[u.status].dot} ${i === 0 ? 'size-2.5' : 'size-2 opacity-60'}`} />
+          </span>
           <div className="grid min-w-0 gap-1.5">
-            <p dir="auto" className="whitespace-pre-wrap text-sm leading-6 text-kumo-default">{u.message}</p>
-            <p className="flex flex-wrap items-center gap-x-2 text-xs text-kumo-subtle">
-              <span>{t('Posted')} <time dateTime={u.createdAt}>{timeAgo(u.createdAt)}</time> · {formatTime(u.createdAt)}</span>
-              {onEdit && <button type="button" onClick={() => onEdit(u)} className="cursor-pointer font-medium text-kumo-default underline-offset-4 hover:underline">{t('Edit')}</button>}
+            <p className={`flex flex-wrap items-center gap-2 text-sm font-semibold ${STAGES[u.status].text}`}>
+              {t(STAGES[u.status].label)}
+              {i === 0 && <span className="rounded-md bg-kumo-fill px-1.5 py-0.5 text-[11px] font-medium text-kumo-default">{t('Latest')}</span>}
             </p>
+            <p dir="auto" className={`whitespace-pre-wrap leading-7 ${i === 0 ? 'text-base text-kumo-default' : 'text-sm text-kumo-subtle'}`}>{u.message}</p>
+            {posted(u)}
           </div>
         </li>
       ))}

@@ -172,3 +172,7 @@ input[dir="ltr"], textarea[dir="ltr"] { font-family: ui-sans-serif, system-ui, -
 .mf-admin main form button[aria-haspopup] { width: 100%; justify-content: space-between; }
 /* The sidebar header lines up with the top bar (56px), so their bottom borders meet. */
 .mf-admin aside [data-sidebar="header"] { box-sizing: border-box; height: 56px; min-height: 56px; padding-block: 0; display: flex; align-items: center; }
+
+/* Tokens are typed left to right; the label stays in the page direction. */
+.ltr-field input { direction: ltr; text-align: left; }
+[dir="rtl"] .ltr-field input:placeholder-shown { direction: rtl; text-align: right; }

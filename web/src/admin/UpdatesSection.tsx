@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { CheckCircleIcon } from '@phosphor-icons/react';
 import { Button, Input, SensitiveInput, Switch, Text } from '@cloudflare/kumo';
 import type { SettingsProps } from './AdminApp';
 import { UpdateStatus } from './UpdateBar';
@@ -6,7 +7,10 @@ import { PageHeader, Section } from './ui';
 import { t } from '../i18n';
 
 export function UpdatesSection({ settings, save, update }: SettingsProps) {
-  const [cfApiToken, setToken] = useState(settings.cfApiToken || '');
+  // A saved token is never shown back, not even masked: the field only takes a new one.
+  const savedToken = settings.cfApiToken || '';
+  const [cfApiToken, setToken] = useState('');
+  const [replacing, setReplacing] = useState(!savedToken);
   const [cfAccountId, setAccount] = useState(settings.cfAccountId || '');
   const [cfWorkerName, setWorker] = useState(settings.cfWorkerName || '');
   const [autoUpdateGithub, setAuto] = useState(Boolean(settings.autoUpdateGithub));
@@ -17,7 +21,7 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
     setSaving(true);
     await save(
       {
-        ...(!settings.hasWorkerToken && { cfApiToken: cfApiToken.trim() }),
+        ...(!settings.hasWorkerToken && cfApiToken.trim() && { cfApiToken: cfApiToken.trim() }),
         cfAccountId: cfAccountId.trim(),
         cfWorkerName: cfWorkerName.trim(),
         autoUpdateGithub,
@@ -25,6 +29,7 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
       t('Update settings saved'),
     );
     setSaving(false);
+    if (cfApiToken.trim()) { setToken(''); setReplacing(false); }
   };
 
   return (
@@ -45,7 +50,25 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
             {settings.hasWorkerToken ? (
               <Text size="sm">{t('Updates use the saved Worker secret CF_API_TOKEN. To replace it, edit the secret in Cloudflare.')}</Text>
             ) : (
-              <SensitiveInput label={t('API token')} value={cfApiToken} onChange={(e) => setToken(e.target.value)} />
+              <div className="grid gap-2">
+                {savedToken && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-kumo-line px-3 py-2.5">
+                    <span className="flex items-center gap-2 text-sm">
+                      <CheckCircleIcon size={18} weight="fill" className="text-kumo-success" />
+                      {t('Cloudflare API token saved')}
+                      <bdi className="font-mono text-xs text-kumo-subtle">…{savedToken.slice(-4)}</bdi>
+                    </span>
+                    {!replacing && <Button size="sm" onClick={() => setReplacing(true)}>{t('Replace token')}</Button>}
+                  </div>
+                )}
+                {replacing && (
+                  <div className="ltr-field">
+                    <SensitiveInput label={savedToken ? t('New API token') : t('API token')} value={cfApiToken}
+                      required={!savedToken} placeholder={t('Paste the Cloudflare API token here')}
+                      onChange={(e) => setToken(e.target.value)} />
+                  </div>
+                )}
+              </div>
             )}
             <div className="grid items-start gap-4 md:grid-cols-2">
               <Input label={t('Account ID')} required={false} value={cfAccountId} onChange={(e) => setAccount(e.target.value)} placeholder={t('Detected automatically')} />

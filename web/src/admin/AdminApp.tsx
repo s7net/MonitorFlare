@@ -166,7 +166,7 @@ export function AdminApp() {
   const groups = [...new Set(SECTIONS.map((s) => s.group))];
 
   return (
-    <Sidebar.Provider collapsible="icon" peekable={false} className="mf-admin h-svh bg-kumo-base"
+    <Sidebar.Provider collapsible="icon" peekable={false} side={isFa ? "right" : "left"} className="mf-admin h-svh bg-kumo-base"
       // Stays the way you left it: a collapsed sidebar stays collapsed across refreshes and never opens on hover.
       open={sidebarOpen} onOpenChange={(open: boolean) => { setSidebarOpen(open); localStorage.setItem('mf-sidebar', open ? 'open' : 'closed'); }}>
       <Sidebar>

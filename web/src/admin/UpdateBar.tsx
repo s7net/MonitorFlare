@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Loader, Text } from '@cloudflare/kumo';
 import { ArrowsClockwiseIcon, CheckCircleIcon, CloudArrowDownIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage } from '../api';
+import { t } from '../i18n';
 
 interface VersionInfo {
   current: string;
@@ -96,7 +97,7 @@ export function UpdateStatus({ controller, canUpdate }: { controller: ReturnType
           {state.kind === 'checking' && (
             <>
               <Loader size="sm" />
-              <Text variant="secondary" size="sm">Checking for updates…</Text>
+              <Text variant="secondary" size="sm">{t('Checking for updates…')}</Text>
             </>
           )}
           {state.kind === 'error' && (
@@ -108,14 +109,14 @@ export function UpdateStatus({ controller, canUpdate }: { controller: ReturnType
           {state.kind === 'ready' && state.info.upToDate && (
             <>
               <CheckCircleIcon size={16} weight="fill" className="shrink-0 text-kumo-success" />
-              <Text size="sm">You're on the latest version</Text>
+              <Text size="sm">{t('You\'re on the latest version')}</Text>
               <Text variant="secondary" size="xs"><span className="font-mono">{state.info.current}</span></Text>
             </>
           )}
           {state.kind === 'ready' && !state.info.upToDate && (
             <>
               <CloudArrowDownIcon size={16} weight="fill" className="shrink-0 text-kumo-brand" />
-              <Text size="sm">A new version is available</Text>
+              <Text size="sm">{t('A new version is available')}</Text>
             </>
           )}
           {state.kind === 'updating' && (
@@ -137,14 +138,14 @@ export function UpdateStatus({ controller, canUpdate }: { controller: ReturnType
         <div className="flex items-center gap-2">
           {(state.kind === 'ready' || state.kind === 'error') && (
             <Button size="sm" variant="ghost" icon={<ArrowsClockwiseIcon />} onClick={() => check(true)}>
-              Check again
+              {t('Check again')}
             </Button>
           )}
           {state.kind === 'ready' && !state.info.upToDate && canUpdate && (
-            <Button size="sm" variant="primary" onClick={() => update(state.info)}>Update now</Button>
+            <Button size="sm" variant="primary" onClick={() => update(state.info)}>{t('Update now')}</Button>
           )}
           {state.kind === 'failed' && (
-            <Button size="sm" onClick={() => check(true)}>Try again</Button>
+            <Button size="sm" onClick={() => check(true)}>{t('Try again')}</Button>
           )}
         </div>
       </div>

@@ -4,6 +4,7 @@ import { BellIcon, PaperPlaneTiltIcon, PlusIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Notification } from '../types';
 import { ConfirmButton, PageHeader, useToast } from './ui';
+import { t, tItems } from '../i18n';
 
 type Kind = Notification['type'];
 
@@ -71,28 +72,28 @@ function NotificationDialog({
   return (
     <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <LayerDialog.Content>
-        <LayerDialog.Title>{notification ? 'Edit integration' : 'Add integration'}</LayerDialog.Title>
-        <LayerDialog.Description>Where down and recovery alerts are sent.</LayerDialog.Description>
+        <LayerDialog.Title>{notification ? t('Edit integration') : t('Add integration')}</LayerDialog.Title>
+        <LayerDialog.Description>{t('Where down and recovery alerts are sent.')}</LayerDialog.Description>
         <LayerDialog.Body>
           <form id="notification-form" onSubmit={submit} className="grid gap-4">
             {error && <Banner variant="error" size="sm" description={error} />}
-            <Select label="Type" value={type} onValueChange={(v) => setType((v as Kind) ?? 'telegram')} items={KINDS} disabled={!!notification} />
+            <Select label={t('Type')} value={type} onValueChange={(v) => setType((v as Kind) ?? 'telegram')} items={tItems(KINDS)} disabled={!!notification} />
             {type === 'telegram' && (
               <>
-                <SensitiveInput label="Bot token" required placeholder="123456789:ABCdef…" {...field('botToken')} />
-                <Input label="Alert chat ID" required placeholder="-100123456789" {...field('chatId')} />
+                <SensitiveInput label={t('Bot token')} required placeholder="123456789:ABCdef…" {...field('botToken')} />
+                <Input label={t('Alert chat ID')} required placeholder="-100123456789" {...field('chatId')} />
                 <Input
-                  label="Backup chat ID"
+                  label={t('Backup chat ID')}
                   required={false}
                   placeholder="-100987654321"
-                  description="Manual and scheduled backups are sent here."
+                  description={t('Manual and scheduled backups are sent here.')}
                   {...field('backupChatId')}
                 />
               </>
             )}
             {type !== 'telegram' && (
               <Input
-                label="Webhook URL"
+                label={t('Webhook URL')}
                 type="url"
                 required
                 placeholder={
@@ -107,9 +108,9 @@ function NotificationDialog({
             )}
             {type === 'webhook' && (
               <SensitiveInput
-                label="Secret header"
+                label={t('Secret header')}
                 required={false}
-                description={<>Sent as <span className="font-mono text-[0.9em]">X-MonitorFlare-Secret</span>.</>}
+                description={<>Sent as <span className="font-mono text-[0.9em]">{t('X-MonitorFlare-Secret')}</span>.</>}
                 {...field('secretHeader')}
               />
             )}
@@ -117,7 +118,7 @@ function NotificationDialog({
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel="Cancel">
           <LayerDialog.Action type="submit" form="notification-form" loading={saving}>
-            {notification ? 'Save changes' : 'Add integration'}
+            {notification ? t('Save changes') : t('Add integration')}
           </LayerDialog.Action>
         </LayerDialog.Actions>
       </LayerDialog.Content>
@@ -136,7 +137,7 @@ export function NotificationsSection() {
     try {
       setItems(await api<Notification[]>('/api/notifications'));
     } catch (err) {
-      toast.error('Could not load integrations', errorMessage(err));
+      toast.error(t('Could not load integrations'), errorMessage(err));
       setItems((i) => i ?? []);
     }
   }, [toast]);
@@ -155,7 +156,7 @@ export function NotificationsSection() {
     try {
       await api(`/api/notifications/${n.id}`, { method: 'PATCH', json: { enabled } });
     } catch (err) {
-      toast.error('Update failed', errorMessage(err));
+      toast.error(t('Update failed'), errorMessage(err));
       load();
     }
   };
@@ -164,9 +165,9 @@ export function NotificationsSection() {
     setTesting(n.id);
     try {
       await api(`/api/notifications/${n.id}/test`, { method: 'POST' });
-      toast.success('Test notification sent', `Check your ${KINDS[n.type]}.`);
+      toast.success(t('Test notification sent'), `Check your ${KINDS[n.type]}.`);
     } catch (err) {
-      toast.error('Test failed', errorMessage(err));
+      toast.error(t('Test failed'), errorMessage(err));
     } finally {
       setTesting(null);
     }
@@ -175,38 +176,38 @@ export function NotificationsSection() {
   const remove = async (n: Notification) => {
     try {
       await api(`/api/notifications/${n.id}`, { method: 'DELETE' });
-      toast.success('Integration deleted');
+      toast.success(t('Integration deleted'));
       load();
     } catch (err) {
-      toast.error('Delete failed', errorMessage(err));
+      toast.error(t('Delete failed'), errorMessage(err));
     }
   };
 
   return (
     <>
       <PageHeader
-        title="Notifications"
-        description="Telegram, Slack, Discord and webhook destinations for alerts."
-        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>Add integration</Button>}
+        title={t('Notifications')}
+        description={t('Telegram, Slack, Discord and webhook destinations for alerts.')}
+        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Add integration')}</Button>}
       />
       {items === null ? (
         <div className="flex justify-center py-20"><Loader /></div>
       ) : items.length === 0 ? (
         <Empty
           icon={<BellIcon size={48} />}
-          title="No integrations yet"
-          description="Add one to get alerted when a service goes down."
-          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>Add integration</Button>}
+          title={t('No integrations yet')}
+          description={t('Add one to get alerted when a service goes down.')}
+          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Add integration')}</Button>}
         />
       ) : (
         <LayerCard className="p-0">
           <Table>
             <Table.Header>
               <Table.Row>
-                <Table.Head>Integration</Table.Head>
-                <Table.Head>Destination</Table.Head>
-                <Table.Head>Enabled</Table.Head>
-                <Table.Head><span className="sr-only">Actions</span></Table.Head>
+                <Table.Head>{t('Integration')}</Table.Head>
+                <Table.Head>{t('Destination')}</Table.Head>
+                <Table.Head>{t('Enabled')}</Table.Head>
+                <Table.Head><span className="sr-only">{t('Actions')}</span></Table.Head>
               </Table.Row>
             </Table.Header>
             <Table.Body>
@@ -219,15 +220,15 @@ export function NotificationsSection() {
                   </Table.Cell>
                   <Table.Cell>
                     <div className="flex justify-end gap-2">
-                      <Button size="sm" icon={<PaperPlaneTiltIcon />} loading={testing === n.id} onClick={() => test(n)}>Send test</Button>
-                      <Button size="sm" onClick={() => openDialog(n)}>Edit</Button>
+                      <Button size="sm" icon={<PaperPlaneTiltIcon />} loading={testing === n.id} onClick={() => test(n)}>{t('Send test')}</Button>
+                      <Button size="sm" onClick={() => openDialog(n)}>{t('Edit')}</Button>
                       <ConfirmButton
-                        title="Delete integration?"
-                        description="Alerts stop going to this destination."
-                        confirmLabel="Delete integration"
+                        title={t('Delete integration?')}
+                        description={t('Alerts stop going to this destination.')}
+                        confirmLabel={t('Delete integration')}
                         onConfirm={() => remove(n)}
                       >
-                        Delete
+                        {t('Delete')}
                       </ConfirmButton>
                     </div>
                   </Table.Cell>

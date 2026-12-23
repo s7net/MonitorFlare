@@ -5,6 +5,7 @@ import { api, errorMessage, setAuthCookie } from '../api';
 import { Passkeys } from './Passkeys';
 import type { SettingsProps } from './AdminApp';
 import { PageHeader, Section, useToast } from './ui';
+import { t } from '../i18n';
 
 interface Setup {
   secret: string;
@@ -46,7 +47,7 @@ function PasswordSection() {
       setCurrent('');
       setNext('');
       setConfirm('');
-      toast.success('Password changed', 'Other signed-in sessions were signed out.');
+      toast.success(t('Password changed'), 'Other signed-in sessions were signed out.');
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -57,26 +58,26 @@ function PasswordSection() {
   return (
     <form onSubmit={submit}>
       <Section
-        title="Password"
-        description="Changing it signs out every other session."
+        title={t('Password')}
+        description={t('Changing it signs out every other session.')}
         footer={
           <Button type="submit" variant="primary" loading={busy} disabled={!current || next.length < 8 || confirm !== next}>
-            Change password
+            {t('Change password')}
           </Button>
         }
       >
         {error && <Banner variant="error" size="sm" description={error} />}
-        <SensitiveInput label="Current password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        <SensitiveInput label={t('Current password')} autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
         <div className="grid items-start gap-4 md:grid-cols-2">
           <SensitiveInput
-            label="New password"
+            label={t('New password')}
             autoComplete="new-password"
             value={next}
             onChange={(e) => setNext(e.target.value)}
-            description="At least 8 characters."
+            description={t('At least 8 characters.')}
           />
           <SensitiveInput
-            label="Confirm new password"
+            label={t('Confirm new password')}
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
@@ -104,7 +105,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
       setCode('');
       setError('');
     } catch (err) {
-      toast.error('Could not start setup', errorMessage(err));
+      toast.error(t('Could not start setup'), errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -128,36 +129,36 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
 
   return (
     <>
-      <PageHeader title="Security" description="Protect the admin panel." />
+      <PageHeader title={t('Security')} description={t('Protect the admin panel.')} />
       <div className="grid gap-8">
       <PasswordSection />
       <Passkeys totp={enabled} />
       <Section
-        title="Authenticator app"
-        description="Ask for a code from an authenticator app (Google Authenticator, 1Password, Authy) at sign-in."
+        title={t('Authenticator app')}
+        description={t('Ask for a code from an authenticator app (Google Authenticator, 1Password, Authy) at sign-in.')}
         footer={
           enabled ? (
             <Button variant="secondary-destructive" onClick={() => { setCode(''); setError(''); setDisableOpen(true); }}>
-              Turn off authenticator
+              {t('Turn off authenticator')}
             </Button>
           ) : (
             <Button variant="primary" icon={<ShieldCheckIcon />} loading={busy && !setup} onClick={startSetup}>
-              Set up authenticator
+              {t('Set up authenticator')}
             </Button>
           )
         }
       >
         <div className="flex items-center gap-2">
-          <Text>Status</Text>
-          {enabled ? <Badge variant="success" appearance="dot">On</Badge> : <Badge variant="warning" appearance="dot">Off</Badge>}
+          <Text>{t('Status')}</Text>
+          {enabled ? <Badge variant="success" appearance="dot">{t('On')}</Badge> : <Badge variant="warning" appearance="dot">{t('Off')}</Badge>}
         </div>
       </Section>
       </div>
 
       <LayerDialog.Root open={!!setup} onOpenChange={(o) => !o && !busy && setSetup(null)}>
         <LayerDialog.Content size="sm">
-          <LayerDialog.Title>Set up authenticator</LayerDialog.Title>
-          <LayerDialog.Description>Scan the code with your authenticator app, then enter the code it shows.</LayerDialog.Description>
+          <LayerDialog.Title>{t('Set up authenticator')}</LayerDialog.Title>
+          <LayerDialog.Description>{t('Scan the code with your authenticator app, then enter the code it shows.')}</LayerDialog.Description>
           <LayerDialog.Body>
             <form
               id="totp-enable"
@@ -169,7 +170,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
                 <img src={setup.qrCodeUrl} alt="QR code for your authenticator app" className="mx-auto h-44 w-44 rounded-lg bg-white p-2" />
               )}
               <div className="grid gap-1.5">
-                <Text bold size="sm">Or enter this key manually</Text>
+                <Text bold size="sm">{t('Or enter this key manually')}</Text>
                 {setup && <ClipboardText text={setup.secret} />}
               </div>
               <CodeInput value={code} onChange={setCode} />
@@ -177,7 +178,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
           </LayerDialog.Body>
           <LayerDialog.Actions dismissLabel="Cancel">
             <LayerDialog.Action type="submit" form="totp-enable" loading={busy} disabled={code.length !== 6}>
-              Turn on
+              {t('Turn on')}
             </LayerDialog.Action>
           </LayerDialog.Actions>
         </LayerDialog.Content>
@@ -185,8 +186,8 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
 
       <LayerDialog.Root open={disableOpen} onOpenChange={(o) => !busy && setDisableOpen(o)}>
         <LayerDialog.Content size="sm">
-          <LayerDialog.Title>Turn off authenticator?</LayerDialog.Title>
-          <LayerDialog.Description>Enter a current code from your authenticator app to confirm.</LayerDialog.Description>
+          <LayerDialog.Title>{t('Turn off authenticator?')}</LayerDialog.Title>
+          <LayerDialog.Description>{t('Enter a current code from your authenticator app to confirm.')}</LayerDialog.Description>
           <LayerDialog.Body>
             <form
               id="totp-disable"
@@ -199,7 +200,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
           </LayerDialog.Body>
           <LayerDialog.Actions dismissLabel="Cancel">
             <LayerDialog.Action type="submit" form="totp-disable" variant="destructive" loading={busy} disabled={code.length !== 6}>
-              Turn off
+              {t('Turn off')}
             </LayerDialog.Action>
           </LayerDialog.Actions>
         </LayerDialog.Content>

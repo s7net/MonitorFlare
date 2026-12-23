@@ -1,9 +1,8 @@
-import { boot } from './api';
+import { FA_ADMIN } from './i18n-admin';
 
-// Public pages default to Persian; the admin panel and sign-in stay in English.
-const isPublic = boot.view !== 'admin' && boot.view !== 'login';
+// Every page defaults to Persian; the choice is shared by the status page and the admin panel.
 const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem('mf-lang');
-export const lang: 'fa' | 'en' = isPublic && saved !== 'en' ? 'fa' : 'en';
+export const lang: 'fa' | 'en' = saved === 'en' ? 'en' : 'fa';
 export const isFa = lang === 'fa';
 
 export function setLang(next: 'fa' | 'en') {
@@ -11,17 +10,28 @@ export function setLang(next: 'fa' | 'en') {
   location.reload();
 }
 
-if (isFa && typeof document !== 'undefined') {
-  document.documentElement.lang = 'fa';
-  document.documentElement.dir = 'rtl';
-  const font = document.createElement('link');
-  font.rel = 'stylesheet';
-  font.href = 'https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/Vazirmatn-font-face.css';
-  document.head.appendChild(font);
+if (typeof document !== 'undefined') {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = isFa ? 'rtl' : 'ltr';
+  const fonts = [
+    'https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5/wdth.css',
+    'https://cdn.jsdelivr.net/npm/@fontsource/space-mono@5/index.css',
+    ...(isFa ? ['https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/Vazirmatn-font-face.css'] : []),
+  ];
+  for (const href of fonts) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+  }
 }
 
 /** Persian for an English interface string; English (or anything missing) passes through. */
-export const t = (text: string) => (isFa ? FA[text] ?? text : text);
+export const t = (text: string) => (isFa ? FA[text] ?? FA_ADMIN[text] ?? text : text);
+
+/** Translates the labels of a Select's items, keeping the keys. */
+export const tItems = <K extends string>(items: Record<K, string>) =>
+  Object.fromEntries(Object.entries<string>(items).map(([k, v]) => [k, t(v)])) as Record<K, string>;
 
 const FA: Record<string, string> = {
   'Status': 'وضعیت',
@@ -92,6 +102,7 @@ const FA: Record<string, string> = {
   'Monitoring': 'زیر نظر',
   'Resolved': 'برطرف شد',
   'Started': 'شروع',
+  'Posted': 'ثبت',
   '← All announcements': '→ همه اطلاعیه‌ها',
   'Announcement not found': 'اطلاعیه پیدا نشد',
   'Switch to English': 'English',

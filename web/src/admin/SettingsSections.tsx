@@ -4,11 +4,13 @@ import { api } from '../api';
 import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { PageHeader, Section } from './ui';
+import { t, tItems } from '../i18n';
 
 export function AppearanceSection({ settings, save }: SettingsProps) {
   const [domain, setDomain] = useState(settings.baseUrl || location.origin);
   const publicUrl = settings.baseUrl || location.origin;
   const [brandName, setBrandName] = useState(settings.brandName || '');
+  const [brandNameFa, setBrandNameFa] = useState(settings.brandNameFa || '');
   const [brandLogoUrl, setBrandLogoUrl] = useState(settings.brandLogoUrl || '');
   const [previewUrl, setPreviewUrl] = useState(brandLogoUrl);
   const [logoError, setLogoError] = useState('');
@@ -63,31 +65,33 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
 
   return (
     <>
-      <PageHeader title="Status page" description="Branding and custom code for the public status page." />
+      <PageHeader title={t('Status page')} description={t('Branding and custom code for the public status page.')} />
       <div className="grid gap-8">
         <form onSubmit={submit('domain', { baseUrl: domain.trim() })}>
-          <Section title="Public domain"
-            description="Connect the domain to your Worker in Cloudflare first. This address is used for alerts, heartbeat URLs, badges and RSS."
-            footer={<Button type="submit" variant="primary" loading={busy === 'domain'}>Save domain</Button>}>
-            <Input label="Status page domain" required value={domain} onChange={e => setDomain(e.target.value)}
-              placeholder="status.example.com" description="Enter a domain or HTTPS URL without a path. Changing this does not rename your Worker." />
+          <Section title={t('Public domain')}
+            description={t('Connect the domain to your Worker in Cloudflare first. This address is used for alerts, heartbeat URLs, badges and RSS.')}
+            footer={<Button type="submit" variant="primary" loading={busy === 'domain'}>{t('Save domain')}</Button>}>
+            <Input label={t('Status page domain')} required value={domain} onChange={e => setDomain(e.target.value)}
+              placeholder="status.example.com" description={t('Enter a domain or HTTPS URL without a path. Changing this does not rename your Worker.')} />
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" size="sm" onClick={() => setDomain(location.origin)}>Use current domain</Button>
-              <a href="#updates" className="text-sm underline">Worker name and update settings</a>
+              <Button type="button" size="sm" onClick={() => setDomain(location.origin)}>{t('Use current domain')}</Button>
+              <a href="#updates" className="text-sm underline">{t('Worker name and update settings')}</a>
             </div>
           </Section>
         </form>
 
-        <form onSubmit={submit('brand', { brandName: brandName.trim(), brandLogoUrl: brandLogoUrl.trim(), brandColor, faviconUrl: faviconUrl.trim() })}>
+        <form onSubmit={submit('brand', { brandName: brandName.trim(), brandNameFa: brandNameFa.trim(), brandLogoUrl: brandLogoUrl.trim(), brandColor, faviconUrl: faviconUrl.trim() })}>
           <Section
-            title="Branding"
-            footer={<Button type="submit" variant="primary" disabled={reading || !brandName.trim() || !!logoError} loading={busy === 'brand'}>Save branding</Button>}
+            title={t('Branding')}
+            footer={<Button type="submit" variant="primary" disabled={reading || !brandName.trim() || !!logoError} loading={busy === 'brand'}>{t('Save branding')}</Button>}
           >
             <div className="grid items-start gap-4 md:grid-cols-2">
-              <Input label="Name" required value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="Acme status" />
+              <Input label={t('Name')} required value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder={t('Acme status')} />
+              <Input label={t('Persian name')} dir="auto" value={brandNameFa} onChange={(e) => setBrandNameFa(e.target.value)} placeholder="وضعیت Acme"
+                description={t('Shown when the status page is in Persian. Empty: the name above is used.')} />
               <div className="grid gap-2">
                 {!uploaded && <Input
-                  label="Logo URL"
+                  label={t('Logo URL')}
                   type="url"
                   required={false}
                   value={brandLogoUrl}
@@ -101,7 +105,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
                   placeholder="https://example.com/logo.png"
                 />}
                 <label className="grid gap-1 text-sm">
-                  {uploaded ? 'Replace logo' : 'Or upload a logo'} (PNG, JPEG, WebP, up to 64 KB)
+                  {uploaded ? t('Replace logo') : t('Or upload a logo')} (PNG, JPEG, WebP, up to 64 KB)
                   <input type="file" disabled={reading} accept="image/png,image/jpeg,image/webp"
                     className="w-full file:cursor-pointer file:rounded-md file:border file:border-kumo-line file:px-3 file:py-1"
                     onChange={(e) => {
@@ -121,12 +125,12 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
                       setPreviewUrl('');
                       setBrandLogoUrl('');
                       setLogoError('');
-                    }}>Remove logo</Button>
+                    }}>{t('Remove logo')}</Button>
                   </div>
                 )}
               </div>
-              <Input label="Favicon URL" type="url" required={false} value={faviconUrl}
-                placeholder="https://example.com/favicon.png" description="Defaults to the uploaded logo."
+              <Input label={t('Favicon URL')} type="url" required={false} value={faviconUrl}
+                placeholder="https://example.com/favicon.png" description={t('Defaults to the uploaded logo.')}
                 onChange={e => setFavicon(e.target.value)} />
               <label className="grid gap-1 text-sm">Brand color
                 <input type="color" value={brandColor} onChange={e => setBrandColor(e.target.value)} />
@@ -137,10 +141,10 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
 
         {services.length > 0 && (
           <form onSubmit={submit('appearance', { serviceAppearance })}>
-            <Section title="Service logos and flags" description="Use a two-letter country code, for example IR or DE."
-              footer={<Button type="submit" variant="primary" disabled={reading || oversized} loading={busy === 'appearance'}>Save appearance</Button>}>
+            <Section title={t('Service logos and flags')} description={t('Use a two-letter country code, for example IR or DE.')}
+              footer={<Button type="submit" variant="primary" disabled={reading || oversized} loading={busy === 'appearance'}>{t('Save appearance')}</Button>}>
               {serviceError && <span role="alert">{serviceError}</span>}
-              {oversized && <span role="alert">Use smaller logos or URLs. Combined encoded limit is 512 KB.</span>}
+              {oversized && <span role="alert">{t('Use smaller logos or URLs. Combined encoded limit is 512 KB.')}</span>}
               {services.map(s => (
                 <fieldset key={s.id} className="grid gap-3 sm:grid-cols-2">
                   <legend className="mb-2 font-medium">{s.name}</legend>
@@ -148,10 +152,10 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
                     {serviceAppearance[s.id]?.logo?.startsWith('data:') ? (
                       <div className="flex items-center gap-2">
                         <img className="size-6 object-contain" alt="Logo preview" src={serviceAppearance[s.id].logo} />
-                        <Button type="button" disabled={reading} onClick={() => change(s.id, { logo: '' })}>Remove logo</Button>
+                        <Button type="button" disabled={reading} onClick={() => change(s.id, { logo: '' })}>{t('Remove logo')}</Button>
                       </div>
                     ) : (
-                      <Input label="Logo URL" type="url" required={false} value={serviceAppearance[s.id]?.logo || ''}
+                      <Input label={t('Logo URL')} type="url" required={false} value={serviceAppearance[s.id]?.logo || ''}
                         onChange={e => change(s.id, { logo: e.target.value })} />
                     )}
                     <label className="grid gap-1 text-sm">
@@ -164,7 +168,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
                         }} />
                     </label>
                   </div>
-                  <Input label="Country code" required={false} placeholder="IR" pattern="[A-Za-z]{2}"
+                  <Input label={t('Country code')} required={false} placeholder="IR" pattern="[A-Za-z]{2}"
                     value={serviceAppearance[s.id]?.country || ''}
                     onChange={e => change(s.id, { country: e.target.value.toUpperCase() })} />
                 </fieldset>
@@ -174,16 +178,16 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
         )}
 
         <Section
-          title="Badges and feed"
-          description="Show the current status in a README or on your site, and follow incidents in a feed reader."
+          title={t('Badges and feed')}
+          description={t('Show the current status in a README or on your site, and follow incidents in a feed reader.')}
         >
           <div className="grid gap-1.5">
-            <Text bold size="sm">Overall status badge</Text>
+            <Text bold size="sm">{t('Overall status badge')}</Text>
             <ClipboardText text={`${publicUrl}/badge.svg`} />
             <img src="/badge.svg" alt="Status badge preview" className="h-5 self-start" />
           </div>
           <div className="grid gap-1.5">
-            <Text bold size="sm">Markdown</Text>
+            <Text bold size="sm">{t('Markdown')}</Text>
             <ClipboardText text={`[![Status](${publicUrl}/badge.svg)](${publicUrl}/)`} />
           </div>
           <Text variant="secondary" size="sm">
@@ -191,19 +195,19 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
             <span className="font-mono text-[0.9em]">?label=API</span> to change the label.
           </Text>
           <div className="grid gap-1.5">
-            <Text bold size="sm">Incidents RSS feed</Text>
+            <Text bold size="sm">{t('Incidents RSS feed')}</Text>
             <ClipboardText text={`${publicUrl}/incidents.rss`} />
           </div>
         </Section>
 
         <form onSubmit={submit('code', { customCss, customJs })}>
           <Section
-            title="Custom code"
-            description="Added to every status page view. Use it for extra styles or an analytics snippet."
-            footer={<Button type="submit" variant="primary" loading={busy === 'code'}>Save custom code</Button>}
+            title={t('Custom code')}
+            description={t('Added to every status page view. Use it for extra styles or an analytics snippet.')}
+            footer={<Button type="submit" variant="primary" loading={busy === 'code'}>{t('Save custom code')}</Button>}
           >
             <InputArea
-              label="Custom CSS"
+              label={t('Custom CSS')}
               required={false}
               autoResize
               minRows={6}
@@ -214,7 +218,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
               placeholder="header { border-color: #f38020; }"
             />
             <InputArea
-              label="Custom JavaScript"
+              label={t('Custom JavaScript')}
               required={false}
               autoResize
               minRows={6}
@@ -222,7 +226,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
               className="font-mono text-[13px]"
               value={customJs}
               onChange={(e) => setCustomJs(e.target.value)}
-              placeholder="console.log('status page loaded')"
+              placeholder={t('console.log(\'status page loaded\')')}
             />
           </Section>
         </form>
@@ -248,21 +252,21 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
 
   return (
     <>
-      <PageHeader title="Alert templates" description="The text sent to every notification integration." />
+      <PageHeader title={t('Alert templates')} description={t('The text sent to every notification integration.')} />
       <form onSubmit={submit} className="grid gap-8">
         <Section
-          title="Reminders"
-          description="Repeat the down alert while a service stays down, so a long outage is not lost in the chat."
+          title={t('Reminders')}
+          description={t('Repeat the down alert while a service stays down, so a long outage is not lost in the chat.')}
         >
           <Select
-            label="Remind every"
+            label={t('Remind every')}
             value={reminderMinutes}
             onValueChange={(v) => setReminder(String(v))}
-            items={{ '0': 'Off', '15': '15 minutes', '30': '30 minutes', '60': '1 hour', '120': '2 hours', '360': '6 hours' }}
+            items={tItems({ '0': 'Off', '15': '15 minutes', '30': '30 minutes', '60': '1 hour', '120': '2 hours', '360': '6 hours' })}
           />
         </Section>
         <Section
-          title="Messages"
+          title={t('Messages')}
           description={
             <>
               Placeholders:{' '}
@@ -274,11 +278,11 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
               ))}
             </>
           }
-          footer={<Button type="submit" variant="primary" loading={busy}>Save alert settings</Button>}
+          footer={<Button type="submit" variant="primary" loading={busy}>{t('Save alert settings')}</Button>}
         >
-          <InputArea label="Service down" required autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={downTemplate} onChange={(e) => setDown(e.target.value)} />
-          <InputArea label="Service recovered" required autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={recoveryTemplate} onChange={(e) => setRecovery(e.target.value)} />
-          <Text variant="secondary" size="sm">Telegram messages support Markdown formatting.</Text>
+          <InputArea label={t('Service down')} required autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={downTemplate} onChange={(e) => setDown(e.target.value)} />
+          <InputArea label={t('Service recovered')} required autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={recoveryTemplate} onChange={(e) => setRecovery(e.target.value)} />
+          <Text variant="secondary" size="sm">{t('Telegram messages support Markdown formatting.')}</Text>
         </Section>
       </form>
     </>

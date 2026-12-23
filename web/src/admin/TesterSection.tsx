@@ -4,6 +4,7 @@ import { FlaskIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import { PageHeader, Section, toInt } from './ui';
 import { METHODS, PROTOCOLS } from './ServicesSection';
+import { t, tItems } from '../i18n';
 
 export interface CheckResult {
   isHealthy: boolean;
@@ -20,7 +21,7 @@ export function TestResult({ result }: { result: CheckResult }) {
       <LayerCard.Primary className="grid gap-2 px-5 py-4">
         <div className="flex items-center gap-2">
           <Badge variant={result.isHealthy ? 'success' : 'error'} appearance="dot">
-            {result.isHealthy ? 'Healthy' : 'Unhealthy'}
+            {result.isHealthy ? t('Healthy') : t('Unhealthy')}
           </Badge>
           <Text variant="secondary" size="sm">
             {result.responseTime} ms{result.statusCode ? ` · status ${result.statusCode}` : ''}
@@ -73,25 +74,25 @@ export function TesterSection() {
 
   return (
     <>
-      <PageHeader title="Test a check" description="Run a one-off check without saving a service." />
+      <PageHeader title={t('Test a check')} description={t('Run a one-off check without saving a service.')} />
       <form onSubmit={run} className="grid gap-6">
         <Section
-          title="Check settings"
-          footer={<Button type="submit" variant="primary" icon={<FlaskIcon />} loading={busy} disabled={!url.trim()}>Run check</Button>}
+          title={t('Check settings')}
+          footer={<Button type="submit" variant="primary" icon={<FlaskIcon />} loading={busy} disabled={!url.trim()}>{t('Run check')}</Button>}
         >
           <div className="grid items-start gap-4 md:grid-cols-2">
             <Select
-              label="Check engine"
+              label={t('Check engine')}
               value={engine}
               onValueChange={(v) => setEngine((v as 'direct' | 'tcp' | 'globalping') ?? 'direct')}
-              items={{ direct: 'Direct from Worker', tcp: 'TCP Ping (Direct)', globalping: 'Globalping multi-region' }}
+              items={tItems({ direct: 'Direct from Worker', tcp: 'TCP Ping (Direct)', globalping: 'Globalping multi-region' })}
             />
             {engine === 'globalping' && (
-              <Select label="Protocol" value={protocol} onValueChange={(v) => setProtocol((v as 'http' | 'ping') ?? 'http')} items={PROTOCOLS} />
+              <Select label={t('Protocol')} value={protocol} onValueChange={(v) => setProtocol((v as 'http' | 'ping') ?? 'http')} items={tItems(PROTOCOLS)} />
             )}
           </div>
           <Input
-            label={engine === 'tcp' ? 'Host and port' : isPing ? 'Host' : 'URL'}
+            label={engine === 'tcp' ? t('Host and port') : isPing ? t('Host') : 'URL'}
             required
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -100,19 +101,19 @@ export function TesterSection() {
           <div className="grid items-start gap-4 md:grid-cols-3">
             {engine !== 'tcp' && !isPing && (
               <>
-                <Select label="Method" value={method} onValueChange={(v) => setMethod((v as string) ?? 'GET')} items={METHODS} />
-                <Input label="Expected status" type="number" value={expected} onChange={(e) => setExpected(e.target.value)} />
+                <Select label={t('Method')} value={method} onValueChange={(v) => setMethod((v as string) ?? 'GET')} items={tItems(METHODS)} />
+                <Input label={t('Expected status')} type="number" value={expected} onChange={(e) => setExpected(e.target.value)} />
               </>
             )}
-            <Input label="Timeout (ms)" type="number" value={timeout} onChange={(e) => setTimeoutMs(e.target.value)} />
+            <Input label={t('Timeout (ms)')} type="number" value={timeout} onChange={(e) => setTimeoutMs(e.target.value)} />
             {engine === 'globalping' && (
-              <Input label="Regions" required={false} value={regions} onChange={(e) => setRegions(e.target.value)} placeholder="EU, US, DE, Asia" />
+              <Input label={t('Regions')} required={false} value={regions} onChange={(e) => setRegions(e.target.value)} placeholder={t('EU, US, DE, Asia')} />
             )}
           </div>
         </Section>
         {result && (
           <section className="grid gap-3">
-            <Text variant="heading" as="h2">Result</Text>
+            <Text variant="heading" as="h2">{t('Result')}</Text>
             <TestResult result={result} />
           </section>
         )}

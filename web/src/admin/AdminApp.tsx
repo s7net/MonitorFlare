@@ -17,7 +17,7 @@ import {
 } from '@phosphor-icons/react';
 import { api, boot, errorMessage } from '../api';
 import type { Settings } from '../types';
-import { ThemeToggle } from '../components/common';
+import { LangToggle, ThemeToggle } from '../components/common';
 import { useToast } from './ui';
 import { GroupsSection } from './GroupsSection';
 import { ServicesSection } from './ServicesSection';
@@ -30,6 +30,7 @@ import { SecuritySection } from './SecuritySection';
 import { BackupSection } from './BackupSection';
 import { UpdatesSection } from './UpdatesSection';
 import { useUpdate } from './UpdateBar';
+import { isFa, t } from '../i18n';
 
 export interface SettingsProps {
   settings: Settings;
@@ -60,6 +61,8 @@ const SECTIONS: SectionDef[] = [
   { id: 'updates', label: 'Updates', icon: CloudArrowDownIcon, group: 'Settings', render: (p) => <UpdatesSection {...p} /> },
 ];
 
+// 'Monitoring' is also an announcement stage («زیر نظر»); the nav group means «پایش».
+const navGroup = (group: string) => (isFa && group === 'Monitoring' ? 'پایش' : t(group));
 const WIDE = new Set(['services', 'groups', 'incidents', 'maintenance']);
 const sectionFromHash = () => SECTIONS.find((s) => `#${s.id}` === location.hash)?.id ?? 'services';
 
@@ -127,11 +130,11 @@ export function AdminApp() {
         <Sidebar.Content>
           {groups.map((group) => (
             <Sidebar.Group key={group}>
-              <Sidebar.GroupLabel>{group}</Sidebar.GroupLabel>
+              <Sidebar.GroupLabel>{navGroup(group)}</Sidebar.GroupLabel>
               <Sidebar.Menu>
                 {SECTIONS.filter((s) => s.group === group).map((s) => (
-                  <Sidebar.MenuButton key={s.id} icon={s.icon} tooltip={s.label} active={s.id === active} href={`#${s.id}`}>
-                    {s.label}
+                  <Sidebar.MenuButton key={s.id} icon={s.icon} tooltip={t(s.label)} active={s.id === active} href={`#${s.id}`}>
+                    {t(s.label)}
                   </Sidebar.MenuButton>
                 ))}
               </Sidebar.Menu>
@@ -142,7 +145,7 @@ export function AdminApp() {
         <Sidebar.Footer>
           <Sidebar.Menu>
             <Sidebar.MenuButton icon={ArrowSquareOutIcon} tooltip="View status page" href={settings?.baseUrl || "/"} target="_blank">
-              View status page
+              {t('View status page')}
             </Sidebar.MenuButton>
           </Sidebar.Menu>
         </Sidebar.Footer>
@@ -152,14 +155,15 @@ export function AdminApp() {
         <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b border-kumo-line bg-kumo-base px-4">
           <div className="flex items-center gap-2">
             <Sidebar.Trigger />
-            <Text variant="secondary">{current.group}</Text>
+            <Text variant="secondary">{navGroup(current.group)}</Text>
             <Text variant="secondary">/</Text>
-            <Text bold>{current.label}</Text>
+            <Text bold>{t(current.label)}</Text>
           </div>
           <div className="flex items-center gap-1">
+            <LangToggle />
             <ThemeToggle />
-            <Button variant="ghost" size="sm" icon={<SignOutIcon />} onClick={logout} aria-label="Sign out">
-              <span className="max-sm:hidden">Sign out</span>
+            <Button variant="ghost" size="sm" icon={<SignOutIcon />} onClick={logout} aria-label={t('Sign out')}>
+              <span className="max-sm:hidden">{t('Sign out')}</span>
             </Button>
           </div>
         </header>

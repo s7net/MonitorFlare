@@ -1,17 +1,30 @@
 import { useState } from 'react';
 import { Badge, Button, Tooltip } from '@cloudflare/kumo';
-import { DesktopIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
+import { DesktopIcon, MoonIcon, SunIcon, TranslateIcon } from '@phosphor-icons/react';
 import type { HealthCheck, Service } from '../types';
 import { useTheme, type ThemeMode } from '../theme';
 import { locale, ms, phrases } from '../format';
-import { t } from '../i18n';
+import { isFa, setLang, t } from '../i18n';
 
 const NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dark: 'system' };
 const ICON = { system: DesktopIcon, light: SunIcon, dark: MoonIcon };
 
-export function ThemeToggle({ filled = false }: { filled?: boolean }) {
+/** Switches between Persian and English; the label names the other language in that language. */
+export function LangToggle({ className }: { className?: string }) {
+  const label = isFa ? 'English' : 'فارسی';
+  const onClick = () => setLang(isFa ? 'en' : 'fa');
+  if (className) return <button type="button" className={className} onClick={onClick} title={label} aria-label={label}><TranslateIcon size={16} /></button>;
+  return <Button variant="ghost" shape="square" icon={<TranslateIcon size={16} />} aria-label={label} title={label} onClick={onClick} />;
+}
+
+export function ThemeToggle({ filled = false, className }: { filled?: boolean; className?: string }) {
   const [mode, setMode] = useTheme();
   const Icon = ICON[mode];
+  if (className) return (
+    <button type="button" className={className} title={`Theme: ${mode}`} aria-label={`Theme: ${mode}. Switch to ${NEXT[mode]}`} onClick={() => setMode(NEXT[mode])}>
+      <Icon size={16} />
+    </button>
+  );
   return (
     <Tooltip
       content={`Theme: ${mode}`}
@@ -47,7 +60,7 @@ export function formatTime(value?: string | number | Date | null) {
 }
 
 export function timeAgo(value?: string | number | Date | null) {
-  if (!value) return 'never';
+  if (!value) return isFa ? 'هرگز' : 'never';
   const seconds = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000));
   if (seconds < 60) return phrases.ago(seconds, 's');
   if (seconds < 3600) return phrases.ago(Math.round(seconds / 60), 'm');

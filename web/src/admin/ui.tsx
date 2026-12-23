@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { t } from '../i18n';
 import { Button, LayerCard, LayerDialog, Text, useKumoToastManager } from '@cloudflare/kumo';
 
 /** Stable across renders: useKumoToastManager() returns a new object each render, which would retrigger effects. */
@@ -8,9 +9,9 @@ export function useToast() {
   manager.current = current;
   return useMemo(
     () => ({
-      success: (title: string, description?: string) => manager.current.add({ title, description, variant: 'success' }),
-      error: (title: string, description?: string) => manager.current.add({ title, description, variant: 'error' }),
-      info: (title: string, description?: string) => manager.current.add({ title, description, variant: 'info' }),
+      success: (title: string, description?: string) => manager.current.add({ title: t(title), description: description && t(description), variant: 'success' }),
+      error: (title: string, description?: string) => manager.current.add({ title: t(title), description: description && t(description), variant: 'error' }),
+      info: (title: string, description?: string) => manager.current.add({ title: t(title), description: description && t(description), variant: 'info' }),
     }),
     [],
   );

@@ -118,6 +118,8 @@ export interface CreateIncidentDTO {
 
 export interface SystemSettings {
   brandName: string;
+  /** Optional Persian name, shown when the page is in Persian. */
+  brandNameFa?: string;
   brandLogoUrl: string;
   brandColor: string;
   faviconUrl?: string;

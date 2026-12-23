@@ -3,7 +3,8 @@ import { Banner, Button, Input, LayerCard, Text } from '@cloudflare/kumo';
 import { LockKeyIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { ThemeToggle } from '../components/common';
+import { LangToggle, ThemeToggle } from '../components/common';
+import { t } from '../i18n';
 
 interface Step {
   preAuthToken: string;
@@ -63,6 +64,7 @@ export function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col bg-kumo-canvas">
       <div className="flex justify-end p-3">
+        <LangToggle />
         <ThemeToggle />
       </div>
       <main className="flex flex-1 items-start justify-center px-4 pt-[12vh]">
@@ -70,7 +72,7 @@ export function LoginPage() {
           <div className="grid gap-1.5 text-center">
             <LockKeyIcon size={32} className="mx-auto text-kumo-brand" />
             <Text variant="heading" size="lg" as="h1">
-              {step ? 'Two-factor authentication' : 'Sign in to MonitorFlare'}
+              {step ? t('Two-factor authentication') : t('Sign in to MonitorFlare')}
             </Text>
             <Text variant="secondary">
               {!step ? 'Use the admin credentials from your installation.' : step.options
@@ -83,11 +85,11 @@ export function LoginPage() {
             <LayerCard.Primary className="grid gap-4 px-5 py-4">
               {error && <Banner variant="error" size="sm" icon={<WarningCircleIcon weight="fill" />} description={error} />}
               {step?.options && (
-                <Button type="button" variant="primary" className="w-full justify-center" loading={busy} onClick={() => submit()}>Use passkey</Button>
+                <Button type="button" variant="primary" className="w-full justify-center" loading={busy} onClick={() => submit()}>{t('Use passkey')}</Button>
               )}
               {step ? step.totp && (
                 <Input
-                  label="Authentication code"
+                  label={t('Authentication code')}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={6}
@@ -97,9 +99,9 @@ export function LoginPage() {
                 />
               ) : (
                 <>
-                  <Input label="Username" autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />
+                  <Input label={t('Username')} autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />
                   <Input
-                    label="Password"
+                    label={t('Password')}
                     type="password"
                     autoComplete="current-password"
                     value={password}
@@ -108,11 +110,11 @@ export function LoginPage() {
                 </>
               )}
               {(!step || step.totp) && <Button type="submit" className="w-full justify-center" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={step ? code.length !== 6 : !username || !password}>
-                {step ? 'Verify code' : 'Sign in'}
+                {step ? t('Verify code') : t('Sign in')}
               </Button>}
               {step && (
                 <Button type="button" variant="ghost" className="w-full justify-center" disabled={busy} onClick={reset}>
-                  Back to sign in
+                  {t('Back to sign in')}
                 </Button>
               )}
             </LayerCard.Primary>

@@ -67,6 +67,7 @@ export class SettingsRepository {
 
       return {
         brandName: map.get('brand_name') ?? DEFAULT_SETTINGS.brandName,
+        brandNameFa: map.get('brand_name_fa') || '',
         brandLogoUrl: map.get('brand_logo_url') ?? DEFAULT_SETTINGS.brandLogoUrl,
         faviconUrl: map.get('favicon_url') || '',
         serviceAppearance: parseAppearance(map.get('service_appearance')),
@@ -105,6 +106,7 @@ export class SettingsRepository {
   async updateSettings(newSettings: Partial<SystemSettings>): Promise<SystemSettings> {
     const keyMap: Record<string, string> = {
       brandName: 'brand_name',
+      brandNameFa: 'brand_name_fa',
       brandLogoUrl: 'brand_logo_url',
       brandColor: 'brand_color',
       faviconUrl: 'favicon_url',

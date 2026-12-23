@@ -86,6 +86,7 @@ export interface Notification {
 
 export interface PublicSettings {
   brandName: string;
+  brandNameFa?: string;
   brandLogoUrl: string;
   brandColor: string;
   faviconUrl?: string;

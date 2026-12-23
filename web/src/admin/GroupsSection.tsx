@@ -6,6 +6,7 @@ import { api, errorMessage } from '../api';
 import type { Service } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { ConfirmButton, PageHeader, Section, useToast } from './ui';
+import { t, tItems } from '../i18n';
 
 export function GroupsSection({ settings, reload }: SettingsProps) {
   const toast = useToast();
@@ -42,7 +43,7 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
       await api('/api/admin/groups', { method: 'PUT', json: { order } });
       await reload();
     } catch (err) {
-      toast.error('Could not reorder groups', errorMessage(err));
+      toast.error(t('Could not reorder groups'), errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -63,32 +64,32 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
       start();
       toast.success(!next ? 'Group removed' : previous ? 'Group updated' : 'Group created');
     } catch (err) {
-      toast.error('Could not save group', errorMessage(err));
+      toast.error(t('Could not save group'), errorMessage(err));
     } finally {
       setBusy(false);
     }
   }
 
   return <>
-    <PageHeader title="Groups" description="Create groups here, then select one when adding or editing a service." />
+    <PageHeader title={t('Groups')} description={t('Create groups here, then select one when adding or editing a service.')} />
     <div className="grid gap-8">
       <form onSubmit={e => { e.preventDefault(); void change(editing, name.trim()); }}>
-        <Section title={editing ? 'Edit group' : 'New group'} footer={<>
-          {editing && <Button type="button" disabled={busy} onClick={() => start()}>Cancel</Button>}
+        <Section title={editing ? t('Edit group') : t('New group')} footer={<>
+          {editing && <Button type="button" disabled={busy} onClick={() => start()}>{t('Cancel')}</Button>}
           <Button type="submit" variant="primary" loading={busy} disabled={!name.trim() || (name.trim() === editing && parent === owner(editing))}>
-            {editing ? 'Save group' : 'Create group'}
+            {editing ? t('Save group') : t('Create group')}
           </Button>
         </>}>
-          <Select label="Parent group" value={parent ? 'group:' + parent : 'none'}
-            items={{ none: 'Top level', ...Object.fromEntries(parents.map(g => ['group:' + g, tree.paths.get(g)!.join(' / ')])) }}
+          <Select label={t('Parent group')} value={parent ? 'group:' + parent : 'none'}
+            items={tItems({ none: 'Top level', ...Object.fromEntries(parents.map(g => ['group:' + g, tree.paths.get(g)!.join(' / ')])) })}
             onValueChange={v => setParent(v?.startsWith('group:') ? v.slice(6) : '')} />
-          <Input required label="Group name" maxLength={80} placeholder="Core APIs" value={name}
+          <Input required label={t('Group name')} maxLength={80} placeholder={t('Core APIs')} value={name}
             onChange={e => setName(e.target.value)} />
         </Section>
       </form>
-      <Section title="Service groups" description="Use the arrows to change the display order. Changes save automatically. Empty groups stay hidden on the status page.">
-        {failed ? <p role="alert">Could not load service counts. Reload the page.</p> : !services ? <Loader /> :
-          !counts.size ? <p>No groups yet.</p> :
+      <Section title={t('Service groups')} description={t('Use the arrows to change the display order. Changes save automatically. Empty groups stay hidden on the status page.')}>
+        {failed ? <p role="alert">{t('Could not load service counts. Reload the page.')}</p> : !services ? <Loader /> :
+          !counts.size ? <p>{t('No groups yet.')}</p> :
           tree.order.map(group => {
             const count = counts.get(group) ?? 0;
             const peers = siblings(group);
@@ -104,10 +105,10 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
                   disabled={busy || index === 0} onClick={() => move(group, -1)} />
                 <Button size="sm" shape="square" icon={<ArrowDownIcon />} aria-label={`Move ${group} down`}
                   disabled={busy || index === peers.length - 1} onClick={() => move(group, 1)} />
-                <Button size="sm" disabled={busy} onClick={() => start(group)}>Edit</Button>
-                <ConfirmButton disabled={busy} title={`Delete ${group}?`} confirmLabel="Delete group"
-                  description="Direct services will become ungrouped. Subgroups move up one level. Monitoring and history are kept."
-                  onConfirm={() => change(group, null)}>Delete</ConfirmButton>
+                <Button size="sm" disabled={busy} onClick={() => start(group)}>{t('Edit')}</Button>
+                <ConfirmButton disabled={busy} title={`Delete ${group}?`} confirmLabel={t('Delete group')}
+                  description={t('Direct services will become ungrouped. Subgroups move up one level. Monitoring and history are kept.')}
+                  onConfirm={() => change(group, null)}>{t('Delete')}</ConfirmButton>
               </div>
             </div>
           );})}

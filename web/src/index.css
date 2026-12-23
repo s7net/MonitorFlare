@@ -60,9 +60,27 @@ button.mf-control { cursor: pointer; }
   display: none;
 }
 
-/* Persian: Vazirmatn everywhere, mono labels included (it has tabular digits). */
-:root:lang(fa) body,
-:root:lang(fa) .font-mono {
-  font-family: Vazirmatn, ui-sans-serif, system-ui, sans-serif;
+/* Sharp, extended look: square corners everywhere, wide display type, tracked mono labels. */
+*, *::before, *::after { border-radius: 0 !important; }
+body {
+  font-family: 'Archivo Variable', Vazirmatn, ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: 'tnum';
 }
+h1, h2, .mf-display {
+  font-family: 'Archivo Variable', Vazirmatn, ui-sans-serif, sans-serif;
+  font-stretch: 125%;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+.font-mono { font-family: 'Space Mono', Vazirmatn, ui-monospace, monospace; }
+:root:lang(en) th, .mf-label:lang(en) {
+  font-family: 'Space Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  color: var(--color-kumo-subtle);
+}
+/* Persian has no case or letter spacing; keep its labels plain. */
+:root:lang(fa) h1, :root:lang(fa) h2, :root:lang(fa) .mf-display { letter-spacing: 0; }
+:root:lang(fa) .font-mono { font-family: Vazirmatn, ui-monospace, monospace; }

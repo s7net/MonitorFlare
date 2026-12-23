@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Banner, Empty, LayerCard, Loader, Text } from '@cloudflare/kumo';
 import { IncidentCard } from '../components/Incidents';
-import { BellIcon, ClockCounterClockwiseIcon, TranslateIcon, CheckCircleIcon, PulseIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ClockCounterClockwiseIcon, MegaphoneIcon, CheckCircleIcon, PulseIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import { Alerts, Connection, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
-import { ThemeToggle, formatTime } from '../components/common';
+import { LangToggle, ThemeToggle, formatTime } from '../components/common';
 import { phrases } from '../format';
-import { isFa, setLang, t } from '../i18n';
+import { isFa, t } from '../i18n';
+
+const brandOf = (s: { brandName: string; brandNameFa?: string }) => (isFa && s.brandNameFa?.trim()) || s.brandName || t('Status');
+
+const TOOL = 'grid size-8 place-items-center rounded-md text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default aria-[current=page]:bg-kumo-fill aria-[current=page]:text-kumo-default focus-visible:outline-2';
 
 const overview = boot.view === 'status';
 const incidentPage = boot.view === 'incidents';
@@ -22,7 +26,7 @@ export function usePublicSettings() {
   }, []);
   useEffect(() => {
     if (!settings) return;
-    document.title = [pageTitle, settings.brandName || t('Status')].filter(Boolean).join(' · ');
+    document.title = [pageTitle, brandOf(settings)].filter(Boolean).join(' · ');
     if (/^#[0-9a-f]{6}$/i.test(settings.brandColor)) {
       document.documentElement.style.setProperty('--mf-brand', settings.brandColor);
     }
@@ -58,27 +62,20 @@ export function PublicHeader({ settings }: { settings: PublicSettings | null }) 
           ) : (
             <PulseIcon size={22} className="shrink-0 text-kumo-brand" style={{ color: 'var(--mf-brand)' }} />
           )}
-          <Text variant="heading" as="span" truncate>{settings?.brandName || t('Status')}</Text>
+          <span className="mf-display truncate text-lg">{settings ? brandOf(settings) : t('Status')}</span>
         </a>
-        <div className="flex shrink-0 items-center gap-1">
+        <nav className="flex shrink-0 items-center gap-0.5 rounded-lg border border-kumo-line bg-kumo-base p-0.5">
           <a href="/incidents" aria-label={t('Announcements & alerts')} title={t('Announcements & alerts')}
-            aria-current={incidentPage ? 'page' : undefined}
-            className="grid size-9 place-items-center rounded-lg text-kumo-default transition-colors hover:bg-kumo-fill aria-[current=page]:bg-kumo-fill">
-            <BellIcon size={20} weight="fill" className="text-kumo-default" />
+            aria-current={incidentPage ? 'page' : undefined} className={TOOL}>
+            <MegaphoneIcon size={16} />
           </a>
-          <a href="/incidents#history" aria-label={t('History')} title={t('History')}
-            className="grid size-9 place-items-center rounded-lg text-kumo-default transition-colors hover:bg-kumo-fill">
-            <ClockCounterClockwiseIcon size={20} />
+          <a href="/incidents#history" aria-label={t('History')} title={t('History')} className={TOOL}>
+            <ClockCounterClockwiseIcon size={16} />
           </a>
-          {/* Shows the other language's name in that language, so it reads right to whoever needs it. */}
-          <button type="button" onClick={() => setLang(isFa ? 'en' : 'fa')} lang={isFa ? 'en' : 'fa'}
-            aria-label={isFa ? 'Switch to English' : 'تغییر زبان به فارسی'}
-            title={isFa ? 'English' : 'فارسی'}
-            className="grid size-9 place-items-center rounded-lg text-kumo-default transition-colors hover:bg-kumo-fill focus-visible:outline-2">
-            <TranslateIcon size={20} />
-          </button>
-          <ThemeToggle filled />
-        </div>
+          <span aria-hidden className="mx-0.5 h-4 w-px bg-kumo-line" />
+          <LangToggle className={TOOL} />
+          <ThemeToggle className={TOOL} />
+        </nav>
       </div>
     </header>
   );
@@ -134,7 +131,10 @@ export function StatusPage() {
         {!overview && (
           <div className="grid gap-4">
             <a href="/" className="w-fit text-sm text-kumo-subtle hover:underline">{t('← Back to status')}</a>
-            <h1 className="text-xl font-semibold">{pageTitle}</h1>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <h1 className="text-xl font-semibold">{pageTitle}</h1>
+              {incidentPage && <Alerts services={services ?? []} />}
+            </div>
           </div>
         )}
         {!overview && maintenance.map((w) => {
@@ -164,7 +164,6 @@ export function StatusPage() {
               <h2 className="font-medium">{t('Pinned')}</h2>
               {incidents.map(i => <IncidentCard key={i.id} incident={i} />)}
             </section>}
-            <Alerts services={services} />
             <section id="history" className="grid scroll-mt-20 gap-3">
               <h2 className="font-medium">{t('History')}</h2>
               {history.length === 0 && <p className="text-sm text-kumo-subtle">{t('No past announcements')}</p>}

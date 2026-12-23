@@ -51,14 +51,16 @@ export function Alerts({ services, hidden = false }: { services: Service[]; hidd
   }
   if (hidden) return null;
   const Icon = enabled ? BellRingingIcon : BellIcon;
-  return <div className="flex flex-wrap items-center gap-3 text-sm">
-    <button type="button" className="mf-control" onClick={toggle} aria-pressed={enabled}>
-      <Icon size={16} />{t(enabled ? 'Disable alerts' : 'Browser alerts')}
-    </button>
-    <a className="flex items-center gap-1" href="/incidents.rss"><RssIcon />RSS</a>
-    <span className="text-xs text-kumo-subtle" role="status">
-      {t(error ? 'Browser alerts unavailable' : 'Keep this page open for alerts.')}
-    </span>
+  const seg = 'flex h-8 items-center gap-1.5 px-3 text-sm text-kumo-default transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:-outline-offset-2';
+  return <div className="grid justify-items-end gap-1">
+    <div className="inline-flex divide-x divide-kumo-line overflow-hidden rounded-lg border border-kumo-line bg-kumo-base rtl:divide-x-reverse">
+      <button type="button" className={`${seg} aria-pressed:bg-kumo-fill`} onClick={toggle} aria-pressed={enabled}
+        title={t('Keep this page open for alerts.')}>
+        <Icon size={16} className="text-kumo-subtle" />{t(enabled ? 'Disable alerts' : 'Browser alerts')}
+      </button>
+      <a className={`${seg} no-underline`} href="/incidents.rss"><RssIcon size={16} className="text-kumo-subtle" />RSS</a>
+    </div>
+    {error && <span className="text-xs text-kumo-danger" role="status">{t('Browser alerts unavailable')}</span>}
   </div>;
 }
 
@@ -173,12 +175,13 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
   const [label, tone] = groupState(list);
   return <section className="mf-fade">
     <button type="button" onClick={toggle} aria-expanded={open}
-      className={`mf-group-heading flex ${subgroup ? 'min-h-11 rounded-lg bg-kumo-fill/50 text-sm font-medium' : 'min-h-16 border-t text-base font-semibold'} w-full cursor-pointer items-center justify-between gap-3 border-kumo-line py-3 px-4 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current`}>
+      className={`mf-group-heading flex ${subgroup ? 'min-h-10 rounded-md text-sm font-medium transition-colors hover:bg-kumo-fill/60' : 'min-h-16 border-t text-base font-semibold'} w-full cursor-pointer items-center justify-between gap-3 border-kumo-line py-3 px-4 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current`}>
       <span className="flex min-w-0 items-center gap-2">
-        <CaretDownIcon size={16} className={`shrink-0 text-kumo-subtle transition-transform duration-300 ease-out ${open ? '' : '-rotate-90'}`} />
+        <CaretDownIcon size={subgroup ? 14 : 16} className={`shrink-0 text-kumo-subtle transition-transform duration-300 ease-out ${open ? '' : '-rotate-90'}`} />
         <span className="truncate">{name}</span>
+        {subgroup && <span className="shrink-0 rounded-full border border-kumo-line px-1.5 font-mono text-[11px] leading-4 font-normal text-kumo-subtle">{num(list.length)}</span>}
       </span>
-      {open && (!subgroup || tone) && (
+      {(!subgroup || tone) && (open || subgroup) && (
         <span className={`shrink-0 text-xs font-normal ${tone || 'text-kumo-subtle'}`}>{label}</span>
       )}
     </button>
@@ -192,7 +195,7 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
           <span dir="auto">{t('Now')}</span>
         </div>
         </>}
-        {nested && <div className="space-y-2 pb-3 sm:ms-4">{nested}</div>}
+        {nested && <div className="ms-4 space-y-1 border-s border-kumo-line ps-2 pb-3">{nested}</div>}
       </div>
     </div>
   </section>;
@@ -272,7 +275,8 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
     </>}
     {failed && <p role="alert">{t('Refresh failed')}</p>}
     {!groups.size && <p>{t('No matching services')}</p>}
-    <div className="min-w-0">{renderGroups('')}</div>
+    {/* Service names are usually English, so the list keeps left-to-right order in Persian too. */}
+    <div dir="ltr" className="min-w-0">{renderGroups('')}</div>
     {!compact && <div className="flex flex-wrap gap-4 text-xs text-kumo-subtle">
       {['Operational', 'Minor issues', 'Partial outage', 'Down', 'No data'].map((label, i) =>
         <span key={label} className="flex items-center gap-1.5"><span className={'size-2.5 rounded-sm ' +

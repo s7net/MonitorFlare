@@ -4,7 +4,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, boot } from '../api';
 import type { Incident } from '../types';
 import { formatTime } from '../components/common';
-import { StageBadge, STAGES, Timeline } from '../components/Incidents';
+import { StageBadge, Timeline } from '../components/Incidents';
 import { PublicHeader, usePublicSettings } from './StatusPage';
 import { t } from '../i18n';
 
@@ -42,8 +42,8 @@ export function IncidentPage() {
                 {t('Started') + ' ' + formatTime(incident.startAt)}{incident.endAt ? ' · ' + t('Resolved') + ' ' + formatTime(incident.endAt) : ''}
               </p>
             </div>
-            <LayerCard className={`border-s-4 ${STAGES[incident.status].bar}`}>
-              <LayerCard.Primary className="px-5 py-5">
+            <LayerCard>
+              <LayerCard.Primary className="px-5 py-5 sm:px-6">
                 <Timeline updates={incident.updates} />
               </LayerCard.Primary>
             </LayerCard>

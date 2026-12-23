@@ -5,6 +5,7 @@ import { api, errorMessage } from '../api';
 import type { MaintenanceWindow, Service } from '../types';
 import { formatTime } from '../components/common';
 import { ConfirmButton, PageHeader, useToast } from './ui';
+import { t } from '../i18n';
 
 // <input type="datetime-local"> works in local time without a zone; convert to and from ISO.
 const toLocalInput = (iso: string) => {
@@ -20,9 +21,9 @@ function windowState(w: MaintenanceWindow): 'active' | 'upcoming' | 'ended' {
 }
 
 const STATE_BADGE = {
-  active: <Badge variant="info" appearance="dot">In progress</Badge>,
-  upcoming: <Badge variant="neutral" appearance="dot">Scheduled</Badge>,
-  ended: <Badge variant="secondary">Ended</Badge>,
+  active: <Badge variant="info" appearance="dot">{t('In progress')}</Badge>,
+  upcoming: <Badge variant="neutral" appearance="dot">{t('Scheduled')}</Badge>,
+  ended: <Badge variant="secondary">{t('Ended')}</Badge>,
 };
 
 function WindowDialog({
@@ -62,7 +63,7 @@ function WindowDialog({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (Date.parse(endAt) <= Date.parse(startAt)) {
-      setError('The end must be after the start.');
+      setError(t('The end must be after the start.'));
       return;
     }
     setSaving(true);
@@ -87,31 +88,31 @@ function WindowDialog({
   return (
     <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <LayerDialog.Content>
-        <LayerDialog.Title>{current ? 'Edit maintenance' : 'Schedule maintenance'}</LayerDialog.Title>
+        <LayerDialog.Title>{current ? t('Edit maintenance') : t('Schedule maintenance')}</LayerDialog.Title>
         <LayerDialog.Description>
-          During the window, checks and alerts pause for the chosen services and the status page shows a notice.
+          {t('During the window, checks and alerts pause for the chosen services and the status page shows a notice.')}
         </LayerDialog.Description>
         <LayerDialog.Body>
           <form id="maintenance-form" onSubmit={submit} className="grid gap-4">
             {error && <Banner variant="error" size="sm" description={error} />}
-            <Input label="Title" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Database upgrade" />
+            <Input label={t('Title')} required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('Database upgrade')} />
             <InputArea
-              label="Message"
+              label={t('Message')}
               required={false}
               autoResize
               minRows={3}
               maxRows={10}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Some requests may fail for a few minutes."
+              placeholder={t('Some requests may fail for a few minutes.')}
             />
             <div className="grid items-start gap-4 md:grid-cols-2">
-              <Input label="Starts" type="datetime-local" required value={startAt} onChange={(e) => setStart(e.target.value)} />
-              <Input label="Ends" type="datetime-local" required value={endAt} onChange={(e) => setEnd(e.target.value)} />
+              <Input label={t('Starts')} type="datetime-local" required value={startAt} onChange={(e) => setStart(e.target.value)} />
+              <Input label={t('Ends')} type="datetime-local" required value={endAt} onChange={(e) => setEnd(e.target.value)} />
             </div>
             <div className="grid gap-2">
-              <Text bold size="sm">Services</Text>
-              <Text variant="secondary" size="sm">Leave all unticked to cover every service.</Text>
+              <Text bold size="sm">{t('Services')}</Text>
+              <Text variant="secondary" size="sm">{t('Leave all unticked to cover every service.')}</Text>
               {services.map((s) => (
                 <Checkbox key={s.id} label={s.name} checked={serviceIds.includes(s.id)} onCheckedChange={(v) => toggle(s.id, Boolean(v))} />
               ))}
@@ -120,7 +121,7 @@ function WindowDialog({
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel="Cancel">
           <LayerDialog.Action type="submit" form="maintenance-form" loading={saving}>
-            {current ? 'Save changes' : 'Schedule'}
+            {current ? t('Save changes') : t('Schedule')}
           </LayerDialog.Action>
         </LayerDialog.Actions>
       </LayerDialog.Content>
@@ -141,7 +142,7 @@ export function MaintenanceSection() {
       setItems(windows.sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt)));
       setServices(list);
     } catch (err) {
-      toast.error('Could not load maintenance', errorMessage(err));
+      toast.error(t('Could not load maintenance'), errorMessage(err));
       setItems((i) => i ?? []);
     }
   }, [toast]);
@@ -164,9 +165,9 @@ export function MaintenanceSection() {
   const remove = async (w: MaintenanceWindow) => {
     try {
       await persist((items ?? []).filter((x) => x.id !== w.id));
-      toast.success('Maintenance deleted');
+      toast.success(t('Maintenance deleted'));
     } catch (err) {
-      toast.error('Delete failed', errorMessage(err));
+      toast.error(t('Delete failed'), errorMessage(err));
     }
   };
 
@@ -181,28 +182,28 @@ export function MaintenanceSection() {
   return (
     <>
       <PageHeader
-        title="Maintenance"
-        description="Planned work: pauses checks and alerts, and tells visitors in advance."
-        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>Schedule maintenance</Button>}
+        title={t('Maintenance')}
+        description={t('Planned work: pauses checks and alerts, and tells visitors in advance.')}
+        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Schedule maintenance')}</Button>}
       />
       {items === null ? (
         <div className="flex justify-center py-20"><Loader /></div>
       ) : items.length === 0 ? (
         <Empty
           icon={<WrenchIcon size={48} />}
-          title="No maintenance scheduled"
-          description="Scheduled windows show on the status page up to 14 days ahead."
-          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>Schedule maintenance</Button>}
+          title={t('No maintenance scheduled')}
+          description={t('Scheduled windows show on the status page up to 14 days ahead.')}
+          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Schedule maintenance')}</Button>}
         />
       ) : (
         <LayerCard className="p-0">
           <Table>
             <Table.Header>
               <Table.Row>
-                <Table.Head>Maintenance</Table.Head>
-                <Table.Head>When</Table.Head>
-                <Table.Head>Status</Table.Head>
-                <Table.Head><span className="sr-only">Actions</span></Table.Head>
+                <Table.Head>{t('Maintenance')}</Table.Head>
+                <Table.Head>{t('When')}</Table.Head>
+                <Table.Head>{t('Status')}</Table.Head>
+                <Table.Head><span className="sr-only">{t('Actions')}</span></Table.Head>
               </Table.Row>
             </Table.Header>
             <Table.Body>
@@ -223,16 +224,16 @@ export function MaintenanceSection() {
                   <Table.Cell>{STATE_BADGE[windowState(w)]}</Table.Cell>
                   <Table.Cell>
                     <div className="flex justify-end gap-2">
-                      <Button size="sm" onClick={() => openDialog(w)}>Edit</Button>
+                      <Button size="sm" onClick={() => openDialog(w)}>{t('Edit')}</Button>
                       <ConfirmButton
                         size="sm"
                         variant="secondary-destructive"
                         title={`Delete "${w.title}"?`}
-                        description="Checks and alerts resume right away if it is in progress."
-                        confirmLabel="Delete"
+                        description={t('Checks and alerts resume right away if it is in progress.')}
+                        confirmLabel={t('Delete')}
                         onConfirm={() => remove(w)}
                       >
-                        Delete
+                        {t('Delete')}
                       </ConfirmButton>
                     </div>
                   </Table.Cell>

@@ -1,14 +1,14 @@
 import { Badge, LayerCard, Text } from '@cloudflare/kumo';
 import { CaretRightIcon } from '@phosphor-icons/react';
 import type { Incident, IncidentStage, IncidentUpdate } from '../types';
-import { formatTime } from './common';
+import { formatTime, timeAgo } from './common';
 import { t } from '../i18n';
 
-export const STAGES: Record<IncidentStage, { label: string; badge: 'error' | 'warning' | 'info' | 'success'; bar: string; dot: string }> = {
-  investigating: { label: 'Investigating', badge: 'error', bar: 'border-s-kumo-danger', dot: 'bg-kumo-danger' },
-  identified: { label: 'Identified', badge: 'warning', bar: 'border-s-kumo-warning', dot: 'bg-kumo-warning' },
-  monitoring: { label: 'Monitoring', badge: 'info', bar: 'border-s-kumo-info', dot: 'bg-kumo-info' },
-  resolved: { label: 'Resolved', badge: 'success', bar: 'border-s-kumo-success', dot: 'bg-kumo-success' },
+export const STAGES: Record<IncidentStage, { label: string; badge: 'error' | 'warning' | 'info' | 'success'; bar: string; dot: string; text: string }> = {
+  investigating: { label: 'Investigating', badge: 'error', bar: 'border-s-kumo-danger', dot: 'bg-kumo-danger', text: 'text-kumo-danger' },
+  identified: { label: 'Identified', badge: 'warning', bar: 'border-s-kumo-warning', dot: 'bg-kumo-warning', text: 'text-kumo-warning' },
+  monitoring: { label: 'Monitoring', badge: 'info', bar: 'border-s-kumo-info', dot: 'bg-kumo-info', text: 'text-kumo-info' },
+  resolved: { label: 'Resolved', badge: 'success', bar: 'border-s-kumo-success', dot: 'bg-kumo-success', text: 'text-kumo-success' },
 };
 
 export function StageBadge({ stage }: { stage: IncidentStage }) {
@@ -39,20 +39,23 @@ export function IncidentCard({ incident }: { incident: Incident }) {
   );
 }
 
-/** Status updates, newest first, on a vertical line. */
-export function Timeline({ updates }: { updates: IncidentUpdate[] }) {
+/** Status updates, newest first: stage on the side, then the message and when it was posted. */
+export function Timeline({ updates, compact = false }: { updates: IncidentUpdate[]; compact?: boolean }) {
   const items = [...updates].reverse();
   return (
-    <ol className="grid">
-      {items.map((u, i) => (
-        <li key={u.id} className="relative grid gap-1 ps-7 pb-6 last:pb-0">
-          {i < items.length - 1 && <span aria-hidden className="absolute start-[5px] top-4 bottom-0 w-0.5 bg-kumo-line" />}
-          <span aria-hidden className={`absolute start-0 top-1.5 size-3 rounded-full ring-4 ring-kumo-base ${STAGES[u.status].dot}`} />
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Text bold>{t(STAGES[u.status].label)}</Text>
-            <time dateTime={u.createdAt} className="font-mono text-xs text-kumo-subtle">{formatTime(u.createdAt)}</time>
+    <ol className="divide-y divide-kumo-line">
+      {items.map((u) => (
+        <li key={u.id} className={`grid gap-x-6 gap-y-1 py-4 first:pt-0 last:pb-0 ${compact ? '' : 'sm:grid-cols-[9rem_minmax(0,1fr)]'}`}>
+          <p className={`flex items-center gap-2 text-sm font-semibold ${STAGES[u.status].text}`}>
+            <span aria-hidden className={`size-2 shrink-0 rounded-full ${STAGES[u.status].dot}`} />
+            {t(STAGES[u.status].label)}
+          </p>
+          <div className="grid min-w-0 gap-1.5">
+            <p dir="auto" className="whitespace-pre-wrap text-sm leading-6 text-kumo-default">{u.message}</p>
+            <p className="text-xs text-kumo-subtle">
+              {t('Posted')} <time dateTime={u.createdAt}>{timeAgo(u.createdAt)}</time> · {formatTime(u.createdAt)}
+            </p>
           </div>
-          <p dir="auto" className="whitespace-pre-wrap text-sm">{u.message}</p>
         </li>
       ))}
     </ol>

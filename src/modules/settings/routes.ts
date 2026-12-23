@@ -84,6 +84,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
     const s = await settingsRepo.getAllSettings();
     return {
       brandName: s.brandName,
+      brandNameFa: s.brandNameFa,
       brandLogoUrl: s.brandLogoUrl,
       brandColor: s.brandColor,
       faviconUrl: s.faviconUrl,

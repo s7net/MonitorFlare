@@ -7,6 +7,7 @@ import { STAGES, StageBadge, Timeline } from '../components/Incidents';
 import { formatTime } from '../components/common';
 import { num } from '../format';
 import { ConfirmButton, PageHeader, useToast } from './ui';
+import { t, tItems } from '../i18n';
 
 const SEVERITY = { info: 'Info', warning: 'Warning', critical: 'Critical outage' };
 const STAGE_ITEMS = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.label])) as Record<IncidentStage, string>;
@@ -64,23 +65,23 @@ function IncidentDialog({
   return (
     <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <LayerDialog.Content>
-        <LayerDialog.Title>{incident ? 'Edit announcement' : 'New announcement'}</LayerDialog.Title>
+        <LayerDialog.Title>{incident ? t('Edit announcement') : t('New announcement')}</LayerDialog.Title>
         <LayerDialog.Description>Pinned announcements show under the overall status; the rest are in the history.</LayerDialog.Description>
         <LayerDialog.Body>
           <form id="incident-form" onSubmit={submit} className="grid gap-4">
             {error && <Banner variant="error" size="sm" description={error} />}
-            <Input label="Title" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Scheduled maintenance" />
+            <Input label={t('Title')} required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('Scheduled maintenance')} />
             {!incident && <>
-              <InputArea label="First update" required autoResize minRows={4} maxRows={12} value={message} onChange={(e) => setMessage(e.target.value)} />
-              <Select label="Status" value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? 'investigating')} items={STAGE_ITEMS} />
+              <InputArea label={t('First update')} required autoResize minRows={4} maxRows={12} value={message} onChange={(e) => setMessage(e.target.value)} />
+              <Select label={t('Status')} value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? 'investigating')} items={tItems(STAGE_ITEMS)} />
             </>}
-            <Select label="Severity" value={severity} onValueChange={(v) => setSeverity((v as Incident['severity']) ?? 'warning')} items={SEVERITY} />
-            <Checkbox label="Pin to the status page" checked={isActive} onCheckedChange={(v) => setIsActive(Boolean(v))} />
+            <Select label={t('Severity')} value={severity} onValueChange={(v) => setSeverity((v as Incident['severity']) ?? 'warning')} items={tItems(SEVERITY)} />
+            <Checkbox label={t('Pin to the status page')} checked={isActive} onCheckedChange={(v) => setIsActive(Boolean(v))} />
           </form>
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel="Cancel">
           <LayerDialog.Action type="submit" form="incident-form" loading={saving}>
-            {incident ? 'Save changes' : 'Publish announcement'}
+            {incident ? t('Save changes') : t('Publish announcement')}
           </LayerDialog.Action>
         </LayerDialog.Actions>
       </LayerDialog.Content>
@@ -123,21 +124,21 @@ function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | nul
   return (
     <LayerDialog.Root open={Boolean(incident)} onOpenChange={(o) => !o && !saving && onClose()}>
       <LayerDialog.Content>
-        <LayerDialog.Title>Post update</LayerDialog.Title>
+        <LayerDialog.Title>{t('Post update')}</LayerDialog.Title>
         <LayerDialog.Description>{incident?.title}</LayerDialog.Description>
         <LayerDialog.Body>
           <form id="update-form" onSubmit={submit} className="grid gap-4">
             {error && <Banner variant="error" size="sm" description={error} />}
-            <Select label="Status" value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? stage)} items={STAGE_ITEMS} />
-            <InputArea label="What changed" required autoResize minRows={3} maxRows={10} value={message} onChange={(e) => setMessage(e.target.value)} />
+            <Select label={t('Status')} value={stage} onValueChange={(v) => setStage((v as IncidentStage) ?? stage)} items={tItems(STAGE_ITEMS)} />
+            <InputArea label={t('What changed')} required autoResize minRows={3} maxRows={10} value={message} onChange={(e) => setMessage(e.target.value)} />
           </form>
           {incident && <div className="mt-6 grid gap-3 border-t border-kumo-line pt-4">
-            <Text bold>Timeline</Text>
-            <Timeline updates={incident.updates} />
+            <Text bold>{t('Timeline')}</Text>
+            <Timeline compact updates={incident.updates} />
           </div>}
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel="Cancel">
-          <LayerDialog.Action type="submit" form="update-form" loading={saving}>Post update</LayerDialog.Action>
+          <LayerDialog.Action type="submit" form="update-form" loading={saving}>{t('Post update')}</LayerDialog.Action>
         </LayerDialog.Actions>
       </LayerDialog.Content>
     </LayerDialog.Root>
@@ -155,7 +156,7 @@ export function IncidentsSection() {
     try {
       setItems(await api<Incident[]>('/api/admin/incidents'));
     } catch (err) {
-      toast.error('Could not load incidents', errorMessage(err));
+      toast.error(t('Could not load incidents'), errorMessage(err));
       setItems((i) => i ?? []);
     }
   }, [toast]);
@@ -175,25 +176,25 @@ export function IncidentsSection() {
       toast.success(`${i.title} deleted`);
       load();
     } catch (err) {
-      toast.error('Delete failed', errorMessage(err));
+      toast.error(t('Delete failed'), errorMessage(err));
     }
   };
 
   return (
     <>
       <PageHeader
-        title="Announcements"
-        description="Outage and maintenance notices with a status timeline. Pinned ones show on the status page."
-        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>New announcement</Button>}
+        title={t('Announcements')}
+        description={t('Outage and maintenance notices with a status timeline. Pinned ones show on the status page.')}
+        action={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('New announcement')}</Button>}
       />
       {items === null ? (
         <div className="flex justify-center py-20"><Loader /></div>
       ) : items.length === 0 ? (
         <Empty
           icon={<MegaphoneIcon size={48} />}
-          title="No announcements"
-          description="Publish a notice when there is maintenance or an outage."
-          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>New announcement</Button>}
+          title={t('No announcements')}
+          description={t('Publish a notice when there is maintenance or an outage.')}
+          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('New announcement')}</Button>}
         />
       ) : (
         <ul className="grid gap-3">
@@ -208,24 +209,24 @@ export function IncidentsSection() {
                         <a href={`/incidents/${i.id}`} target="_blank" rel="noreferrer" dir="auto"
                           className="truncate font-medium hover:underline">{i.title}</a>
                         <StageBadge stage={i.status} />
-                        {i.isActive && <Badge variant="neutral"><PushPinIcon size={12} weight="fill" className="me-1 inline" />Pinned</Badge>}
+                        {i.isActive && <Badge variant="neutral"><PushPinIcon size={12} weight="fill" className="me-1 inline" />{t('Pinned')}</Badge>}
                       </div>
                       {latest && <Text variant="secondary" size="sm" truncate><span dir="auto">{latest.message}</span></Text>}
                       <p className="font-mono text-xs text-kumo-subtle">
-                        {num(i.updates.length)} {i.updates.length === 1 ? 'update' : 'updates'} · last {formatTime(latest?.createdAt ?? i.startAt)}
-                        {i.endAt ? ' · resolved ' + formatTime(i.endAt) : ''}
+                        {num(i.updates.length)} {t(i.updates.length === 1 ? 'update' : 'updates')} · {t('last')} {formatTime(latest?.createdAt ?? i.startAt)}
+                        {i.endAt ? ` · ${t('resolved')} ` + formatTime(i.endAt) : ''}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2 sm:justify-end">
-                      <Button size="sm" variant="primary" onClick={() => setUpdating(i)}>Post update</Button>
-                      <Button size="sm" onClick={() => openDialog(i)}>Edit</Button>
+                      <Button size="sm" variant="primary" onClick={() => setUpdating(i)}>{t('Post update')}</Button>
+                      <Button size="sm" onClick={() => openDialog(i)}>{t('Edit')}</Button>
                       <ConfirmButton
                         title={`Delete “${i.title}”?`}
-                        description="Its page and timeline are removed from the status page and from this list."
-                        confirmLabel="Delete announcement"
+                        description={t('Its page and timeline are removed from the status page and from this list.')}
+                        confirmLabel={t('Delete announcement')}
                         onConfirm={() => remove(i)}
                       >
-                        Delete
+                        {t('Delete')}
                       </ConfirmButton>
                     </div>
                   </LayerCard.Primary>

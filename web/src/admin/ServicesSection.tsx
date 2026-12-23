@@ -20,6 +20,7 @@ import type { CheckType, Service, Settings, SslStatus } from '../types';
 import { StatusBadge, timeAgo } from '../components/common';
 import { ConfirmButton, PageHeader, toInt, useToast } from './ui';
 import { TestResult, type CheckResult } from './TesterSection';
+import { t, tItems } from '../i18n';
 
 export const ENGINES: Record<CheckType, string> = {
   direct: 'Direct from Worker',
@@ -192,10 +193,10 @@ function ServiceDialog({
     if (!service) return;
     try {
       const { removed } = await api<{ removed: number }>(`/api/admin/monitoring/${service.id}/history/${scope}`, { method: 'DELETE' });
-      toast.success('History updated', `${removed} records removed.`);
+      toast.success(t('History updated'), `${removed} records removed.`);
       onSaved();
     } catch (err) {
-      toast.error('Could not clear history', errorMessage(err));
+      toast.error(t('Could not clear history'), errorMessage(err));
     }
   };
 
@@ -212,26 +213,26 @@ function ServiceDialog({
           <form id="service-form" onSubmit={submit} className="grid gap-5">
             {error && <Banner variant="error" size="sm" description={error} />}
             <div className="grid items-start gap-4 md:grid-cols-2">
-              <Input label="Name" required value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Payments API" />
+              <Input label={t('Name')} required value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={t('Payments API')} />
               <Select
-                label="Group"
+                label={t('Group')}
                 value={form.groupName ? 'group:' + form.groupName : 'none'}
                 onValueChange={(v) => set('groupName', v?.startsWith('group:') ? v.slice(6) : '')}
-                items={{ none: 'No group', ...Object.fromEntries(Array.from(groups, ([g, path]) => ['group:' + g, path.join(' / ')])) }}
-                description={groups.size ? undefined : 'Create groups in Monitoring → Groups.'}
+                items={tItems({ none: 'No group', ...Object.fromEntries(Array.from(groups, ([g, path]) => ['group:' + g, path.join(' / ')])) })}
+                description={groups.size ? undefined : t('Create groups in Monitoring → Groups.')}
               />
               <Select
-                label="Check engine"
+                label={t('Check engine')}
                 value={form.checkType}
                 onValueChange={(v) => set('checkType', (v as CheckType) ?? 'direct')}
-                items={ENGINES}
+                items={tItems(ENGINES)}
               />
               {form.checkType === 'globalping' && (
                 <Select
-                  label="Protocol"
+                  label={t('Protocol')}
                   value={form.globalpingType}
                   onValueChange={(v) => set('globalpingType', (v as 'http' | 'ping') ?? 'http')}
-                  items={PROTOCOLS}
+                  items={tItems(PROTOCOLS)}
                 />
               )}
             </div>
@@ -239,28 +240,28 @@ function ServiceDialog({
             {isHeartbeat ? (
               <div className="grid items-start gap-4 md:grid-cols-2">
                 <Input
-                  label="Expected interval (seconds)"
+                  label={t('Expected interval (seconds)')}
                   type="number"
                   min={10}
                   value={form.heartbeatInterval}
                   onChange={(e) => set('heartbeatInterval', e.target.value)}
-                  description="The service is marked down if no ping arrives within this time."
+                  description={t('The service is marked down if no ping arrives within this time.')}
                 />
                 {/* contain: long copy fields must not widen the dialog (its scroll area sizes to content) */}
                 <div className="grid min-w-0 content-start gap-1.5 [contain:inline-size]">
-                  <Text bold size="sm">Ping URL</Text>
+                  <Text bold size="sm">{t('Ping URL')}</Text>
                   {heartbeatUrl ? (
                     <ClipboardText text={heartbeatUrl} />
                   ) : (
-                    <Text variant="secondary" size="sm">Shown here after you save the service.</Text>
+                    <Text variant="secondary" size="sm">{t('Shown here after you save the service.')}</Text>
                   )}
                 </div>
               </div>
             ) : (
               <>
                 <Input
-                  description={isTcp ? 'Use a public host and an open TCP port. IPv6 example [2001:db8::1]:443' : undefined}
-                  label={isTcp ? 'Host and port' : isPing || isDns ? 'Domain' : 'URL'}
+                  description={isTcp ? t('Use a public host and an open TCP port. IPv6 example [2001:db8::1]:443') : undefined}
+                  label={isTcp ? t('Host and port') : isPing || isDns ? t('Domain') : 'URL'}
                   required
                   value={form.url}
                   onChange={(e) => set('url', e.target.value)}
@@ -269,31 +270,31 @@ function ServiceDialog({
                 {isDns && (
                   <div className="grid items-start gap-4 md:grid-cols-2">
                     <Select
-                      label="Record type"
+                      label={t('Record type')}
                       value={form.method in DNS_RECORDS ? form.method : 'A'}
                       onValueChange={(v) => set('method', (v as string) ?? 'A')}
-                      items={DNS_RECORDS}
+                      items={tItems(DNS_RECORDS)}
                     />
                     <Input
-                      label="Expected value"
+                      label={t('Expected value')}
                       required={false}
                       value={form.keyword}
                       onChange={(e) => set('keyword', e.target.value)}
                       placeholder="203.0.113.10"
-                      description="Optional. Fails if no record contains this text. Empty: any record passes."
+                      description={t('Optional. Fails if no record contains this text. Empty: any record passes.')}
                     />
                   </div>
                 )}
                 <div className="grid items-start gap-4 md:grid-cols-3">
                   {showHttp && (
                     <>
-                      <Select label="Method" value={form.method} onValueChange={(v) => set('method', (v as string) ?? 'GET')} items={METHODS} />
-                      <Input label="Expected status" type="number" value={form.expectedStatus} onChange={(e) => set('expectedStatus', e.target.value)} />
+                      <Select label={t('Method')} value={form.method} onValueChange={(v) => set('method', (v as string) ?? 'GET')} items={tItems(METHODS)} />
+                      <Input label={t('Expected status')} type="number" value={form.expectedStatus} onChange={(e) => set('expectedStatus', e.target.value)} />
                     </>
                   )}
-                  <Input label="Timeout (ms)" type="number" value={form.timeout} onChange={(e) => set('timeout', e.target.value)} />
+                  <Input label={t('Timeout (ms)')} type="number" value={form.timeout} onChange={(e) => set('timeout', e.target.value)} />
                   <Input
-                    label="Failures before alert"
+                    label={t('Failures before alert')}
                     type="number"
                     min={1}
                     max={100}
@@ -302,26 +303,26 @@ function ServiceDialog({
                   />
                   {form.checkType === 'globalping' && (
                     <Input
-                      label="Regions"
+                      label={t('Regions')}
                       required={false}
                       value={form.checkRegions}
                       onChange={(e) => set('checkRegions', e.target.value)}
-                      placeholder="EU, US, DE, Asia"
+                      placeholder={t('EU, US, DE, Asia')}
                     />
                   )}
                 </div>
                 {showHttp && (
                   <div className="grid items-start gap-4 md:grid-cols-2">
                     <Input
-                      label="Keyword match"
+                      label={t('Keyword match')}
                       required={false}
                       value={form.keyword}
                       onChange={(e) => set('keyword', e.target.value)}
-                      placeholder="status: ok"
-                      description="The check fails if the response body does not contain this text."
+                      placeholder={t('status: ok')}
+                      description={t('The check fails if the response body does not contain this text.')}
                     />
                     <Input
-                      label="Custom headers (JSON)"
+                      label={t('Custom headers (JSON)')}
                       required={false}
                       value={form.headers}
                       onChange={(e) => set('headers', e.target.value)}
@@ -331,19 +332,19 @@ function ServiceDialog({
                   </div>
                 )}
                 <Checkbox
-                  label={isTcp ? 'Show the host and port on the public status page' : isDns ? 'Show the domain on the public status page' : 'Show the URL on the public status page'}
+                  label={isTcp ? t('Show the host and port on the public status page') : isDns ? t('Show the domain on the public status page') : t('Show the URL on the public status page')}
                   checked={form.showUrl}
                   onCheckedChange={(v) => set('showUrl', Boolean(v))}
                 />
                 {!isTcp && <Checkbox
-                  label="Alert before the SSL certificate expires (14, 7, 3 and 1 days ahead)"
+                  label={t('Alert before the SSL certificate expires (14, 7, 3 and 1 days ahead)')}
                   checked={form.sslCheck}
                   disabled={!/^https:\/\//i.test(form.url.trim())}
                   onCheckedChange={(v) => set('sslCheck', Boolean(v))}
                 />}
                 {service && (
                   <div className="grid gap-1.5">
-                    <Text bold size="sm">Status badge</Text>
+                    <Text bold size="sm">{t('Status badge')}</Text>
                     <div className="flex flex-wrap items-center gap-3">
                       <img src={`/badge/${service.id}.svg`} alt="" className="h-5" />
                       <div className="min-w-0 flex-1 [contain:inline-size]">
@@ -355,7 +356,7 @@ function ServiceDialog({
                 <div className="grid gap-3">
                   <div>
                     <Button icon={<FlaskIcon />} onClick={runTest} loading={testing} disabled={!form.url.trim()}>
-                      Run test check
+                      {t('Run test check')}
                     </Button>
                   </div>
                   {result && <TestResult result={result} />}
@@ -364,24 +365,24 @@ function ServiceDialog({
             )}
           </form>
           {service && <div className="mt-5 grid gap-3 border-t border-kumo-line pt-4">
-            <Text bold size="sm">Monitoring history</Text>
+            <Text bold size="sm">{t('Monitoring history')}</Text>
             <div className="flex flex-wrap gap-2">
               <ConfirmButton title={`Remove monitoring limit errors for ${service.name}?`}
-                description="Only Globalping API rate limits and Worker subrequest limit errors will be deleted. Responses from the target are kept. This cannot be undone."
-                confirmLabel="Remove quota errors" onConfirm={() => clearHistory('quota')}>
-                Remove monitoring limit errors
+                description={t('Only Globalping API rate limits and Worker subrequest limit errors will be deleted. Responses from the target are kept. This cannot be undone.')}
+                confirmLabel={t('Remove quota errors')} onConfirm={() => clearHistory('quota')}>
+                {t('Remove monitoring limit errors')}
               </ConfirmButton>
               <ConfirmButton title={`Clear all history for ${service.name}?`}
-                description="Permanently delete all check results and uptime statistics for this service. Monitoring settings are kept."
-                confirmLabel="Delete all checks" onConfirm={() => clearHistory('all')}>
-                Clear all history
+                description={t('Permanently delete all check results and uptime statistics for this service. Monitoring settings are kept.')}
+                confirmLabel={t('Delete all checks')} onConfirm={() => clearHistory('all')}>
+                {t('Clear all history')}
               </ConfirmButton>
             </div>
           </div>}
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel="Cancel">
           <LayerDialog.Action type="submit" form="service-form" loading={saving} disabled={headersInvalid}>
-            {service ? 'Save changes' : 'Add service'}
+            {service ? t('Save changes') : t('Add service')}
           </LayerDialog.Action>
         </LayerDialog.Actions>
       </LayerDialog.Content>
@@ -406,7 +407,7 @@ function SslLine({ status, onCheck }: { status?: SslStatus; onCheck: () => Promi
           {days < 0 ? 'SSL certificate expired' : `SSL expires in ${days} days`}
         </Text>
       )}
-      <Button size="xs" variant="ghost" loading={busy} onClick={run}>Check now</Button>
+      <Button size="xs" variant="ghost" loading={busy} onClick={run}>{t('Check now')}</Button>
     </div>
   );
 }
@@ -428,7 +429,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
       setServices(list);
       setSsl(certs);
     } catch (err) {
-      toast.error('Could not load services', errorMessage(err));
+      toast.error(t('Could not load services'), errorMessage(err));
       setServices((s) => s ?? []);
     }
   }, [toast]);
@@ -465,7 +466,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
       await api('/api/admin/service-order', { method: 'PUT', json: { group, order } });
       await load();
     } catch (err) {
-      toast.error('Could not reorder services', errorMessage(err));
+      toast.error(t('Could not reorder services'), errorMessage(err));
     } finally {
       setMoving(false);
     }
@@ -481,7 +482,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
       toast.success(s.paused ? 'Monitoring resumed' : 'Monitoring paused',
         s.paused ? 'Checks resume on the next scheduled run.' : 'Hidden from the status page. History retained.');
     } catch (err) {
-      toast.error('Could not change monitoring', errorMessage(err));
+      toast.error(t('Could not change monitoring'), errorMessage(err));
     } finally {
       setToggling(false);
     }
@@ -497,9 +498,9 @@ export function ServicesSection({ settings }: { settings: Settings }) {
     try {
       const status = await api<SslStatus>(`/api/admin/ssl/${s.id}/check`, { method: 'POST' });
       setSsl((m) => ({ ...m, [s.id]: status }));
-      if (status.error) toast.error('Certificate check failed', status.error);
+      if (status.error) toast.error(t('Certificate check failed'), status.error);
     } catch (err) {
-      toast.error('Certificate check failed', errorMessage(err));
+      toast.error(t('Certificate check failed'), errorMessage(err));
     }
   };
 
@@ -509,22 +510,22 @@ export function ServicesSection({ settings }: { settings: Settings }) {
       toast.success(`Deleted ${s.name}`);
       load();
     } catch (err) {
-      toast.error('Delete failed', errorMessage(err));
+      toast.error(t('Delete failed'), errorMessage(err));
     }
   };
 
   return (
     <>
       <PageHeader
-        title="Services"
-        description="HTTP, TCP, ping and heartbeat monitors. Checks run every minute."
+        title={t('Services')}
+        description={t('HTTP, TCP, ping and heartbeat monitors. Checks run every minute.')}
         action={
           <div className="flex gap-2">
             <Button icon={<DownloadSimpleIcon />} onClick={() => (location.href = '/api/admin/export/csv')}>
-              Export SLA report
+              {t('Export SLA report')}
             </Button>
             <Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>
-              Add service
+              {t('Add service')}
             </Button>
           </div>
         }
@@ -535,9 +536,9 @@ export function ServicesSection({ settings }: { settings: Settings }) {
       ) : services.length === 0 ? (
         <Empty
           icon={<PulseIcon size={48} />}
-          title="No services yet"
-          description="Add a URL, host or heartbeat to start monitoring."
-          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>Add service</Button>}
+          title={t('No services yet')}
+          description={t('Add a URL, host or heartbeat to start monitoring.')}
+          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Add service')}</Button>}
         />
       ) : (
         <div className="grid min-w-0 grid-cols-1 gap-8">
@@ -559,12 +560,12 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                   </colgroup>
                   <Table.Header>
                     <Table.Row>
-                      <Table.Head>Service</Table.Head>
-                      <Table.Head>Engine</Table.Head>
-                      <Table.Head>Uptime</Table.Head>
-                      <Table.Head className="whitespace-nowrap">Last check</Table.Head>
-                      <Table.Head>Status</Table.Head>
-                      <Table.Head><span className="sr-only">Actions</span></Table.Head>
+                      <Table.Head>{t('Service')}</Table.Head>
+                      <Table.Head>{t('Engine')}</Table.Head>
+                      <Table.Head>{t('Uptime')}</Table.Head>
+                      <Table.Head className="whitespace-nowrap">{t('Last check')}</Table.Head>
+                      <Table.Head>{t('Status')}</Table.Head>
+                      <Table.Head><span className="sr-only">{t('Actions')}</span></Table.Head>
                     </Table.Row>
                   </Table.Header>
                   <Table.Body>
@@ -592,7 +593,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                               </div>
                             </Table.Cell>
                             <Table.Cell>
-                              <Text size="sm">{ENGINE_SHORT[s.checkType] ?? s.checkType}</Text>
+                              <Text size="sm">{t(ENGINE_SHORT[s.checkType] ?? s.checkType)}</Text>
                               {(s.consecutiveFails ?? 0) > 0 && (
                                 <Text variant="error" size="xs">
                                   {s.consecutiveFails} failed in a row{(s.maxRetries ?? 1) > 1 ? ` · alerts after ${s.maxRetries}` : ''}
@@ -601,7 +602,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                             </Table.Cell>
                             <Table.Cell>{(s.uptime ?? 0).toFixed(2)}%</Table.Cell>
                             <Table.Cell>{timeAgo(s.lastCheckedAt)}</Table.Cell>
-                            <Table.Cell>{s.paused ? <Text size="sm">Paused</Text> : <StatusBadge status={s.lastStatus} />}</Table.Cell>
+                            <Table.Cell>{s.paused ? <Text size="sm">{t('Paused')}</Text> : <StatusBadge status={s.lastStatus} />}</Table.Cell>
                             <Table.Cell>
                               <div className="flex justify-end gap-2">
                                 {rows.length > 1 && <>
@@ -611,19 +612,19 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                                     disabled={moving || index === rows.length - 1} onClick={() => move(group, rows, index, 1)} />
                                 </>}
                                 <Button size="sm" shape="square" icon={s.paused ? <PlayIcon /> : <PauseIcon />}
-                                  title={s.paused ? 'Resume monitoring' : 'Pause monitoring'}
-                                  aria-label={`${s.paused ? 'Resume' : 'Pause'} ${s.name}`}
+                                  title={s.paused ? t('Resume monitoring') : t('Pause monitoring')}
+                                  aria-label={`${s.paused ? t('Resume') : t('Pause')} ${s.name}`}
                                   disabled={toggling} onClick={() => toggleMonitoring(s)} />
-                                <Button size="sm" shape="square" icon={<CopyIcon />} title="Clone service"
+                                <Button size="sm" shape="square" icon={<CopyIcon />} title={t('Clone service')}
                                   aria-label={`Clone ${s.name}`} onClick={() => openDialog(null, s)} />
-                                <Button size="sm" onClick={() => openDialog(s)}>Edit</Button>
+                                <Button size="sm" onClick={() => openDialog(s)}>{t('Edit')}</Button>
                                 <ConfirmButton
                                   title={`Delete ${s.name}?`}
-                                  description="Monitoring stops and the service leaves the status page. This cannot be undone."
-                                  confirmLabel="Delete service"
+                                  description={t('Monitoring stops and the service leaves the status page. This cannot be undone.')}
+                                  confirmLabel={t('Delete service')}
                                   onConfirm={() => remove(s)}
                                 >
-                                  Delete
+                                  {t('Delete')}
                                 </ConfirmButton>
                               </div>
                             </Table.Cell>

@@ -29,8 +29,8 @@ const PILL: Record<string, [string, string]> = {
 function StatusPill({ status }: { status?: Service['lastStatus'] }) {
   const [label, dot] = PILL[status ?? 'pending'] ?? PILL.pending;
   return (
-    <span dir="auto" className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-kumo-line px-4 text-sm font-medium">
-      <span aria-hidden className={`size-2.5 rounded-full ${dot}`} />{t(label)}
+    <span dir="auto" className="inline-flex h-11 shrink-0 items-center gap-2.5 rounded-lg border border-kumo-line px-5 text-base font-semibold">
+      <span aria-hidden className={`size-3 rounded-full ${dot}`} />{t(label)}
     </span>
   );
 }
@@ -90,17 +90,17 @@ export function ServicePage() {
         ) : (
           <>
             {/* Service names are usually English, so the header keeps left-to-right order in Persian too. */}
-            <div dir="ltr" className="flex flex-wrap items-start justify-between gap-4">
-              <div className="grid min-w-0 justify-items-start gap-2">
-                <div className="flex flex-wrap items-center gap-3">
+            <div dir="ltr" className="grid gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
                   <Identity settings={settings} service={service} />
                   <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{service.name}</h1>
                   {service.groupName && <span className="rounded-md bg-kumo-fill px-2.5 py-1 text-sm font-medium text-kumo-default">{service.groupName}</span>}
                 </div>
-                {service.displayUrl && <p className="max-w-full truncate font-mono text-base text-kumo-subtle">{service.displayUrl}</p>}
-                <p dir="auto" className="text-base text-kumo-subtle">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</p>
+                <StatusPill status={service.lastStatus} />
               </div>
-              <StatusPill status={service.lastStatus} />
+              {service.displayUrl && <p className="max-w-full truncate font-mono text-base text-kumo-subtle">{service.displayUrl}</p>}
+              <p dir="auto" className="justify-self-start text-base text-kumo-subtle">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</p>
             </div>
 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

@@ -175,7 +175,7 @@ export function StatusPage() {
         ) : (
           <>
             {overview && (
-              <OverallUptime>
+              <OverallUptime services={services}>
                 <div className="grid gap-2">
                   <div className="flex items-center gap-3">
                     <span aria-hidden className={`size-3 shrink-0 rounded-full ring-4 ${TONE[tone]}`} />

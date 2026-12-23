@@ -546,7 +546,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
           {[...tables].map(([root, blocks]) => (
             <section key={root} className="grid min-w-0 grid-cols-1 gap-3">
               <h2 className="break-words font-medium">
-                {root || 'Ungrouped'} <span className="text-sm text-kumo-subtle">· {blocks.reduce((n, b) => n + b.rows.length, 0)}</span>
+                {root || 'Ungrouped'} <span className="text-sm font-normal text-kumo-subtle">{num(blocks.reduce((n, b) => n + b.rows.length, 0))}</span>
               </h2>
               <LayerCard className="overflow-x-auto p-0">
                 {/* Fixed widths so the columns line up across every group's table. */}
@@ -576,7 +576,7 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                           <Table.Row>
                             <Table.Cell colSpan={6} className="bg-kumo-fill">
                               <span className="font-medium">{paths.get(group)?.slice(1).join(' / ')}</span>
-                              <span className="text-xs text-kumo-subtle"> · {rows.length}</span>
+                              <span className="text-xs font-normal text-kumo-subtle"> {num(rows.length)}</span>
                             </Table.Cell>
                           </Table.Row>
                         )}
@@ -607,22 +607,23 @@ export function ServicesSection({ settings }: { settings: Settings }) {
                             <Table.Cell>{timeAgo(s.lastCheckedAt)}</Table.Cell>
                             <Table.Cell>{s.paused ? <Text size="sm">{t('Paused')}</Text> : <StatusBadge status={s.lastStatus} />}</Table.Cell>
                             <Table.Cell>
-                              <div className="flex justify-end gap-2">
+                              <div className="flex justify-end gap-0.5">
                                 {rows.length > 1 && <>
-                                  <Button size="sm" shape="square" icon={<ArrowUpIcon />} aria-label={`Move ${s.name} up`}
+                                  <Button size="sm" variant="ghost" shape="square" icon={<ArrowUpIcon />} aria-label={`Move ${s.name} up`}
                                     disabled={moving || index === 0} onClick={() => move(group, rows, index, -1)} />
-                                  <Button size="sm" shape="square" icon={<ArrowDownIcon />} aria-label={`Move ${s.name} down`}
+                                  <Button size="sm" variant="ghost" shape="square" icon={<ArrowDownIcon />} aria-label={`Move ${s.name} down`}
                                     disabled={moving || index === rows.length - 1} onClick={() => move(group, rows, index, 1)} />
                                 </>}
-                                <Button size="sm" shape="square" icon={s.paused ? <PlayIcon /> : <PauseIcon />}
+                                <Button size="sm" variant="ghost" shape="square" icon={s.paused ? <PlayIcon /> : <PauseIcon />}
                                   title={s.paused ? t('Resume monitoring') : t('Pause monitoring')}
                                   aria-label={`${s.paused ? t('Resume') : t('Pause')} ${s.name}`}
                                   disabled={toggling} onClick={() => toggleMonitoring(s)} />
-                                <Button size="sm" shape="square" icon={<CopyIcon />} title={t('Clone service')}
+                                <Button size="sm" variant="ghost" shape="square" icon={<CopyIcon />} title={t('Clone service')}
                                   aria-label={`Clone ${s.name}`} onClick={() => openDialog(null, s)} />
-                                <Button size="sm" shape="square" icon={<PencilSimpleIcon />} title={t('Edit')}
+                                <Button size="sm" variant="ghost" shape="square" icon={<PencilSimpleIcon />} title={t('Edit')}
                                   aria-label={`${t('Edit')} ${s.name}`} onClick={() => openDialog(s)} />
                                 <ConfirmButton
+                                  variant="ghost"
                                   icon={<TrashIcon />}
                                   label={`${t('Delete')} ${s.name}`}
                                   title={confirmDelete(s.name)}

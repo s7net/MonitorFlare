@@ -110,7 +110,7 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
     </div>
     {history && <div dir="ltr" className="flex h-7 gap-[2px]">
       {Array.from({ length: history.slots }, (_, i) => {
-        const b = buckets.get(i);
+        const b = buckets.get(i) ?? (i === history.slots - 1 ? liveBucket([s]) : undefined);
         const label = detail(i);
         return <button type="button" key={i}
           className={`mf-bar min-w-0 flex-1 cursor-pointer rounded-[2px] ${barColor(b)} ${i < history.slots - MOBILE_BARS ? 'max-sm:hidden' : ''} ${selected === i ? 'outline-2 outline-offset-1 outline-current' : ''}`}
@@ -143,6 +143,12 @@ const STATUS_TEXT: Record<string, [string, string]> = {
   maintenance: ['Maintenance', 'text-kumo-info'],
   pending: ['Pending', ''],
 };
+
+/** The current quarter-hour can be empty for a few minutes (cached history, no check yet); its bar then shows the live status. */
+function liveBucket(list: Service[]): Bucket | undefined {
+  const known = list.filter(s => s.lastStatus === 'healthy' || s.lastStatus === 'unhealthy');
+  return known.length ? { service: '', slot: 0, total: known.length, healthy: known.filter(s => s.lastStatus === 'healthy').length } : undefined;
+}
 
 /** Share of healthy checks in a bar (15 one-minute checks in 24 hours): full, a few failed minutes, partial outage, mostly down. */
 function barColor(b?: Bucket) {
@@ -205,7 +211,7 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
 }
 
 /** The page's main figure: every service's checks per quarter-hour over 24 hours, as one strip with the overall uptime. */
-export function OverallUptime({ children }: { children: React.ReactNode }) {
+export function OverallUptime({ services, children }: { services: Service[]; children: React.ReactNode }) {
   const [history, setHistory] = useState<History>();
   useEffect(() => {
     let active = true;
@@ -232,7 +238,7 @@ export function OverallUptime({ children }: { children: React.ReactNode }) {
     <div className="grid gap-2">
       <div dir="ltr" className="flex h-10 gap-[3px]">
         {Array.from({ length: history?.slots ?? 96 }, (_, i) => {
-          const b = slots.get(i);
+          const b = slots.get(i) ?? (history && i === history.slots - 1 ? liveBucket(services) : undefined);
           const start = history ? history.from + i * history.width : 0;
           const label = history ? formatTime(start * 1000) + ' · ' + (b ? percent(100 * b.healthy / b.total) : t('No data')) : '';
           return <span key={i} title={label} aria-label={label}

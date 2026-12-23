@@ -78,7 +78,7 @@ export function ConfirmButton({
   confirmLabel: string;
   onConfirm: () => Promise<void> | void;
   size?: 'xs' | 'sm' | 'base';
-  variant?: 'secondary-destructive' | 'destructive' | 'secondary' | 'primary';
+  variant?: 'secondary-destructive' | 'destructive' | 'secondary' | 'primary' | 'ghost';
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
-import { Badge, Banner, Button, Empty, Input, InputArea, LayerCard, LayerDialog, Loader, Select, Switch, Text } from '@cloudflare/kumo';
+import { Banner, Button, Empty, Input, InputArea, LayerDialog, Loader, Select, Switch, Text } from '@cloudflare/kumo';
 import { CaretDownIcon, CheckIcon, MegaphoneIcon, PlusIcon, PushPinIcon, XIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Incident, IncidentStage, IncidentUpdate, Service } from '../types';
@@ -288,30 +288,29 @@ export function IncidentsSection() {
           contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('New announcement')}</Button>}
         />
       ) : (
-        <ul className="grid gap-3">
+        <ul className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line">
           {items.map((i) => {
             const latest = i.updates[i.updates.length - 1];
             return (
               <li key={i.id}>
-                <LayerCard className={`border-s-4 ${STAGES[i.status].bar}`}>
-                  <LayerCard.Primary className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                     <div className="grid min-w-0 gap-1.5">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <a href={`/incidents/${i.id}`} target="_blank" rel="noreferrer" dir="auto"
                           className="truncate font-medium hover:underline">{i.title}</a>
                         <StageBadge stage={i.status} />
-                        {i.isActive && <Badge variant="neutral"><PushPinIcon size={12} weight="fill" className="me-1 inline" />{t('Pinned')}</Badge>}
+                        {i.isActive && <span className="inline-flex items-center gap-1 text-xs text-kumo-subtle"><PushPinIcon size={12} />{t('Pinned')}</span>}
                       </div>
                       <AffectedList affected={i.affected} limit={6} />
                       {latest && <Text variant="secondary" size="sm" truncate><span dir="auto">{latest.message}</span></Text>}
-                      <p className="font-mono text-xs text-kumo-subtle">
+                      <p className="text-xs text-kumo-subtle">
                         {num(i.updates.length)} {t(i.updates.length === 1 ? 'update' : 'updates')} · {t('last')} {formatTime(latest?.createdAt ?? i.startAt)}
                         {i.endAt ? ` · ${t('resolved')} ` + formatTime(i.endAt) : ''}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2 sm:justify-end">
                       <Button size="sm" variant="primary" onClick={() => setUpdating(i)}>{t('Post update')}</Button>
-                      <Button size="sm" onClick={() => openDialog(i)}>{t('Edit')}</Button>
+                      <Button size="sm" variant="ghost" onClick={() => openDialog(i)}>{t('Edit')}</Button>
                       <ConfirmButton
                         title={confirmDelete(i.title)}
                         description={t('Its page and timeline are removed from the status page and from this list.')}
@@ -321,8 +320,7 @@ export function IncidentsSection() {
                         {t('Delete')}
                       </ConfirmButton>
                     </div>
-                  </LayerCard.Primary>
-                </LayerCard>
+                  </div>
               </li>
             );
           })}

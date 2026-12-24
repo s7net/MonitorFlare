@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
-import { Banner, Button, Empty, Input, InputArea, LayerDialog, Loader, Select, Switch, Text } from '@cloudflare/kumo';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
+import { Banner, Button, Empty, Input, InputArea, Loader, Switch, Text } from '@cloudflare/kumo';
 import { ArchiveIcon, ArrowRightIcon, CaretDownIcon, CheckIcon, MegaphoneIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, XIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Incident, IncidentStage, IncidentUpdate, Service } from '../types';
@@ -7,18 +7,70 @@ import { AffectedList, STAGES, StageBadge } from '../components/Incidents';
 import { Pager, formatTime, usePage } from '../components/common';
 import { num } from '../format';
 import { ConfirmButton, FormRow, PageHeader, useToast } from './ui';
-import { t, tItems, confirmDelete, isFa } from '../i18n';
+import { t, confirmDelete, isFa } from '../i18n';
 
-const SEVERITY = { info: 'Info', warning: 'Warning', critical: t('Critical outage') };
-const StageLabel = ({ stage }: { stage: IncidentStage }) => (
-  <span className="flex items-center gap-2"><span aria-hidden className={`size-2 shrink-0 rounded-full ${STAGES[stage].dot}`} />{t(STAGES[stage].label)}</span>
-);
-
-function StageSelect({ value, onChange }: { value: IncidentStage; onChange: (stage: IncidentStage) => void }) {
+const SEVERITY = { info: 'Info', warning: 'Warning', critical: 'Critical outage' };
+const SEVERITY_DOT = { info: 'bg-kumo-info', warning: 'bg-[#eab308]', critical: 'bg-kumo-danger' };
+/** All statuses as cards, each with its own color. */
+function StageCards({ value, onChange }: { value: IncidentStage; onChange: (stage: IncidentStage) => void }) {
   return (
-    <Select<IncidentStage> label={t('Status')} value={value} onValueChange={(v) => v && onChange(v)} renderValue={(v) => <StageLabel stage={v} />}>
-      {(Object.keys(STAGES) as IncidentStage[]).map((s) => <Select.Option key={s} value={s}><StageLabel stage={s} /></Select.Option>)}
-    </Select>
+    <fieldset className="min-w-0">
+      <legend className="mb-3 text-sm font-medium">{t('Status')}</legend>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {(Object.keys(STAGES) as IncidentStage[]).map((s) => (
+          <label key={s} className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-kumo-line bg-kumo-base px-4 py-3.5 text-sm font-medium transition-colors hover:bg-kumo-fill/50 has-checked:border-kumo-contrast has-checked:bg-kumo-contrast has-checked:text-kumo-inverse has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-kumo-brand">
+            <input type="radio" name="stage" className="sr-only" checked={value === s} onChange={() => onChange(s)} />
+            <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${STAGES[s].dot}`} />{t(STAGES[s].label)}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** The announcement as visitors will read it, under its timeline as a wall: one cell for each update, `on` marks the one being written. */
+function Preview({ cells, stage, title, message, time, children }: {
+  cells: { id: string; stage: IncidentStage; on: boolean }[]; stage: IncidentStage; title?: string; message: string; time: string; children?: ReactNode;
+}) {
+  return (
+    <div className="grid gap-6 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 text-white [color-scheme:dark] xl:sticky xl:top-20">
+      <div aria-hidden dir="ltr" className="flex h-14 gap-[3px]">
+        {Array.from({ length: Math.max(0, 30 - cells.length) }, (_, i) => <span key={i} className="flex-1 rounded-[2px] bg-white/10" />)}
+        {cells.slice(-30).map((c) => <span key={c.id} className={`flex-1 rounded-[2px] transition-colors duration-300 ${STAGES[c.stage].dot} ${c.on ? '' : 'opacity-35'}`} />)}
+      </div>
+      <div className="grid min-w-0 gap-3">
+        {title !== undefined && <p dir="auto" className={`text-xl font-medium break-words ${title ? '' : 'text-white/40'}`}>{title || t('Scheduled maintenance')}</p>}
+        <p className={`flex items-center gap-2.5 font-medium ${title === undefined ? 'text-xl' : 'text-sm'}`}><span aria-hidden className={`size-2.5 shrink-0 rounded-full ${STAGES[stage].dot}`} />{t(STAGES[stage].label)}</p>
+        <p dir="auto" className={`max-h-80 overflow-y-auto text-sm leading-7 break-words whitespace-pre-wrap ${message ? 'text-white/85' : 'text-white/40'}`}>{message || t('Your text shows here as you write.')}</p>
+        {children}
+        <p className="text-xs text-white/60">{time}</p>
+      </div>
+    </div>
+  );
+}
+
+function FormHeader({ title, subtitle, disabled, onClose }: { title: string; subtitle?: string; disabled: boolean; onClose: () => void }) {
+  return (
+    <div className="grid justify-items-start gap-4">
+      <Button type="button" icon={<ArrowRightIcon className="ltr:-scale-x-100" />} disabled={disabled} onClick={onClose}>{t('Back to announcements')}</Button>
+      <div className="grid min-w-0 gap-1.5">
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {subtitle && <p dir="auto" className="text-sm break-words text-kumo-subtle">{subtitle}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Always in reach, however long the form gets. */
+function FormFooter({ error, saving, disabled, label, onClose }: { error: string; saving: boolean; disabled: boolean; label: string; onClose: () => void }) {
+  return (
+    <div className="sticky bottom-0 z-10 -mx-4 -mb-8 grid gap-3 border-t border-kumo-line bg-kumo-base/90 px-4 py-3 backdrop-blur-md md:-mx-8 md:-mb-10 md:px-8">
+      {error && <Banner variant="error" size="sm" description={t(error)} />}
+      <div className="flex justify-end gap-2">
+        <Button type="button" disabled={saving} onClick={onClose}>{t('Cancel')}</Button>
+        <Button type="submit" variant="primary" loading={saving} disabled={disabled}>{label}</Button>
+      </div>
+    </div>
   );
 }
 
@@ -39,10 +91,9 @@ function ServicePicker({ services, value, onChange }: { services: Service[]; val
   const toggle = (id: string) => onChange((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   return (
     <div ref={box} className="grid gap-1.5" onKeyDown={(e) => e.key === 'Escape' && open && (e.stopPropagation(), setOpen(false))}>
-      <div className="flex items-baseline justify-between gap-3">
-        <span id="affected-label" className="text-sm font-medium">{t('Affected services')}</span>
+      <div className="flex items-baseline justify-between gap-3 empty:hidden">
         {chosen.length > 0 && (
-          <button type="button" className="text-xs text-kumo-subtle hover:text-kumo-default" onClick={() => onChange([])}>{t('Clear')}</button>
+          <button type="button" className="ms-auto cursor-pointer text-xs text-kumo-subtle hover:text-kumo-default" onClick={() => onChange([])}>{t('Clear')}</button>
         )}
       </div>
       <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-kumo-line bg-kumo-base px-2 py-1.5 focus-within:border-kumo-brand"
@@ -57,7 +108,7 @@ function ServicePicker({ services, value, onChange }: { services: Service[]; val
           </span>
         ))}
         <input value={query} onChange={(e) => { setQuery(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
-          aria-labelledby="affected-label" aria-expanded={open} role="combobox"
+          aria-label={t('Affected services')} aria-expanded={open} role="combobox"
           placeholder={chosen.length ? '' : t('Choose services')} className="h-6 min-w-24 flex-1 bg-transparent text-sm outline-none" />
         <CaretDownIcon size={14} className={`shrink-0 text-kumo-subtle transition-transform ${open ? 'rotate-180' : ''}`} />
       </div>
@@ -85,95 +136,83 @@ function ServicePicker({ services, value, onChange }: { services: Service[]; val
   );
 }
 
-function IncidentDialog({
-  open,
-  incident,
-  onClose,
-  onSaved,
-}: {
-  open: boolean;
-  incident: Incident | null;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
+/** Writes a new announcement or edits one; its updates are edited in UpdateForm. */
+function IncidentForm({ incident, onClose, onSaved }: { incident: Incident | null; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
-  const [title, setTitle] = useState('');
+  const top = useRef<HTMLFormElement>(null);
+  const [title, setTitle] = useState(incident?.title ?? '');
   const [message, setMessage] = useState('');
-  const [severity, setSeverity] = useState<Incident['severity']>('warning');
-  const [isActive, setIsActive] = useState(true);
+  const [severity, setSeverity] = useState<Incident['severity']>(incident?.severity ?? 'warning');
+  const [isActive, setIsActive] = useState(incident?.isActive ?? true);
   const [stage, setStage] = useState<IncidentStage>('investigating');
-  const [serviceIds, setServiceIds] = useState<string[]>([]);
+  const [serviceIds, setServiceIds] = useState<string[]>(incident?.affected?.map((s) => s.id) ?? []);
   const [services, setServices] = useState<Service[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (open) api<Service[]>('/api/services').then(setServices).catch(() => setServices([]));
-  }, [open]);
-
-  useEffect(() => {
-    if (open) {
-      setServiceIds(incident?.affected?.map((s) => s.id) ?? []);
-      setTitle(incident?.title ?? '');
-      setMessage(incident?.message ?? '');
-      setSeverity(incident?.severity ?? 'warning');
-      setIsActive(incident?.isActive ?? true);
-      setStage('investigating');
-      setError('');
-    }
-  }, [open, incident]);
+  useLayoutEffect(() => { top.current?.closest('.overflow-y-auto')?.scrollTo(0, 0); }, []);
+  useEffect(() => { api<Service[]>('/api/services').then(setServices).catch(() => {}); }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setError('');
     try {
+      const shared = { title: title.trim(), severity, isActive, serviceIds };
       await api(incident ? `/api/incidents/${incident.id}` : '/api/incidents', {
-        method: incident ? 'PUT' : 'POST',
-        json: incident ? { title: title.trim(), severity, isActive, serviceIds } : { title: title.trim(), message: message.trim(), severity, isActive, status: stage, serviceIds },
+        method: incident ? 'PUT' : 'POST', json: incident ? shared : { ...shared, message: message.trim(), status: stage },
       });
       toast.success(incident ? t('Announcement saved') : t('Announcement published'));
       onSaved();
       onClose();
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
       setSaving(false);
     }
   };
 
+  const latest = incident?.updates[incident.updates.length - 1];
+  const affected = serviceIds.map((id) => services.find((s) => s.id === id)?.name).filter(Boolean);
+
   return (
-    <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
-      <LayerDialog.Content>
-        <LayerDialog.Title>{incident ? t('Edit announcement') : t('New announcement')}</LayerDialog.Title>
-        <LayerDialog.Body>
-          <form id="incident-form" onSubmit={submit} className="grid gap-4">
-            {error && <Banner variant="error" size="sm" description={error} />}
-            <Input label={t('Title')} required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('Scheduled maintenance')} />
-            {!incident && (
-              <InputArea label={t('First update')} required autoResize minRows={3} maxRows={10} value={message} onChange={(e) => setMessage(e.target.value)} />
-            )}
-            <div className="grid gap-4 sm:grid-cols-2 [&_button]:w-full">
-              {!incident && <StageSelect value={stage} onChange={setStage} />}
-              <Select label={t('Severity')} value={severity} onValueChange={(v) => setSeverity((v as Incident['severity']) ?? 'warning')} items={tItems(SEVERITY)} />
+    <form ref={top} onSubmit={submit} className="grid gap-6">
+      <FormHeader title={incident ? t('Edit announcement') : t('New announcement')} disabled={saving} onClose={onClose}
+        subtitle={incident ? t('To change its status or text, use Post update in the list.') : t('It appears on the status page as soon as you publish it.')} />
+
+      {!incident && <StageCards value={stage} onChange={setStage} />}
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
+          <FormRow title={incident ? t('Title') : t('Title and text')} hint={t('Visitors read this on the status page.')}>
+            <Input label={t('Title')} required autoFocus={!incident} dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('Scheduled maintenance')} />
+            {!incident && <InputArea label={t('First update')} required autoResize minRows={5} maxRows={16} value={message} onChange={(e) => setMessage(e.target.value)} />}
+          </FormRow>
+          <FormRow title={t('Severity')} hint={t('For your own records. Visitors do not see it.')}>
+            <div role="radiogroup" aria-label={t('Severity')} className="grid gap-2 sm:grid-cols-3">
+              {(Object.keys(SEVERITY) as Incident['severity'][]).map((s) => (
+                <label key={s} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-kumo-line px-3 py-2.5 text-sm font-medium transition-colors hover:bg-kumo-fill/50 has-checked:border-kumo-contrast has-checked:bg-kumo-contrast has-checked:text-kumo-inverse has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-kumo-brand">
+                  <input type="radio" name="severity" className="sr-only" checked={severity === s} onChange={() => setSeverity(s)} />
+                  <span aria-hidden className={`size-2 shrink-0 rounded-full ${SEVERITY_DOT[s]}`} />{t(SEVERITY[s])}
+                </label>
+              ))}
             </div>
+          </FormRow>
+          <FormRow title={t('Affected services')} hint={t('Optional. Named on the announcement.')}>
             <ServicePicker services={services} value={serviceIds} onChange={setServiceIds} />
-            <label className="flex items-center justify-between gap-4 rounded-md border border-kumo-line px-3 py-2.5">
-              <span className="grid gap-0.5">
-                <span className="text-sm font-medium">{t('Pin to the status page')}</span>
-                <span className="text-xs text-kumo-subtle">{t('Pinned announcements show under the overall status; the rest are in the history.')}</span>
-              </span>
-              <Switch checked={isActive} onCheckedChange={(v) => setIsActive(Boolean(v))} aria-label={t('Pin to the status page')} />
-            </label>
-          </form>
-        </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel={t('Cancel')}>
-          <LayerDialog.Action type="submit" form="incident-form" loading={saving}>
-            {incident ? t('Save changes') : t('Publish announcement')}
-          </LayerDialog.Action>
-        </LayerDialog.Actions>
-      </LayerDialog.Content>
-    </LayerDialog.Root>
+          </FormRow>
+          <FormRow title={t('Pin to the status page')} hint={t('Pinned announcements show under the overall status; the rest are in the history.')}>
+            <Switch label={isActive ? t('Pinned') : t('Not pinned')} checked={isActive} onCheckedChange={(v) => setIsActive(Boolean(v))} />
+          </FormRow>
+        </div>
+
+        <Preview stage={latest?.status ?? stage} title={title.trim()} message={latest?.message ?? message.trim()} time={latest ? formatTime(latest.createdAt) : t('Now')}
+          cells={incident ? incident.updates.map((u) => ({ id: u.id, stage: u.status, on: u === latest })) : [{ id: 'new', stage, on: true }]}>
+          {affected.length > 0 && <ul className="flex flex-wrap gap-1.5">{affected.map((name, i) => <li key={i} dir="auto" className="rounded-md bg-white/10 px-2 py-0.5 text-xs">{name}</li>)}</ul>}
+        </Preview>
+      </div>
+
+      <FormFooter error={error} saving={saving} disabled={!title.trim() || (!incident && !message.trim())} onClose={onClose}
+        label={incident ? t('Save changes') : t('Publish announcement')} />
+    </form>
   );
 }
 
@@ -213,29 +252,13 @@ function UpdateForm({ incident, onClose, onSaved }: { incident: Incident; onClos
 
   // The timeline as it will be: the last cell is the new update, or the edited one takes its new color.
   const cells = [...incident.updates.map((u) => ({ id: u.id, stage: u.id === editing?.id ? stage : u.status, on: u.id === editing?.id })),
-    ...(editing ? [] : [{ id: 'new', stage, on: true }])].slice(-30);
+    ...(editing ? [] : [{ id: 'new', stage, on: true }])];
 
   return (
     <form ref={top} onSubmit={submit} className="grid gap-6">
-      <div className="grid justify-items-start gap-4">
-        <Button type="button" icon={<ArrowRightIcon className="ltr:-scale-x-100" />} disabled={saving} onClick={onClose}>{t('Back to announcements')}</Button>
-        <div className="grid min-w-0 gap-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">{t(editing ? 'Edit update' : 'Post update')}</h1>
-          <p dir="auto" className="text-sm break-words text-kumo-subtle">{incident.title}</p>
-        </div>
-      </div>
+      <FormHeader title={t(editing ? 'Edit update' : 'Post update')} subtitle={incident.title} disabled={saving} onClose={onClose} />
 
-      <fieldset>
-        <legend className="mb-3 text-sm font-medium">{t('Status')}</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {(Object.keys(STAGES) as IncidentStage[]).map((s) => (
-            <label key={s} className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-kumo-line bg-kumo-base px-4 py-3.5 text-sm font-medium transition-colors hover:bg-kumo-fill/50 has-checked:border-kumo-contrast has-checked:bg-kumo-contrast has-checked:text-kumo-inverse has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-kumo-brand">
-              <input type="radio" name="stage" className="sr-only" checked={stage === s} onChange={() => setStage(s)} />
-              <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${STAGES[s].dot}`} />{t(STAGES[s].label)}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <StageCards value={stage} onChange={setStage} />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
@@ -263,27 +286,10 @@ function UpdateForm({ incident, onClose, onSaved }: { incident: Incident; onClos
           </FormRow>
         </div>
 
-        {/* The update as visitors will read it. */}
-        <div className="grid gap-6 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 text-white [color-scheme:dark] xl:sticky xl:top-20">
-          <div aria-hidden dir="ltr" className="flex h-14 gap-[3px]">
-            {Array.from({ length: 30 - cells.length }, (_, i) => <span key={i} className="flex-1 rounded-[2px] bg-white/10" />)}
-            {cells.map((c) => <span key={c.id} className={`flex-1 rounded-[2px] transition-colors duration-300 ${STAGES[c.stage].dot} ${c.on ? '' : 'opacity-35'}`} />)}
-          </div>
-          <div className="grid gap-3">
-            <p className="flex items-center gap-2.5 text-xl font-medium"><span aria-hidden className={`size-2.5 shrink-0 rounded-full ${STAGES[stage].dot}`} />{t(STAGES[stage].label)}</p>
-            <p dir="auto" className={`max-h-80 overflow-y-auto text-sm leading-7 break-words whitespace-pre-wrap ${message.trim() ? 'text-white/85' : 'text-white/40'}`}>{message.trim() || t('Your text shows here as you write.')}</p>
-            <p className="text-xs text-white/60">{editing ? formatTime(editing.createdAt) : t('Now')}</p>
-          </div>
-        </div>
+        <Preview cells={cells} stage={stage} message={message.trim()} time={editing ? formatTime(editing.createdAt) : t('Now')} />
       </div>
 
-      <div className="sticky bottom-0 z-10 -mx-4 -mb-8 grid gap-3 border-t border-kumo-line bg-kumo-base/90 px-4 py-3 backdrop-blur-md md:-mx-8 md:-mb-10 md:px-8">
-        {error && <Banner variant="error" size="sm" description={t(error)} />}
-        <div className="flex justify-end gap-2">
-          <Button type="button" disabled={saving} onClick={onClose}>{t('Cancel')}</Button>
-          <Button type="submit" variant="primary" loading={saving} disabled={!message.trim()}>{t(editing ? 'Save changes' : 'Post update')}</Button>
-        </div>
-      </div>
+      <FormFooter error={error} saving={saving} disabled={!message.trim()} label={t(editing ? 'Save changes' : 'Post update')} onClose={onClose} />
     </form>
   );
 }
@@ -328,6 +334,7 @@ export function IncidentsSection() {
     }
   };
 
+  if (open) return <IncidentForm incident={editing} onClose={() => setOpen(false)} onSaved={load} />;
   if (updating) return <UpdateForm incident={updating} onClose={() => setUpdating(null)} onSaved={load} />;
 
   return (
@@ -399,7 +406,6 @@ export function IncidentsSection() {
         </ul>
       )}
       <Pager page={paged.page} pages={paged.pages} onPage={paged.setPage} />
-      <IncidentDialog open={open} incident={editing} onClose={() => setOpen(false)} onSaved={load} />
     </>
   );
 }

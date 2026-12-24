@@ -331,4 +331,10 @@ export const FA_ADMIN: Record<string, string> = {
   'What the answer must be for the test to pass.': 'جواب باید چه باشد تا تست قبول شود.',
   'Tests of this visit': 'تست‌های همین نشست',
   'Choose one to fill the form with it again.': 'روی هرکدام بزنید تا فرم دوباره با آن پر شود.',
+  'To change its status or text, use Post update in the list.': 'برای تغییر وضعیت یا متن، در فهرست «ثبت به‌روزرسانی» را بزنید.',
+  'It appears on the status page as soon as you publish it.': 'به محض انتشار، در صفحه‌ی وضعیت دیده می‌شود.',
+  'Title and text': 'عنوان و متن',
+  'For your own records. Visitors do not see it.': 'برای خودتان ثبت می‌شود و بازدیدکننده‌ها آن را نمی‌بینند.',
+  'Optional. Named on the announcement.': 'اختیاری. نامشان روی اطلاعیه می‌آید.',
+  'Not pinned': 'سنجاق نشده',
 };

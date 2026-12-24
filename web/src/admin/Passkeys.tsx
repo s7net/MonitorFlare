@@ -66,7 +66,7 @@ export function Passkeys({ totp }: { totp: boolean }) {
     <form onSubmit={submit}>
       <Section title={adding ? t('Add passkey') : t('Remove passkey')}
         description={action === 'add' ? t('Confirm your password, then follow the prompt on your device.') :
-          `${isFa ? `«\u2068${action.name}\u2069» از این حساب حذف شود؟` : `Remove “${action.name}” from this account?`} ${keys.length === 1 && !totp ? t('Sign-in will require only your password.') : ''}`}
+          `${isFa ? `«\u2068${action.name}\u2069» از این حساب حذف شود؟` : `Remove “${action.name}” from this account?`} ${keys.length === 1 ? t('After this you sign in with your password.') : ''}`}
         footer={<>
           <Button type="button" disabled={busy} onClick={() => open(null)}>{t('Cancel')}</Button>
           <Button type="submit" variant={adding ? 'primary' : 'destructive'} loading={busy} disabled={!password || (adding && !name.trim())}>
@@ -81,11 +81,12 @@ export function Passkeys({ totp }: { totp: boolean }) {
   );
 
   return (
-    <Section title={t('Passkeys')} description={t('Verify with a passkey after entering your password.')}
+    <Section title={t('Passkeys')} description={t('Sign in with your fingerprint, face or device lock alone, without the password or a code.')}
       footer={<Button variant="primary" icon={<KeyIcon />} disabled={!supported || loadError} onClick={() => open('add')}>{t('Add passkey')}</Button>}>
       <Text size="sm" variant="secondary">
-        {isFa ? <>کلیدهای عبور روی <span dir="ltr">{location.hostname}</span> کار می‌کنند.</> : <>Passkeys work on {location.hostname}.</>} {totp ? t('You can also use your authenticator code.') : t('Set up an authenticator app as a backup before changing domains or devices.')}
+        {isFa ? <>کلیدهای عبور روی <span dir="ltr">{location.hostname}</span> کار می‌کنند.</> : <>Passkeys work on {location.hostname}.</>} {t('On another address or device, sign in with your password.')}
       </Text>
+      {!totp && keys.length > 0 && <Banner size="sm" description={t('Your password alone still opens the panel. Turn on the authenticator app below to ask for a code with it.')} />}
       {!supported && <Banner variant="alert" title={t('Use a passkey-compatible browser over HTTPS.')} />}
       {loadError && <Banner variant="error" title={t('Could not load passkeys. Reload this page.')} />}
       {keys.map(key => <div key={key.id} className="flex items-center justify-between gap-3">

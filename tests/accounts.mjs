@@ -1,5 +1,6 @@
 // Admin accounts, one-time password links and access levels. Run with node tests/accounts.mjs /path/to/wrangler-dry-run/index.js
 import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { generatePassword, isStrongPassword } from '../src/shared/password-rules.ts';
 import { Miniflare } from 'miniflare';
@@ -131,7 +132,7 @@ try {
   // Every route in the source, for every role. Public ones stay open; the rest need at least the role written here.
   const PUBLIC = new Set(['GET /settings', 'GET /version', 'GET /uptime', 'GET /services', 'GET /services/:id', 'GET /services/:id/hourly', 'GET /services/:id/checks',
     'GET /incidents', 'GET /incidents/history', 'GET /incidents/:id', 'GET /maintenance', 'GET /push/public-key', 'POST /push/visitors', 'DELETE /push/visitors',
-    'POST /auth/login', 'POST /auth/verify-2fa', 'POST /auth/set-password', 'GET /auth/verify', 'ALL /heartbeat/:token']);
+    'POST /auth/login', 'POST /auth/verify-2fa', 'POST /auth/passkey', 'POST /auth/passkey/options', 'POST /auth/set-password', 'GET /auth/verify', 'ALL /heartbeat/:token']);
   const NEEDS = { viewer: ['POST /admin/password', 'POST /admin/avatar', 'GET /admin/settings', 'GET /admin/incidents', 'GET /admin/maintenance', 'GET /admin/ssl', 'GET /admin/export/csv'],
     editor: ['POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check', 'PUT /admin/monitoring/:id',
       'DELETE /admin/monitoring/:id/history/:scope', 'PUT /admin/service-order', 'PUT /admin/groups', 'PUT /admin/maintenance', 'POST /incidents', 'PUT /incidents/:id',
@@ -270,6 +271,64 @@ try {
   assert.ok(!JSON.stringify(await (await call('/api/settings')).json()).includes('avatar'));
   await ok(await picture(owner, ''));
   assert.equal((await db.prepare("SELECT group_concat(key) AS k FROM settings WHERE key GLOB 'avatar:*'").first()).k, 'avatar:' + eddy.id);
+
+  // A passkey signs the owner in by itself; the password's second step is only the authenticator code.
+  {
+    const b64 = (x) => Buffer.from(x).toString('base64url');
+    const sha = (x) => createHash('sha256').update(x).digest();
+    const pair = () => generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const { publicKey, privateKey } = pair();
+    const jwk = publicKey.export({ format: 'jwk' });
+    const cose = Buffer.concat([Buffer.from('a5010203262001215820', 'hex'), Buffer.from(jwk.x, 'base64url'), Buffer.from('225820', 'hex'), Buffer.from(jwk.y, 'base64url')]);
+    const id = b64('key-1');
+    const from = (path, json, ip = '10.9.0.1') => mf.dispatchFetch('http://localhost/api/auth/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify(json) });
+    const loginPage = async () => (await call(PANEL + '/login')).text();
+    const store = (rpID) => db.prepare('INSERT OR REPLACE INTO settings VALUES (?, ?)').bind('passkey:' + id, JSON.stringify({ id, name: 'Test', rpID, publicKey: b64(cose), counter: 0, createdAt: '2026' })).run();
+    let counter = 0;
+    const answer = ({ options }, { key = privateKey, flags = 5, origin = 'http://localhost', as = id } = {}) => {
+      const count = Buffer.alloc(4); count.writeUInt32BE(++counter);
+      const data = Buffer.concat([sha('localhost'), Buffer.from([flags]), count]);
+      const client = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: options.challenge, origin, crossOrigin: false }));
+      return { id: as, rawId: as, type: 'public-key', clientExtensionResults: {}, response: { authenticatorData: b64(data), clientDataJSON: b64(client), signature: b64(sign('sha256', Buffer.concat([data, sha(client)]), key)) } };
+    };
+    // Without a key for this address there is no button and nothing is stored.
+    await store('other.example');
+    assert.equal((await from('passkey/options', {})).status, 404);
+    assert.ok((await loginPage()).includes('"passkey":false'));
+    await store('localhost');
+    assert.ok((await loginPage()).includes('"passkey":true'));
+    // With only a passkey, the password goes straight in.
+    assert.ok((await ok(await from('login', { username: 'boss', password: PASSWORD }))).token);
+    await db.batch([db.prepare("INSERT OR REPLACE INTO settings VALUES ('totp_enabled', 'true')"), db.prepare("INSERT OR REPLACE INTO settings VALUES ('totp_secret', 'JBSWY3DPEHPK3PXP')")]);
+    const step = await ok(await from('login', { username: 'boss', password: PASSWORD }));
+    assert.deepEqual(Object.keys(step).sort(), ['preAuthToken', 'requires2FA', 'success']);
+    // The passkey asks for no code, and does not tell which keys exist.
+    const ask = async (ip) => ok(await from('passkey/options', {}, ip));
+    const first = await ask();
+    assert.ok(!JSON.stringify(first).includes(id) && first.options.userVerification === 'required');
+    const good = { token: first.token, response: answer(first) };
+    const signedIn = 'auth=' + (await ok(await from('passkey', good))).token;
+    assert.equal((await call('/api/admin/accounts', { cookie: signedIn })).status, 200);
+    assert.equal((await from('passkey', good)).status, 401, 'used twice');
+    // Another key, no fingerprint or PIN, another site, an unknown key, or another request's answer.
+    let n = 0;
+    for (const wrong of [{ key: pair().privateKey }, { flags: 1 }, { origin: 'https://evil.example' }, { as: b64('key-2') }]) {
+      const asked = await ask('10.9.1.' + ++n);
+      assert.equal((await from('passkey', { token: asked.token, response: answer(asked, wrong) })).status, 401, JSON.stringify(Object.keys(wrong)));
+    }
+    const [one, two] = [await ask('10.9.2.1'), await ask('10.9.2.1')];
+    assert.equal((await from('passkey', { token: one.token, response: answer(two) })).status, 401);
+    // The two kinds of proof do not stand in for each other.
+    assert.equal((await from('passkey', { token: step.preAuthToken, response: answer(two) })).status, 401);
+    assert.equal((await from('verify-2fa', { preAuthToken: two.token, code: '123456' })).status, 401);
+    for (const empty of [{}, { token: 1 }, { token: (await ask('10.9.2.2')).token }]) assert.equal((await from('passkey', empty)).status, 401);
+    // Asking is limited for each address, without using up its password attempts.
+    const asks = []; for (let i = 0; i < 6; i++) asks.push((await from('passkey/options', {}, '10.9.3.1')).status);
+    assert.deepEqual(asks, [200, 200, 200, 200, 200, 429]);
+    assert.equal((await from('login', { username: 'boss', password: PASSWORD }, '10.9.3.1')).status, 200);
+    await db.prepare("DELETE FROM settings WHERE key IN ('totp_enabled', 'totp_secret') OR key GLOB 'passkey:*'").run();
+    assert.equal((await from('passkey', { token: (two).token, response: answer(two) })).status, 401);
+  }
 
   // The panel's address: owner and password only, a safe free name, and it cannot be set around its route.
   const move = (json, cookie = owner) => call('/api/admin/panel-path', { cookie, method: 'POST', json });

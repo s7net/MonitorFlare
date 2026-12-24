@@ -2,6 +2,7 @@ import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
 import { AuthService, type Session } from '../auth/service';
 import { OWNER, findAccount, getAvatar } from '../auth/accounts';
+import { hasPasskey } from '../auth/passkeys';
 import { SettingsRepository } from '../settings/repository';
 import { UI_CSS, UI_JS, UI_VERSION } from './assets.generated';
 import { MonitoringRepository } from '../monitoring/repository';
@@ -29,7 +30,7 @@ const HEAL = `addEventListener('load', async () => {
 const PRIVATE = new Set<View>(['admin', 'login', 'password']);
 
 // The UI is a React app (web/) embedded as strings; every page is the same shell with a boot payload.
-function shell(view: View, adminPath: string, title: string, id?: string, extra?: { me?: Session }) {
+function shell(view: View, adminPath: string, title: string, id?: string, extra?: { me?: Session; passkey?: boolean }) {
   // The panel's address is only told to someone who already opened it.
   const boot = JSON.stringify({ view, adminPath: view === 'admin' || view === 'login' ? adminPath : undefined, [view === 'incident' ? 'incidentId' : 'serviceId']: id, build: BUILD_ID, ...extra }).replace(/</g, '\\u003c');
   const html = `<!doctype html>
@@ -139,7 +140,7 @@ export const uiRoutes = new Elysia({ aot: false })
     });
   })
 
-  .all('*', async ({ path, headers, store }) => {
+  .all('*', async ({ path, headers, store, request }) => {
     const env = store as unknown as Env;
     const settings = await new SettingsRepository(createDatabase(env.DB)).getAllSettings();
     const adminPath = settings.adminPanelPath || '/manage-x7k9';
@@ -159,7 +160,8 @@ export const uiRoutes = new Elysia({ aot: false })
       const authService = new AuthService(env);
       authService.adminUsername = settings.adminUsername || 'admin';
       const me = await authService.session(headers.cookie).catch(() => null);
-      if (cleanPath === loginPath) return me ? redirect(adminPath) : shell('login', adminPath, 'Sign in');
+      if (cleanPath === loginPath) return me ? redirect(adminPath)
+        : shell('login', adminPath, 'Sign in', undefined, { passkey: await hasPasskey(env.DB, new URL(request.url)).catch(() => false) });
       // The owner has no account row; the first migration ran on the day of the installation.
       if (me?.role === 'owner') {
         me.name = authService.adminUsername;

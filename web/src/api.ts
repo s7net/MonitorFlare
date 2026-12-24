@@ -8,6 +8,8 @@ export interface Boot {
   incidentId?: string;
   /** Who is signed in to the panel. */
   me?: { role: Role; access?: Access; name: string; since?: string; avatar?: string };
+  /** On the sign-in page: a passkey works on this address. */
+  passkey?: boolean;
   /** Build that served this page (missing on releases before it was added). */
   build?: string;
 }

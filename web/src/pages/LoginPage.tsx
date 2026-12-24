@@ -2,17 +2,15 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Banner, Button, Input } from '@cloudflare/kumo';
 import { ArrowLeftIcon, ArrowRightIcon, FingerprintIcon, PulseIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage, setAuthCookie } from '../api';
-import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
+import { browserSupportsWebAuthn, startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { LangToggle, ThemeToggle, cachedBrand, type Brand } from '../components/common';
 import { CodeInput } from '../components/CodeInput';
 import { UptimeWall } from '../components/StatusTools';
 import { isFa, t } from '../i18n';
 
-interface Step {
-  preAuthToken: string;
-  totp: boolean;
-  options?: PublicKeyCredentialRequestOptionsJSON;
-}
+interface Step { preAuthToken: string }
+
+const PASSKEY = Boolean(boot.passkey) && window.isSecureContext && browserSupportsWebAuthn();
 
 function setSession(token: string) {
   setAuthCookie(token);
@@ -54,7 +52,7 @@ export function LoginPage() {
   const [code, setCode] = useState('');
   const [step, setStep] = useState<Step | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'form' | 'passkey' | false>(false);
 
   // Password managers look at a page again when its address changes, and then fill the code.
   useEffect(() => { history.replaceState(null, '', location.pathname + location.search + (step ? '#2fa' : '')); }, [step]);
@@ -66,20 +64,32 @@ export function LoginPage() {
     setError('');
   }
 
-  async function submit(e?: FormEvent) {
-    e?.preventDefault();
+  async function withPasskey() {
     if (busy) return;
-    setBusy(true);
+    setBusy('passkey');
     setError('');
-    let sent = false;
+    try {
+      const { token, options } = await api<{ token: string; options: PublicKeyCredentialRequestOptionsJSON }>('/api/auth/passkey/options', { method: 'POST' });
+      const response = await startAuthentication({ optionsJSON: options });
+      setSession((await api<{ token: string }>('/api/auth/passkey', { method: 'POST', json: { token, response } })).token);
+    } catch (err) {
+      setError(err instanceof Error && err.name === 'NotAllowedError' ? t('Passkey request cancelled or timed out.') : t(errorMessage(err)));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy('form');
+    setError('');
     // From the form itself: a browser can fill the fields without React hearing of it.
-    const login = e && !step ? Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement)) : undefined;
+    const login = !step ? Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement)) : undefined;
     try {
       if (step) {
-        const response = !e && step.options ? await startAuthentication({ optionsJSON: step.options }) : undefined;
-        sent = true;
         const res = await api<{ token: string }>('/api/auth/verify-2fa', {
-          method: 'POST', json: { preAuthToken: step.preAuthToken, ...(response ? { response } : { code }) },
+          method: 'POST', json: { preAuthToken: step.preAuthToken, code },
         });
         setSession(res.token);
       } else {
@@ -90,8 +100,9 @@ export function LoginPage() {
         else { setPassword(''); setStep(res); }
       }
     } catch (err) {
-      if (sent) reset();
-      setError(err instanceof Error && err.name === 'NotAllowedError' ? t('Passkey request cancelled or timed out.') : t(errorMessage(err)));
+      // Each second step works once.
+      if (step) reset();
+      setError(t(errorMessage(err)));
     } finally {
       setBusy(false);
     }
@@ -102,7 +113,7 @@ export function LoginPage() {
       <form method="post" onSubmit={submit} className="grid w-full max-w-sm gap-8">
         <div className="grid gap-2">
           {step && (
-            <button type="button" disabled={busy} onClick={reset}
+            <button type="button" disabled={!!busy} onClick={reset}
               className="mb-4 flex w-fit cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent p-0 text-sm text-kumo-subtle hover:text-kumo-default focus-visible:outline-2 focus-visible:outline-offset-4">
               {isFa ? <ArrowRightIcon size={16} /> : <ArrowLeftIcon size={16} />}
               {t('Back to sign in')}
@@ -110,21 +121,13 @@ export function LoginPage() {
           )}
           <h1 className="text-3xl">{step ? t('Two-factor authentication') : t('Sign in to the panel')}</h1>
           <p className="text-sm text-kumo-subtle">
-            {!step ? t('Enter your username and password.') : step.options
-              ? step.totp ? t('Use a passkey or enter your authenticator code.') : t('Use your passkey to finish signing in.')
-              : t('Enter the 6-digit code from your authenticator app.')}
+            {step ? t('Enter the 6-digit code from your authenticator app.') : t('Enter your username and password.')}
           </p>
         </div>
 
         <div className="grid gap-5">
           {error && <Banner variant="error" size="sm" icon={<WarningCircleIcon weight="fill" />} description={error} />}
-          {step?.options && (
-            <Button type="button" size="lg" variant="primary" className="w-full justify-center" icon={FingerprintIcon} loading={busy} onClick={() => submit()}>{t('Use passkey')}</Button>
-          )}
-          {step?.options && step.totp && (
-            <div className="flex items-center gap-3 text-sm text-kumo-subtle before:h-px before:flex-1 before:bg-kumo-line after:h-px after:flex-1 after:bg-kumo-line">{t('or')}</div>
-          )}
-          {step ? step.totp && (
+          {step ? (
             <CodeInput label={t('Authentication code')} size="lg" autoFocus value={code} onChange={setCode} />
           ) : (
             <>
@@ -143,9 +146,15 @@ export function LoginPage() {
               />
             </>
           )}
-          {(!step || step.totp) && <Button type="submit" size="lg" className="mt-1 w-full justify-center" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={!!step && code.length !== 6}>
+          <Button type="submit" size="lg" className="mt-1 w-full justify-center" variant="primary" loading={busy === 'form'} disabled={!!busy || (!!step && code.length !== 6)}>
             {step ? t('Verify code') : t('Sign in')}
-          </Button>}
+          </Button>
+          {PASSKEY && !step && (
+            <>
+              <div className="flex items-center gap-3 text-sm text-kumo-subtle before:h-px before:flex-1 before:bg-kumo-line after:h-px after:flex-1 after:bg-kumo-line">{t('or')}</div>
+              <Button type="button" size="lg" className="w-full justify-center" icon={FingerprintIcon} loading={busy === 'passkey'} disabled={!!busy} onClick={withPasskey}>{t('Sign in with a passkey')}</Button>
+            </>
+          )}
         </div>
       </form>
     </AuthLayout>

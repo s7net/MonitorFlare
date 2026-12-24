@@ -7,11 +7,13 @@ import { SettingsRepository } from '../settings/repository';
 import { TOTP } from '@/shared/totp';
 import type { Env } from '@/shared/types';
 
-import { beginLogin, beginRegistration, finishRegistration, listPasskeys, removePasskey, verifySecondStep } from './passkeys';
+import { beginPasskeyLogin, beginRegistration, beginSecondStep, finishRegistration, hasPasskey, listPasskeys, removePasskey, verifyPasskeyLogin, verifySecondStep } from './passkeys';
 import { OWNER, USERNAME_HELP, addAccount, changePassword, cleanLevel, cleanUsername, createLink, findAccount, isAvatar, listAccounts, listAvatars, openLink, recordLogin, removeAccount, removeOAuthLeftovers, saveAvatar, setAccountRole, setPassword } from './accounts';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 import { ResponseHelper } from '@/shared/response';
 import { isStrongPassword } from '@/shared/password-rules';
+
+const passkeyIp = (headers: Record<string, string | undefined>) => 'passkey ' + (headers['cf-connecting-ip'] || headers['x-forwarded-for'] || '127.0.0.1');
 
 export const authRoutes = new Elysia({ prefix: '/api' })
   .derive(async ({ store }) => {
@@ -63,7 +65,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
         await settingsRepository.updateSettings({ adminPasswordHash: await hashPassword(password) })
           .catch((err) => console.error('[Auth] Could not upgrade the password hash:', err));
       }
-      const secondStep = await beginLogin(env.DB, new URL(request.url), expectedUsername, settings);
+      const secondStep = await beginSecondStep(env.DB, new URL(request.url), expectedUsername, settings);
       if (secondStep) {
         await returnAttempt(env.DB, ip);
         return secondStep;
@@ -86,6 +88,21 @@ export const authRoutes = new Elysia({ prefix: '/api' })
       await settingsRepository.readSettings(), (body || {}) as Parameters<typeof verifySecondStep>[4]);
     if (!valid) return ResponseHelper.error('Verification failed or expired. Sign in again.', 401);
     await clearAttempts(env.DB, ip);
+    return { success: true, token: await authService.createToken(authService.adminUsername) };
+  })
+
+  // The owner's passkey, instead of the password and the code. Asking is counted on its own, so it never uses up password attempts.
+  .post('/auth/passkey/options', async ({ request, headers, authService, env }) => {
+    const url = new URL(request.url);
+    if (!(await hasPasskey(env.DB, url))) return ResponseHelper.error('No passkey works on this address. Sign in with your password.', 404);
+    if (!(await takeAttempt(env.DB, passkeyIp(headers)))) return ResponseHelper.error('Too many failed attempts. Try again later.', 429);
+    return beginPasskeyLogin(env.DB, url, authService.adminUsername);
+  })
+
+  .post('/auth/passkey', async ({ request, body, headers, authService, env }) => {
+    const valid = await verifyPasskeyLogin(env.DB, new URL(request.url), authService.adminUsername, (body || {}) as Parameters<typeof verifyPasskeyLogin>[3]);
+    if (!valid) return ResponseHelper.error('Verification failed or expired. Sign in again.', 401);
+    await clearAttempts(env.DB, passkeyIp(headers));
     return { success: true, token: await authService.createToken(authService.adminUsername) };
   })
 

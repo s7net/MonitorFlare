@@ -188,7 +188,7 @@ export function SignInSection({ settings, reload }: Pick<SettingsProps, 'setting
       <Passkeys totp={enabled} />
       <Section
         title={t('Authenticator app')}
-        description={t('Ask for a code from an authenticator app (Google Authenticator, 1Password, Authy) at sign-in.')}
+        description={t('Asks for a code from an app such as Google Authenticator when you sign in with your password. Passkeys do not need it.')}
         footer={
           enabled ? (
             <Button variant="secondary-destructive" onClick={() => { setCode(''); setError(''); setDisableOpen(true); }}>

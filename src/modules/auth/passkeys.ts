@@ -18,12 +18,12 @@ interface Passkey {
 }
 
 interface Pending {
-  kind: 'login' | 'register';
+  /** 'login' waits for the authenticator code after the password. */
+  kind: 'login' | 'passkey' | 'register';
   origin: string;
   username: string;
   challenge?: string;
   name?: string;
-  totp?: boolean;
   expires: number;
 }
 
@@ -95,31 +95,34 @@ export async function removePasskey(db: D1Database, id: string) {
   return result.meta.changes ? { success: true } : fail('Passkey not found.', 404);
 }
 
-export async function beginLogin(db: D1Database, url: URL, username: string, settings: SystemSettings) {
-  const keys = await list(db);
-  if (!keys.length && !settings.totpEnabled) return null;
-  const allowCredentials = keys.filter(k => k.rpID === url.hostname).map(({ id }) => ({ id }));
-  const totp = Boolean(settings.totpEnabled && settings.totpSecret);
-  if (!allowCredentials.length && !totp) {
-    return fail('Sign in on the domain where you registered your passkey.', 403);
-  }
-  const options = allowCredentials.length ? await generateAuthenticationOptions({
-    rpID: url.hostname, allowCredentials, userVerification: 'required',
-  }) : undefined;
-  const preAuthToken = await issue(db, { kind: 'login', origin: url.origin, username, challenge: options?.challenge, totp });
-  return { success: true, requires2FA: true, preAuthToken, options, totp };
+/** After the right password: asks for the authenticator code when it is on. */
+export async function beginSecondStep(db: D1Database, url: URL, username: string, settings: SystemSettings) {
+  if (!settings.totpEnabled) return null;
+  return { success: true, requires2FA: true, preAuthToken: await issue(db, { kind: 'login', origin: url.origin, username }) };
 }
 
-export async function verifySecondStep(db: D1Database, url: URL, username: string, settings: SystemSettings,
-  data: { preAuthToken: string; code?: string; response?: AuthenticationResponseJSON }) {
+export async function verifySecondStep(db: D1Database, url: URL, username: string, settings: SystemSettings, data: { preAuthToken: string; code?: string }) {
   const pending = await consume(db, data.preAuthToken, 'login', url, username);
-  if (!pending) return false;
-  const { response, code } = data;
-  if (!response) {
-    if (!pending.totp || !settings.totpEnabled || !settings.totpSecret || typeof code !== 'string' || !/^\d{6}$/.test(code)) return false;
-    return TOTP.verifyTOTP(settings.totpSecret, code);
-  }
-  if (!pending.challenge || typeof response.id !== 'string') return false;
+  if (!pending || !settings.totpEnabled || !settings.totpSecret || typeof data.code !== 'string' || !/^\d{6}$/.test(data.code)) return false;
+  return TOTP.verifyTOTP(settings.totpSecret, data.code);
+}
+
+/** Passkeys only work on the domain they were made on. */
+export const hasPasskey = async (db: D1Database, url: URL) => (await list(db)).some((k) => k.rpID === url.hostname);
+
+/**
+ * Signing in with a passkey alone. The device checks a fingerprint, face or PIN itself (`userVerification`), so it
+ * stands for both steps. Anyone can ask for these options, so they do not name the registered keys.
+ */
+export async function beginPasskeyLogin(db: D1Database, url: URL, username: string) {
+  const options = await generateAuthenticationOptions({ rpID: url.hostname, userVerification: 'required' });
+  return { token: await issue(db, { kind: 'passkey', origin: url.origin, username, challenge: options.challenge }), options };
+}
+
+export async function verifyPasskeyLogin(db: D1Database, url: URL, username: string, data: { token: string; response?: AuthenticationResponseJSON }) {
+  const { token, response } = data;
+  const pending = await consume(db, token, 'passkey', url, username);
+  if (!pending?.challenge || typeof response?.id !== 'string') return false;
   const key = (await list(db)).find(k => k.id === response.id && k.rpID === url.hostname);
   if (!key) return false;
   const result = await verifyAuthenticationResponse({

@@ -159,11 +159,11 @@ export const NOT_A_LOGIN = { type: 'search', autoComplete: 'off', 'data-bwignore
 /**
  * The signed-in person's own password. A plain password field on purpose: Kumo's SensitiveInput turns into a text field
  * and then a read-only one, which password managers cannot fill. The hidden username tells them which login to offer.
+ * Keep it out of dialogs: Bitwarden did not offer the password there.
  */
 export function CurrentPassword({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
-    // Kumo's dialogs lack aria-modal, and without it Bitwarden puts its menu outside the dialog, where it cannot be used.
-    <div className="relative" ref={(el) => el?.closest('[role="dialog"]')?.setAttribute('aria-modal', 'true')}>
+    <div className="relative">
       <input type="text" name="username" autoComplete="username" readOnly value={boot.me?.name ?? ''} tabIndex={-1} aria-hidden="true" className="sr-only" />
       <Input required type="password" name="password" dir="ltr" autoComplete="current-password" label={label} value={value} onChange={(e) => onChange(e.target.value)} />
     </div>

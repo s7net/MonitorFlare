@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Banner, Button, Input, LayerDialog, Loader, Tooltip } from '@cloudflare/kumo';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Banner, Button, Input, Loader, Tooltip } from '@cloudflare/kumo';
 import { KeyIcon, PencilSimpleIcon, PlusIcon, TrashIcon, UserIcon } from '@phosphor-icons/react';
 import { api, errorMessage, type Role } from '../api';
 import { timeAgo } from '../components/common';
-import { ConfirmButton, CurrentPassword, NOT_A_LOGIN, PageHeader, useToast } from './ui';
+import { ConfirmButton, CurrentPassword, NOT_A_LOGIN, PageHeader, Section, useToast } from './ui';
 import { confirmDelete, t } from '../i18n';
 
 interface Account { id: string; username: string; role: Role; lastLoginAt?: string; hasPassword: boolean; linkExpiresAt?: number }
@@ -37,8 +37,11 @@ function RolePicker({ value, onChange }: { value: Role; onChange: (role: Role) =
 
 type Task = { kind: 'add' } | { kind: 'role' | 'link'; account: Account };
 
-/** Adds an admin, changes a role or makes a new link. The first and last end by showing the link, once. */
-function AccountDialog({ task, onClose, onChanged }: { task: Task; onClose: () => void; onChanged: () => void }) {
+/**
+ * Adds an admin, changes a role or makes a new link. The first and last end by showing the link, once.
+ * Takes the page's place and is not a dialog, because Bitwarden does not offer the password inside Kumo's dialogs.
+ */
+function AccountForm({ task, onClose, onChanged }: { task: Task; onClose: () => void; onChanged: () => void }) {
   const toast = useToast();
   const account = task.kind === 'add' ? undefined : task.account;
   const [username, setUsername] = useState(account?.username ?? '');
@@ -48,6 +51,10 @@ function AccountDialog({ task, onClose, onChanged }: { task: Task; onClose: () =
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  // The button that opened this is gone, so the keyboard and screen readers continue here.
+  const heading = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (task.kind !== 'add' || link) heading.current?.focus(); }, [task.kind, link]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -79,42 +86,39 @@ function AccountDialog({ task, onClose, onChanged }: { task: Task; onClose: () =
 
   const linkName = t(account?.hasPassword ? 'Reset password' : 'New password link');
   const name = <bdi dir="ltr">{username.trim().toLowerCase()}</bdi>;
+  const title = link ? t('Send this link') : task.kind === 'add' ? t('Add admin') : task.kind === 'link' ? linkName : t('Access level');
   return (
-    <LayerDialog.Root open onOpenChange={(o) => !o && !busy && onClose()}>
-      <LayerDialog.Content>
-        <LayerDialog.Title>
-          {link ? t('Send this link') : task.kind === 'add' ? t('Add admin') : <>{task.kind === 'link' ? linkName : t('Access level')}: {name}</>}
-        </LayerDialog.Title>
-        <LayerDialog.Body>
-          {link ? (
-            <div className="grid gap-4">
-              <p className="text-sm">{t('Send it to')} <strong className="font-medium">{name}</strong>. {t('They choose their own password with it.')}</p>
-              <Input readOnly dir="ltr" aria-label={t('Password link')} value={link} onFocus={(e) => e.currentTarget.select()} />
-              <Banner size="sm" description={t('It works once and for one hour. It is not shown again, so copy it now.')} />
-            </div>
-          ) : (
-            <form id="account-form" onSubmit={submit} className="grid gap-6">
-              {error && <Banner variant="error" size="sm" description={error} />}
-              {task.kind === 'add' && (
-                <Input required autoFocus dir="ltr" label={t('Username')} {...NOT_A_LOGIN} autoCapitalize="none" spellCheck={false} maxLength={32} placeholder="sara"
-                  value={username} onChange={(e) => setUsername(e.target.value)} description={t('They choose the password themselves.')} />
-              )}
-              {task.kind === 'link' && account!.hasPassword && <p className="text-sm text-kumo-subtle">{t('Their current password keeps working until they choose a new one. Any earlier link stops working now.')}</p>}
-              {task.kind !== 'link' && <RolePicker value={role} onChange={setRole} />}
-              <CurrentPassword label={t('Your current password')} value={password} onChange={setPassword} />
-            </form>
-          )}
-        </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel={link ? t('Close') : t('Cancel')}>
-          {/* The dialog needs exactly one action at every step. */}
-          {link ? <LayerDialog.Action onClick={copy}>{copied ? t('Link copied') : t('Copy link')}</LayerDialog.Action> : (
-            <LayerDialog.Action type="submit" form="account-form" loading={busy} disabled={!password || !username.trim() || (task.kind === 'role' && role === account?.role)}>
-              {task.kind === 'role' ? t('Save changes') : t('Create link')}
-            </LayerDialog.Action>
-          )}
-        </LayerDialog.Actions>
-      </LayerDialog.Content>
-    </LayerDialog.Root>
+    <div ref={heading} tabIndex={-1} className="max-w-2xl outline-none">
+      {link ? (
+        <Section title={title} description={<>{t('Send it to')} <strong className="font-medium text-kumo-default">{name}</strong>. {t('They choose their own password with it.')}</>}
+          footer={<>
+            <Button onClick={onClose}>{t('Close')}</Button>
+            <Button variant="primary" onClick={copy}>{copied ? t('Link copied') : t('Copy link')}</Button>
+          </>}>
+          <Input readOnly dir="ltr" aria-label={t('Password link')} value={link} onFocus={(e) => e.currentTarget.select()} />
+          <Banner size="sm" description={t('It works once and for one hour. It is not shown again, so copy it now.')} />
+        </Section>
+      ) : (
+        <form onSubmit={submit}>
+          <Section title={title} description={account && name}
+            footer={<>
+              <Button type="button" disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
+              <Button type="submit" variant="primary" loading={busy} disabled={!password || !username.trim() || (task.kind === 'role' && role === account?.role)}>
+                {task.kind === 'role' ? t('Save changes') : t('Create link')}
+              </Button>
+            </>}>
+            {error && <Banner variant="error" size="sm" description={error} />}
+            {task.kind === 'add' && (
+              <Input required autoFocus dir="ltr" label={t('Username')} {...NOT_A_LOGIN} autoCapitalize="none" spellCheck={false} maxLength={32} placeholder="sara"
+                value={username} onChange={(e) => setUsername(e.target.value)} description={t('They choose the password themselves.')} />
+            )}
+            {task.kind === 'link' && account!.hasPassword && <p className="text-sm text-kumo-subtle">{t('Their current password keeps working until they choose a new one. Any earlier link stops working now.')}</p>}
+            {task.kind !== 'link' && <RolePicker value={role} onChange={setRole} />}
+            <CurrentPassword label={t('Your current password')} value={password} onChange={setPassword} />
+          </Section>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -146,8 +150,9 @@ export function AccountsSection() {
   return (
     <>
       <PageHeader title={t('Admins')} description={t('Let other people into the panel, each with their own username and access level.')}
-        action={<Button variant="primary" icon={<PlusIcon />} disabled={!data} onClick={() => setTask({ kind: 'add' })}>{t('Add admin')}</Button>} />
-      {error ? <Banner variant="error" description={t(error)} /> : !data ? <div className="flex justify-center py-20"><Loader /></div> : (
+        action={!task && <Button variant="primary" icon={<PlusIcon />} disabled={!data} onClick={() => setTask({ kind: 'add' })}>{t('Add admin')}</Button>} />
+      {task ? <AccountForm task={task} onClose={() => setTask(undefined)} onChanged={() => void load()} />
+        : error ? <Banner variant="error" description={t(error)} /> : !data ? <div className="flex justify-center py-20"><Loader /></div> : (
         <div className="grid gap-4">
           <ul dir="ltr" className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
             <li className="flex items-center gap-4 px-4 py-4 sm:px-5">
@@ -179,7 +184,6 @@ export function AccountsSection() {
           <p className="text-sm text-kumo-subtle">{t('Backup, updates, security and this page always stay with the owner.')}</p>
         </div>
       )}
-      {task && <AccountDialog task={task} onClose={() => setTask(undefined)} onChanged={() => void load()} />}
     </>
   );
 }

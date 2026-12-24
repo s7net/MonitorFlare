@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Banner, Button, Input, LayerDialog, Text } from '@cloudflare/kumo';
+import { Banner, Button, Input, Text } from '@cloudflare/kumo';
 import { KeyIcon } from '@phosphor-icons/react';
 import { browserSupportsWebAuthn, startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 import { api, errorMessage } from '../api';
@@ -61,7 +61,26 @@ export function Passkeys({ totp }: { totp: boolean }) {
     }
   }
 
-  return <>
+  // In the page and not in a dialog, because Bitwarden does not offer the password inside Kumo's dialogs.
+  if (action) return (
+    <form onSubmit={submit}>
+      <Section title={adding ? t('Add passkey') : t('Remove passkey')}
+        description={action === 'add' ? t('Confirm your password, then follow the prompt on your device.') :
+          `${isFa ? `«\u2068${action.name}\u2069» از این حساب حذف شود؟` : `Remove “${action.name}” from this account?`} ${keys.length === 1 && !totp ? t('Sign-in will require only your password.') : ''}`}
+        footer={<>
+          <Button type="button" disabled={busy} onClick={() => open(null)}>{t('Cancel')}</Button>
+          <Button type="submit" variant={adding ? 'primary' : 'destructive'} loading={busy} disabled={!password || (adding && !name.trim())}>
+            {adding ? t('Continue') : t('Remove passkey')}
+          </Button>
+        </>}>
+        {error && <Banner variant="error" description={t(error)} />}
+        {adding && <Input autoFocus label={t('Passkey name')} {...NOT_A_LOGIN} placeholder={t('My laptop')} maxLength={64} required value={name} onChange={e => setName(e.target.value)} />}
+        <CurrentPassword label={t('Current password')} value={password} onChange={setPassword} />
+      </Section>
+    </form>
+  );
+
+  return (
     <Section title={t('Passkeys')} description={t('Verify with a passkey after entering your password.')}
       footer={<Button variant="primary" icon={<KeyIcon />} disabled={!supported || loadError} onClick={() => open('add')}>{t('Add passkey')}</Button>}>
       <Text size="sm" variant="secondary">
@@ -77,27 +96,5 @@ export function Passkeys({ totp }: { totp: boolean }) {
         <Button size="sm" variant="secondary-destructive" onClick={() => open(key)}>{t('Remove')}</Button>
       </div>)}
     </Section>
-    <LayerDialog.Root open={!!action} onOpenChange={v => !v && !busy && open(null)}>
-      <LayerDialog.Content size="sm">
-        <LayerDialog.Title>{adding ? t('Add passkey') : t('Remove passkey')}</LayerDialog.Title>
-        <LayerDialog.Description>
-          {adding ? t('Confirm your password, then follow the prompt on your device.') :
-            action && `${isFa ? `«\u2068${action.name}\u2069» از این حساب حذف شود؟` : `Remove “${action.name}” from this account?`} ${keys.length === 1 && !totp ? t('Sign-in will require only your password.') : ''}`}
-        </LayerDialog.Description>
-        <LayerDialog.Body>
-          <form id="passkey-form" className="grid gap-4" onSubmit={submit}>
-            {error && <Banner variant="error" description={error} />}
-            {adding && <Input label={t('Passkey name')} {...NOT_A_LOGIN} placeholder={t('My laptop')} maxLength={64} required value={name} onChange={e => setName(e.target.value)} />}
-            <CurrentPassword label={t('Current password')} value={password} onChange={setPassword} />
-          </form>
-        </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel={t('Cancel')}>
-          <LayerDialog.Action type="submit" form="passkey-form" variant={adding ? 'primary' : 'destructive'}
-            loading={busy} disabled={!password || (adding && !name.trim())}>
-            {adding ? t('Continue') : t('Remove passkey')}
-          </LayerDialog.Action>
-        </LayerDialog.Actions>
-      </LayerDialog.Content>
-    </LayerDialog.Root>
-  </>;
+  );
 }

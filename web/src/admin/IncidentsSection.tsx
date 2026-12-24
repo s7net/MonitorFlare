@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { Banner, Button, Empty, Input, InputArea, LayerDialog, Loader, Select, Switch, Text } from '@cloudflare/kumo';
-import { ArchiveIcon, ArrowRightIcon, CaretDownIcon, CheckIcon, MegaphoneIcon, PlusIcon, PushPinIcon, XIcon } from '@phosphor-icons/react';
+import { ArchiveIcon, ArrowRightIcon, CaretDownIcon, CheckIcon, MegaphoneIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, XIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Incident, IncidentStage, IncidentUpdate, Service } from '../types';
-import { AffectedList, STAGES, StageBadge, Timeline } from '../components/Incidents';
+import { AffectedList, STAGES, StageBadge } from '../components/Incidents';
 import { Pager, formatTime, usePage } from '../components/common';
 import { num } from '../format';
-import { ConfirmButton, PageHeader, useToast } from './ui';
+import { ConfirmButton, FormRow, PageHeader, useToast } from './ui';
 import { t, tItems, confirmDelete, isFa } from '../i18n';
 
 const SEVERITY = { info: 'Info', warning: 'Warning', critical: t('Critical outage') };
@@ -177,72 +177,114 @@ function IncidentDialog({
   );
 }
 
-function UpdateDialog({ incident, onClose, onSaved }: { incident: Incident | null; onClose: () => void; onSaved: () => void }) {
+/** Posting an update, or correcting one already on the timeline. A page of its own, laid out like the service form. */
+function UpdateForm({ incident, onClose, onSaved }: { incident: Incident; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
-  const [stage, setStage] = useState<IncidentStage>('investigating');
+  const top = useRef<HTMLFormElement>(null);
+  // The update being corrected; null posts a new one.
+  const [editing, setEditing] = useState<IncidentUpdate | null>(null);
+  const [stage, setStage] = useState<IncidentStage>(incident.status);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  // The update being corrected; null posts a new one.
-  const [editing, setEditing] = useState<IncidentUpdate | null>(null);
+  useLayoutEffect(() => { top.current?.closest('.overflow-y-auto')?.scrollTo(0, 0); }, [editing]);
 
-  const reset = () => {
-    setEditing(null);
-    if (incident) setStage(incident.status);
-    setMessage('');
+  const pick = (u: IncidentUpdate | null) => {
+    setEditing(u);
+    setStage(u?.status ?? incident.status);
+    setMessage(u?.message ?? '');
     setError('');
   };
-  useEffect(() => { if (incident) reset(); }, [incident]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!incident) return;
     setSaving(true);
     setError('');
     try {
-      if (editing) {
-        await api(`/api/incidents/${incident.id}/updates/${editing.id}`, { method: 'PUT', json: { status: stage, message: message.trim() } });
-        toast.success(t('Update edited'));
-        onSaved();
-        onClose();
-        return;
-      }
-      await api(`/api/incidents/${incident.id}/updates`, { method: 'POST', json: { status: stage, message: message.trim() } });
-      toast.success(isFa ? `«${incident.title}»: ${t(STAGES[stage].label)}` : `${incident.title} marked ${STAGES[stage].label.toLowerCase()}`);
+      await api(`/api/incidents/${incident.id}/updates${editing ? `/${editing.id}` : ''}`, { method: editing ? 'PUT' : 'POST', json: { status: stage, message: message.trim() } });
+      toast.success(editing ? t('Update edited') : isFa ? `«${incident.title}»: ${t(STAGES[stage].label)}` : `${incident.title} marked ${STAGES[stage].label.toLowerCase()}`);
       onSaved();
       onClose();
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
       setSaving(false);
     }
   };
 
+  // The timeline as it will be: the last cell is the new update, or the edited one takes its new color.
+  const cells = [...incident.updates.map((u) => ({ id: u.id, stage: u.id === editing?.id ? stage : u.status, on: u.id === editing?.id })),
+    ...(editing ? [] : [{ id: 'new', stage, on: true }])].slice(-30);
+
   return (
-    <LayerDialog.Root open={Boolean(incident)} onOpenChange={(o) => !o && !saving && onClose()}>
-      <LayerDialog.Content>
-        <LayerDialog.Title>{t(editing ? 'Edit update' : 'Post update')}</LayerDialog.Title>
-        <LayerDialog.Description>{incident?.title}</LayerDialog.Description>
-        <LayerDialog.Body>
-          <form id="update-form" onSubmit={submit} className="grid gap-4">
-            {error && <Banner variant="error" size="sm" description={error} />}
-            {editing && <div className="flex items-center justify-between gap-3 rounded-lg bg-kumo-fill/50 px-3 py-2 text-sm">
-              <span>{t('Editing an earlier update')}</span>
-              <button type="button" onClick={reset} className="cursor-pointer font-medium underline-offset-4 hover:underline">{t('Cancel')}</button>
-            </div>}
-            <StageSelect value={stage} onChange={setStage} />
-            <InputArea label={t('What changed')} required autoResize minRows={3} maxRows={10} value={message} onChange={(e) => setMessage(e.target.value)} />
-          </form>
-          {incident && <div className="mt-6 grid gap-3 border-t border-kumo-line pt-4">
-            <Text bold>{t('Timeline')}</Text>
-            <Timeline compact updates={incident.updates} onEdit={(u) => { setEditing(u); setStage(u.status); setMessage(u.message); setError(''); }} />
-          </div>}
-        </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel={t('Cancel')}>
-          <LayerDialog.Action type="submit" form="update-form" loading={saving}>{t(editing ? 'Save changes' : 'Post update')}</LayerDialog.Action>
-        </LayerDialog.Actions>
-      </LayerDialog.Content>
-    </LayerDialog.Root>
+    <form ref={top} onSubmit={submit} className="grid gap-6">
+      <div className="grid justify-items-start gap-4">
+        <Button type="button" icon={<ArrowRightIcon className="ltr:-scale-x-100" />} disabled={saving} onClick={onClose}>{t('Back to announcements')}</Button>
+        <div className="grid min-w-0 gap-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight">{t(editing ? 'Edit update' : 'Post update')}</h1>
+          <p dir="auto" className="text-sm break-words text-kumo-subtle">{incident.title}</p>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend className="mb-3 text-sm font-medium">{t('Status')}</legend>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {(Object.keys(STAGES) as IncidentStage[]).map((s) => (
+            <label key={s} className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-kumo-line bg-kumo-base px-4 py-3.5 text-sm font-medium transition-colors hover:bg-kumo-fill/50 has-checked:border-kumo-contrast has-checked:bg-kumo-contrast has-checked:text-kumo-inverse has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-kumo-brand">
+              <input type="radio" name="stage" className="sr-only" checked={stage === s} onChange={() => setStage(s)} />
+              <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${STAGES[s].dot}`} />{t(STAGES[s].label)}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
+          <FormRow title={t('What changed')} hint={t('Visitors read this on the status page.')}>
+            <InputArea aria-label={t('What changed')} required autoResize minRows={6} maxRows={16} value={message} onChange={(e) => setMessage(e.target.value)} />
+          </FormRow>
+          <FormRow title={t('Timeline')} hint={t('Choose an earlier update to correct it.')}>
+            {editing && <Button type="button" size="sm" className="w-fit" icon={<PlusIcon />} onClick={() => pick(null)}>{t('Post a new update instead')}</Button>}
+            <ol className="-mx-3 grid gap-1">
+              {[...incident.updates].reverse().map((u) => (
+                <li key={u.id}>
+                  <button type="button" aria-pressed={editing?.id === u.id} onClick={() => pick(u)}
+                    className="group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 rounded-lg px-3 py-3 text-start transition-colors hover:bg-kumo-fill/50 focus-visible:outline-2 aria-pressed:bg-kumo-fill">
+                    <span aria-hidden className={`mt-1.5 size-2 rounded-full ${STAGES[u.status].dot}`} />
+                    <span className="grid min-w-0 gap-1">
+                      <span className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{t(STAGES[u.status].label)}
+                        <span className="text-xs font-normal text-kumo-subtle">{formatTime(u.createdAt)}</span></span>
+                      <span dir="auto" className="line-clamp-2 text-[13px] leading-6 break-words text-kumo-subtle">{u.message}</span>
+                    </span>
+                    <PencilSimpleIcon size={16} aria-label={t('Edit')} className="mt-0.5 text-kumo-subtle group-hover:text-kumo-default" />
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </FormRow>
+        </div>
+
+        {/* The update as visitors will read it. */}
+        <div className="grid gap-6 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 text-white [color-scheme:dark] xl:sticky xl:top-20">
+          <div aria-hidden dir="ltr" className="flex h-14 gap-[3px]">
+            {Array.from({ length: 30 - cells.length }, (_, i) => <span key={i} className="flex-1 rounded-[2px] bg-white/10" />)}
+            {cells.map((c) => <span key={c.id} className={`flex-1 rounded-[2px] transition-colors duration-300 ${STAGES[c.stage].dot} ${c.on ? '' : 'opacity-35'}`} />)}
+          </div>
+          <div className="grid gap-3">
+            <p className="flex items-center gap-2.5 text-xl font-medium"><span aria-hidden className={`size-2.5 shrink-0 rounded-full ${STAGES[stage].dot}`} />{t(STAGES[stage].label)}</p>
+            <p dir="auto" className={`max-h-80 overflow-y-auto text-sm leading-7 break-words whitespace-pre-wrap ${message.trim() ? 'text-white/85' : 'text-white/40'}`}>{message.trim() || t('Your text shows here as you write.')}</p>
+            <p className="text-xs text-white/60">{editing ? formatTime(editing.createdAt) : t('Now')}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-8 grid gap-3 border-t border-kumo-line bg-kumo-base/90 px-4 py-3 backdrop-blur-md md:-mx-8 md:-mb-10 md:px-8">
+        {error && <Banner variant="error" size="sm" description={t(error)} />}
+        <div className="flex justify-end gap-2">
+          <Button type="button" disabled={saving} onClick={onClose}>{t('Cancel')}</Button>
+          <Button type="submit" variant="primary" loading={saving} disabled={!message.trim()}>{t(editing ? 'Save changes' : 'Post update')}</Button>
+        </div>
+      </div>
+    </form>
   );
 }
 
@@ -285,6 +327,8 @@ export function IncidentsSection() {
       toast.error(t('Delete failed'), errorMessage(err));
     }
   };
+
+  if (updating) return <UpdateForm incident={updating} onClose={() => setUpdating(null)} onSaved={load} />;
 
   return (
     <>
@@ -356,7 +400,6 @@ export function IncidentsSection() {
       )}
       <Pager page={paged.page} pages={paged.pages} onPage={paged.setPage} />
       <IncidentDialog open={open} incident={editing} onClose={() => setOpen(false)} onSaved={load} />
-      <UpdateDialog incident={updating} onClose={() => setUpdating(null)} onSaved={load} />
     </>
   );
 }

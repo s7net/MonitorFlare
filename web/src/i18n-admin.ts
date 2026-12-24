@@ -320,4 +320,8 @@ export const FA_ADMIN: Record<string, string> = {
   'Some Globalping checks are not running': 'بعضی چک‌های Globalping انجام نمی‌شوند',
   'Globalping will soon need a token': 'Globalping به‌زودی توکن لازم دارد',
   'From 22 February 2027 Globalping refuses addresses with a path without a token, and those services would stop being checked.': 'از ۳ اسفند ۱۴۰۵ Globalping آدرس‌های دارای مسیر را بدون توکن رد می‌کند و آن سرویس‌ها دیگر چک نمی‌شوند.',
+  'Visitors read this on the status page.': 'بازدیدکننده‌ها همین متن را در صفحه‌ی وضعیت می‌خوانند.',
+  'Choose an earlier update to correct it.': 'برای اصلاح، روی یکی از موارد قبلی بزنید.',
+  'Post a new update instead': 'به‌جایش مورد جدید ثبت شود',
+  'Your text shows here as you write.': 'متنی که می‌نویسید همین‌جا دیده می‌شود.',
 };

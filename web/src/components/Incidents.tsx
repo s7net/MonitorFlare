@@ -64,27 +64,12 @@ export function IncidentCard({ incident }: { incident: Incident }) {
 }
 
 /** Status updates, newest first: stage on the side, then the message and when it was posted. */
-export function Timeline({ updates, compact = false, onEdit }: { updates: IncidentUpdate[]; compact?: boolean; onEdit?: (u: IncidentUpdate) => void }) {
+export function Timeline({ updates }: { updates: IncidentUpdate[] }) {
   const items = [...updates].reverse();
   const posted = (u: IncidentUpdate) => (
     <p className="flex flex-wrap items-center gap-x-2 text-xs text-kumo-subtle">
       <span>{t('Posted')} <time dateTime={u.createdAt}>{timeAgo(u.createdAt)}</time> · {formatTime(u.createdAt)}</span>
-      {onEdit && <button type="button" onClick={() => onEdit(u)} className="cursor-pointer font-medium text-kumo-default underline-offset-4 hover:underline">{t('Edit')}</button>}
     </p>
-  );
-  if (compact) return (
-    <ol className="divide-y divide-kumo-line">
-      {items.map((u) => (
-        <li key={u.id} className="grid gap-1 py-4 first:pt-0 last:pb-0">
-          <p className={`flex items-center gap-2 text-sm font-semibold ${STAGES[u.status].text}`}>
-            <span aria-hidden className={`size-2 shrink-0 rounded-full ${STAGES[u.status].dot}`} />
-            {t(STAGES[u.status].label)}
-          </p>
-          <p dir="auto" className="whitespace-pre-wrap text-sm leading-6 text-kumo-default">{u.message}</p>
-          {posted(u)}
-        </li>
-      ))}
-    </ol>
   );
   // A vertical line joins the updates, newest on top and marked as the latest.
   return (

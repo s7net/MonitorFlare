@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type DependencyList, type ReactNode, type RefObject } from 'react';
 import { t } from '../i18n';
-import { Button, LayerCard, LayerDialog, Text, useKumoToastManager, Tooltip } from '@cloudflare/kumo';
+import { boot } from '../api';
+import { Input, Button, LayerCard, LayerDialog, Text, useKumoToastManager, Tooltip } from '@cloudflare/kumo';
 
 /** Stable across renders: useKumoToastManager() returns a new object each render, which would retrigger effects. */
 export function useToast() {
@@ -148,3 +149,19 @@ export const toInt = (value: string, fallback: number) => {
   const n = parseInt(value, 10);
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
+
+/** For fields next to a password that are not the signed-in person's: password managers would put their username there. */
+export const NOT_A_LOGIN = { autoComplete: 'off', 'data-bwignore': 'true', 'data-1p-ignore': 'true', 'data-lpignore': 'true' };
+
+/**
+ * The signed-in person's own password. A plain password field on purpose: Kumo's SensitiveInput turns into a text field
+ * and then a read-only one, which password managers cannot fill. The hidden username tells them which login to offer.
+ */
+export function CurrentPassword({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="relative">
+      <input type="text" name="username" autoComplete="username" readOnly value={boot.me?.name ?? ''} tabIndex={-1} aria-hidden="true" className="sr-only" />
+      <Input required type="password" name="password" dir="ltr" autoComplete="current-password" label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}

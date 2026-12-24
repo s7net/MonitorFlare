@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Banner, Button, Input, LayerDialog, Loader, SensitiveInput, Tooltip } from '@cloudflare/kumo';
+import { Banner, Button, Input, LayerDialog, Loader, Tooltip } from '@cloudflare/kumo';
 import { KeyIcon, LinkIcon, PencilSimpleIcon, PlusIcon, TrashIcon, UserIcon } from '@phosphor-icons/react';
 import { api, errorMessage, type Role } from '../api';
 import { timeAgo } from '../components/common';
-import { ConfirmButton, PageHeader, useToast } from './ui';
+import { ConfirmButton, CurrentPassword, NOT_A_LOGIN, PageHeader, useToast } from './ui';
 import { confirmDelete, t } from '../i18n';
 
 interface Account { id: string; username: string; role: Role; lastLoginAt?: string; hasPassword: boolean; linkExpiresAt?: number }
@@ -95,12 +95,12 @@ function AccountDialog({ task, onClose, onChanged }: { task: Task; onClose: () =
             <form id="account-form" onSubmit={submit} className="grid gap-6">
               {error && <Banner variant="error" size="sm" description={error} />}
               {task.kind === 'add' && (
-                <Input required autoFocus dir="ltr" label={t('Username')} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={32} placeholder="sara"
+                <Input required autoFocus dir="ltr" label={t('Username')} {...NOT_A_LOGIN} autoCapitalize="none" spellCheck={false} maxLength={32} placeholder="sara"
                   value={username} onChange={(e) => setUsername(e.target.value)} description={t('They choose the password themselves.')} />
               )}
               {task.kind === 'link' && <p className="text-sm text-kumo-subtle">{t('Their current password keeps working until they choose a new one. Any earlier link stops working now.')}</p>}
               {task.kind !== 'link' && <RolePicker value={role} onChange={setRole} />}
-              <SensitiveInput required label={t('Your current password')} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <CurrentPassword label={t('Your current password')} value={password} onChange={setPassword} />
             </form>
           )}
         </LayerDialog.Body>

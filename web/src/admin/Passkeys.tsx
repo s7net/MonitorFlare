@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Banner, Button, Input, LayerDialog, SensitiveInput, Text } from '@cloudflare/kumo';
+import { Banner, Button, Input, LayerDialog, Text } from '@cloudflare/kumo';
 import { KeyIcon } from '@phosphor-icons/react';
 import { browserSupportsWebAuthn, startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 import { api, errorMessage } from '../api';
-import { Section, useToast } from './ui';
+import { CurrentPassword, NOT_A_LOGIN, Section, useToast } from './ui';
 import { t, isFa } from '../i18n';
 
 interface Passkey { id: string; name: string; rpID: string; createdAt: string }
@@ -87,8 +87,8 @@ export function Passkeys({ totp }: { totp: boolean }) {
         <LayerDialog.Body>
           <form id="passkey-form" className="grid gap-4" onSubmit={submit}>
             {error && <Banner variant="error" description={error} />}
-            {adding && <Input label={t('Passkey name')} placeholder={t('My laptop')} maxLength={64} required value={name} onChange={e => setName(e.target.value)} />}
-            <SensitiveInput label={t('Current password')} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} />
+            {adding && <Input label={t('Passkey name')} {...NOT_A_LOGIN} placeholder={t('My laptop')} maxLength={64} required value={name} onChange={e => setName(e.target.value)} />}
+            <CurrentPassword label={t('Current password')} value={password} onChange={setPassword} />
           </form>
         </LayerDialog.Body>
         <LayerDialog.Actions dismissLabel={t('Cancel')}>

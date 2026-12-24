@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { renderSVG } from 'uqr';
-import { Badge, Banner, Button, ClipboardText, Input, LayerDialog, SensitiveInput, Text } from '@cloudflare/kumo';
+import { Badge, Banner, Button, ClipboardText, Input, LayerDialog, Text } from '@cloudflare/kumo';
 import { ShieldCheckIcon } from '@phosphor-icons/react';
 import { api, errorMessage, setAuthCookie } from '../api';
 import { Passkeys } from './Passkeys';
 import type { SettingsProps } from './AdminApp';
-import { PageHeader, Section, useToast } from './ui';
+import { CurrentPassword, PageHeader, Section, useToast } from './ui';
 import { t } from '../i18n';
 
 interface Setup {
@@ -68,16 +68,20 @@ function PasswordSection() {
         }
       >
         {error && <Banner variant="error" size="sm" description={error} />}
-        <SensitiveInput label={t('Current password')} autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        <CurrentPassword label={t('Current password')} value={current} onChange={setCurrent} />
         <div className="grid items-start gap-4 md:grid-cols-2">
-          <SensitiveInput
+          <Input
+            type="password"
+            dir="ltr"
             label={t('New password')}
             autoComplete="new-password"
             value={next}
             onChange={(e) => setNext(e.target.value)}
             description={t('At least 8 characters.')}
           />
-          <SensitiveInput
+          <Input
+            type="password"
+            dir="ltr"
             label={t('Confirm new password')}
             autoComplete="new-password"
             value={confirm}

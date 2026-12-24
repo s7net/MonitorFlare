@@ -1,4 +1,6 @@
+import type { ComponentProps } from 'react';
 import { Input } from '@cloudflare/kumo';
+import { CaretDownIcon } from '@phosphor-icons/react';
 import { isFa } from '../i18n';
 import { num } from '../format';
 
@@ -74,7 +76,16 @@ if (check.jy !== 1405 || check.jm !== 10 || check.jd !== 2 || back.gy !== 2024 |
 const MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-const field = 'h-9 rounded-lg border border-kumo-line bg-kumo-control px-2 text-sm text-kumo-default focus:outline-2 focus:outline-kumo-focus';
+
+/** The browser puts its own arrow right against the border, so this one brings its own. */
+function Select(props: ComponentProps<'select'>) {
+  return (
+    <span className="relative inline-flex">
+      <select {...props} className="h-9 cursor-pointer appearance-none rounded-lg border border-kumo-line bg-kumo-control ps-3 pe-8 text-sm text-kumo-default focus:outline-2 focus:outline-kumo-focus" />
+      <CaretDownIcon size={12} aria-hidden className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-kumo-subtle" />
+    </span>
+  );
+}
 
 /**
  * A date and time field with the same value as <input type="datetime-local"> ("YYYY-MM-DDTHH:mm",
@@ -98,24 +109,24 @@ export function JalaliDateTime({ label, value, onChange, required }: { label: st
     <fieldset className="grid min-w-0 gap-1.5">
       <legend className="mb-1.5 text-sm font-medium">{label}</legend>
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="روز" className={field} value={jd} required={required} onChange={(e) => set(jy, jm, +e.target.value, hh, mm)}>
+        <Select aria-label="روز" value={jd} required={required} onChange={(e) => set(jy, jm, +e.target.value, hh, mm)}>
           {range(1, monthDays(jy, jm)).map((d) => <option key={d} value={d}>{num(d)}</option>)}
-        </select>
-        <select aria-label="ماه" className={field} value={jm} onChange={(e) => set(jy, +e.target.value, jd, hh, mm)}>
+        </Select>
+        <Select aria-label="ماه" value={jm} onChange={(e) => set(jy, +e.target.value, jd, hh, mm)}>
           {MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
-        </select>
-        <select aria-label="سال" className={field} value={jy} onChange={(e) => set(+e.target.value, jm, jd, hh, mm)}>
+        </Select>
+        <Select aria-label="سال" value={jy} onChange={(e) => set(+e.target.value, jm, jd, hh, mm)}>
           {range(Math.min(jy, thisYear - 1), Math.max(jy, thisYear + 2)).map((y) => <option key={y} value={y}>{num(y).replace(/٬|,/g, '')}</option>)}
-        </select>
+        </Select>
         <span className="text-sm text-kumo-subtle">ساعت</span>
         <span className="flex items-center gap-1" dir="ltr">
-          <select aria-label="ساعت" className={field} value={hh} onChange={(e) => set(jy, jm, jd, +e.target.value, mm)}>
+          <Select aria-label="ساعت" value={hh} onChange={(e) => set(jy, jm, jd, +e.target.value, mm)}>
             {range(0, 23).map((h) => <option key={h} value={h}>{num(h).padStart(2, '۰')}</option>)}
-          </select>
+          </Select>
           <span className="text-kumo-subtle">:</span>
-          <select aria-label="دقیقه" className={field} value={mm} onChange={(e) => set(jy, jm, jd, hh, +e.target.value)}>
+          <Select aria-label="دقیقه" value={mm} onChange={(e) => set(jy, jm, jd, hh, +e.target.value)}>
             {range(0, 59).map((x) => <option key={x} value={x}>{num(x).padStart(2, '۰')}</option>)}
-          </select>
+          </Select>
         </span>
       </div>
     </fieldset>

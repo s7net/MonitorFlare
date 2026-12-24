@@ -24,10 +24,14 @@ export function AccountMenu({ active, onSignOut }: { active: boolean; onSignOut:
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Popover.Trigger aria-label={`${t('Account')}: ${me.name}`}
-        className={`flex h-10 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border border-kumo-line bg-transparent ps-1 pe-3 text-kumo-default transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand max-sm:pe-1 ${active || open ? 'bg-kumo-fill' : ''}`}>
+        className={`flex h-10 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border border-kumo-line bg-transparent ps-1 pe-3 text-start text-kumo-default sm:min-w-40 transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand max-sm:pe-1 ${active || open ? 'bg-kumo-fill' : ''}`}>
         <Avatar name={me.name} src={me.avatar} className="size-8 bg-kumo-contrast text-sm text-kumo-inverse" />
-        <bdi className="max-w-36 truncate text-sm font-medium max-sm:hidden">{me.name}</bdi>
-        <CaretDownIcon size={12} aria-hidden className={`shrink-0 text-kumo-subtle transition-transform max-sm:hidden ${open ? 'rotate-180' : ''}`} />
+        {/* The level under it and a fixed smallest width keep the box in shape for a short name. */}
+        <span className="grid max-w-36 min-w-0 max-sm:hidden">
+          <span className="truncate text-[13px] leading-4 font-medium"><bdi>{me.name}</bdi></span>
+          <span className="truncate text-[11px] leading-4 text-kumo-subtle">{roleName(me.role)}</span>
+        </span>
+        <CaretDownIcon size={12} aria-hidden className={`ms-auto shrink-0 text-kumo-subtle transition-transform max-sm:hidden ${open ? 'rotate-180' : ''}`} />
       </Popover.Trigger>
       <Popover.Content align="end" className="w-64 p-0">
         <div className="flex items-center gap-3 border-b border-kumo-line p-4">

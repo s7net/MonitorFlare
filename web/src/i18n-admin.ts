@@ -324,4 +324,11 @@ export const FA_ADMIN: Record<string, string> = {
   'Choose an earlier update to correct it.': 'برای اصلاح، روی یکی از موارد قبلی بزنید.',
   'Post a new update instead': 'به‌جایش مورد جدید ثبت شود',
   'Your text shows here as you write.': 'متنی که می‌نویسید همین‌جا دیده می‌شود.',
+  'What to test': 'چه چیزی تست شود',
+  'Type an address and run a check. Nothing is saved and no alert is sent.': 'آدرس را بنویسید و چک را اجرا کنید. چیزی ذخیره نمی‌شود و هشداری هم نمی‌رود.',
+  'Checking…': 'در حال بررسی…',
+  'Where the check runs from, and how.': 'چک از کجا و چطور انجام شود.',
+  'What the answer must be for the test to pass.': 'جواب باید چه باشد تا تست قبول شود.',
+  'Tests of this visit': 'تست‌های همین نشست',
+  'Choose one to fill the form with it again.': 'روی هرکدام بزنید تا فرم دوباره با آن پر شود.',
 };

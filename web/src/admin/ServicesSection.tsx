@@ -95,7 +95,7 @@ const toForm = (s: Service): Form => ({
 });
 
 // The check types as cards, so the choice reads at a glance.
-const ENGINE_CARDS: { type: CheckType; icon: ReactNode; title: string; hint: string }[] = [
+export const ENGINE_CARDS: { type: CheckType; icon: ReactNode; title: string; hint: string }[] = [
   { type: 'direct', icon: <GlobeIcon size={20} />, title: t('Website or API'), hint: t('HTTP(S) request') },
   { type: 'tcp', icon: <PlugsConnectedIcon size={20} />, title: t('Server port'), hint: t('TCP port') },
   { type: 'dns', icon: <TreeStructureIcon size={20} />, title: t('Domain'), hint: t('DNS record') },

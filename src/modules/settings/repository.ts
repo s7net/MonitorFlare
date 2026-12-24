@@ -60,51 +60,53 @@ export const DEFAULT_SETTINGS: SystemSettings = {
 export class SettingsRepository {
   constructor(private db: Database) {}
 
+  /** Falls back to the defaults, so pages and checks keep working while D1 has a problem. */
   async getAllSettings(): Promise<SystemSettings> {
-    try {
-      const rows = await this.db.select().from(settings).where(and(
-        notLike(settings.key, 'passkey:%'), notLike(settings.key, 'second-step:%'), notLike(settings.key, 'cache:%'),
-        notLike(settings.key, 'login-fail:%'),
-      ));
-      const map = new Map(rows.map(r => [r.key, r.value]));
+    return this.readSettings().catch(() => DEFAULT_SETTINGS);
+  }
 
-      return {
-        brandName: map.get('brand_name') ?? DEFAULT_SETTINGS.brandName,
-        brandNameFa: map.get('brand_name_fa') || '',
-        brandLogoUrl: map.get('brand_logo_url') ?? DEFAULT_SETTINGS.brandLogoUrl,
-        faviconUrl: map.get('favicon_url') || '',
-        serviceAppearance: parseAppearance(map.get('service_appearance')),
-        brandColor: map.get('brand_color') ?? DEFAULT_SETTINGS.brandColor,
-        downTemplate: map.get('down_template') ?? DEFAULT_SETTINGS.downTemplate,
-        recoveryTemplate: map.get('recovery_template') ?? DEFAULT_SETTINGS.recoveryTemplate,
-        checkInterval: parseInt(map.get('check_interval') || '1', 10) || 1,
-        confirmDown: map.get('confirm_down') !== 'false',
-        workersPlan: map.get('workers_plan') === 'paid' ? 'paid' : 'free',
-        autoBackupTelegram: map.get('auto_backup_telegram') === 'true' || map.get('auto_backup_telegram') === '1',
-        autoBackupIntervalDays: parseFloat(map.get('auto_backup_interval_days') || '1'),
-        autoBackupBotToken: map.get('auto_backup_bot_token') || '',
-        autoBackupChatId: map.get('auto_backup_chat_id') || '',
-        lastBackupAt: map.get('last_backup_at') || null,
-        customCss: map.get('custom_css') || '',
-        customJs: map.get('custom_js') || '',
-        totpEnabled: map.get('totp_enabled') === 'true' || map.get('totp_enabled') === '1',
-        totpSecret: map.get('totp_secret') || '',
-        adminUsername: map.get('admin_username') || DEFAULT_SETTINGS.adminUsername,
-        adminPasswordHash: map.get('admin_password_hash') || '',
-        adminPanelPath: map.get('admin_panel_path') || DEFAULT_SETTINGS.adminPanelPath,
-        serviceGroups: parseStringList(map.get('service_groups')),
-        groupParents: parseParents(map.get('group_parents')),
-        serviceOrder: parseStringList(map.get('service_order')),
-        baseUrl: map.get('base_url') || DEFAULT_SETTINGS.baseUrl,
-        cfApiToken: map.get('cf_api_token') || '',
-        cfAccountId: map.get('cf_account_id') || '',
-        cfWorkerName: map.get('cf_worker_name') || '',
-        autoUpdateGithub: map.get('auto_update_github') === 'true',
-        reminderMinutes: parseInt(map.get('reminder_minutes') || '0', 10) || 0,
-      };
-    } catch {
-      return DEFAULT_SETTINGS;
-    }
+  /** Throws when D1 fails. Signing in needs this one: the defaults say two-step sign-in is off. */
+  async readSettings(): Promise<SystemSettings> {
+    const rows = await this.db.select().from(settings).where(and(
+      notLike(settings.key, 'passkey:%'), notLike(settings.key, 'second-step:%'), notLike(settings.key, 'cache:%'),
+      notLike(settings.key, 'login-fail:%'),
+    ));
+    const map = new Map(rows.map(r => [r.key, r.value]));
+
+    return {
+      brandName: map.get('brand_name') ?? DEFAULT_SETTINGS.brandName,
+      brandNameFa: map.get('brand_name_fa') || '',
+      brandLogoUrl: map.get('brand_logo_url') ?? DEFAULT_SETTINGS.brandLogoUrl,
+      faviconUrl: map.get('favicon_url') || '',
+      serviceAppearance: parseAppearance(map.get('service_appearance')),
+      brandColor: map.get('brand_color') ?? DEFAULT_SETTINGS.brandColor,
+      downTemplate: map.get('down_template') ?? DEFAULT_SETTINGS.downTemplate,
+      recoveryTemplate: map.get('recovery_template') ?? DEFAULT_SETTINGS.recoveryTemplate,
+      checkInterval: parseInt(map.get('check_interval') || '1', 10) || 1,
+      confirmDown: map.get('confirm_down') !== 'false',
+      workersPlan: map.get('workers_plan') === 'paid' ? 'paid' : 'free',
+      autoBackupTelegram: map.get('auto_backup_telegram') === 'true' || map.get('auto_backup_telegram') === '1',
+      autoBackupIntervalDays: parseFloat(map.get('auto_backup_interval_days') || '1'),
+      autoBackupBotToken: map.get('auto_backup_bot_token') || '',
+      autoBackupChatId: map.get('auto_backup_chat_id') || '',
+      lastBackupAt: map.get('last_backup_at') || null,
+      customCss: map.get('custom_css') || '',
+      customJs: map.get('custom_js') || '',
+      totpEnabled: map.get('totp_enabled') === 'true' || map.get('totp_enabled') === '1',
+      totpSecret: map.get('totp_secret') || '',
+      adminUsername: map.get('admin_username') || DEFAULT_SETTINGS.adminUsername,
+      adminPasswordHash: map.get('admin_password_hash') || '',
+      adminPanelPath: map.get('admin_panel_path') || DEFAULT_SETTINGS.adminPanelPath,
+      serviceGroups: parseStringList(map.get('service_groups')),
+      groupParents: parseParents(map.get('group_parents')),
+      serviceOrder: parseStringList(map.get('service_order')),
+      baseUrl: map.get('base_url') || DEFAULT_SETTINGS.baseUrl,
+      cfApiToken: map.get('cf_api_token') || '',
+      cfAccountId: map.get('cf_account_id') || '',
+      cfWorkerName: map.get('cf_worker_name') || '',
+      autoUpdateGithub: map.get('auto_update_github') === 'true',
+      reminderMinutes: parseInt(map.get('reminder_minutes') || '0', 10) || 0,
+    };
   }
 
   async updateSettings(newSettings: Partial<SystemSettings>): Promise<SystemSettings> {

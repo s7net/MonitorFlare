@@ -27,7 +27,8 @@ const HEAL = `addEventListener('load', async () => {
 
 // The UI is a React app (web/) embedded as strings; every page is the same shell with a boot payload.
 function shell(view: View, adminPath: string, title: string, id?: string) {
-  const boot = JSON.stringify({ view, adminPath, [view === 'incident' ? 'incidentId' : 'serviceId']: id, build: BUILD_ID }).replace(/</g, '\\u003c');
+  // The panel's address is only told to someone who already opened it.
+  const boot = JSON.stringify({ view, adminPath: view === 'admin' || view === 'login' ? adminPath : undefined, [view === 'incident' ? 'incidentId' : 'serviceId']: id, build: BUILD_ID }).replace(/</g, '\\u003c');
   const html = `<!doctype html>
 <html lang="en" dir="ltr">
 <head>
@@ -102,7 +103,7 @@ export const uiRoutes = new Elysia({ aot: false })
   .get('/incidents.rss', async ({ store, request }) => {
     const db = createDatabase((store as unknown as Env).DB);
     const settings = await new SettingsRepository(db).getAllSettings();
-    const incidents = await new IncidentsRepository(db).getAllIncidents();
+    const incidents = (await new IncidentsRepository(db).getAllIncidents()).filter(i => +i.startAt <= Date.now());
     return new Response(incidentsRss(settings.brandName || 'Status', settings.baseUrl || new URL(request.url).origin, incidents), {
       headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
     });

@@ -61,6 +61,7 @@ try {
     for (const stmt of sql.split(';')) if (stmt.trim()) await db.prepare(stmt).run();
   }
   await db.prepare("INSERT INTO settings VALUES ('status_language','fa')").run();
+  await db.prepare("INSERT INTO settings VALUES ('admin_panel_path','/hidden-panel')").run();
   await db.prepare("INSERT INTO services(id,name,url,created_at) VALUES ('s','Website','https://example.com',unixepoch())").run();
   await db.prepare(`INSERT INTO health_checks(id,service_id,status,response_time,timestamp)
     VALUES ('a','s','healthy',48,unixepoch()), ('b','s','unhealthy',0,unixepoch()-3600),
@@ -73,6 +74,11 @@ try {
     assert.equal(page.status, 200);
     assert.ok((await page.text()).includes('"view":"' + view + '"'));
   }
+  // The panel's address is not on public pages, only on its own.
+  for (const path of ['/', '/uptime', '/incidents', '/monitoring/s', '/incidents/' + crypto.randomUUID()]) {
+    assert.ok(!(await (await fetch(path)).text()).includes('hidden-panel'), path);
+  }
+  assert.ok((await (await fetch('/hidden-panel/login')).text()).includes('"adminPath":"/hidden-panel"'));
   assert.match(html, /lang="en" dir="ltr"/);
   assert.doesNotMatch(html, /vazirmatn/);
   const json = async (path, init) => {
@@ -295,6 +301,56 @@ try {
     assert.equal((await from('2001:db8:0:1::1')('/auth/login', good)).status, 200);
     assert.equal(await db.prepare("SELECT count(*) AS n FROM settings WHERE key GLOB 'login-fail:*'").first('n'), 0);
   }
+  {
+    // Visitors do not see the keyword or the expected DNS value in errors; the panel does.
+    const { service: { id } } = await post('/services', { name: 'Private', url: 'https://private.example', checkType: 'heartbeat', showUrl: true });
+    await db.batch(['Keyword "old "secret" word" not found in response body', 'TXT record does not match "secret" (got a, b)'].map((error, i) =>
+      db.prepare("INSERT INTO check_failures(service_id,timestamp,id,response_time,error) VALUES (?,unixepoch(),?,0,?)").bind(id, 'e' + i, error)));
+    const errors = async init => (await json('/services/' + id + '/checks', init)).failures.map(f => f.error).filter(e => !e.startsWith('Heartbeat')).sort();
+    assert.deepEqual(await errors(), ['Expected text not found in response body', 'TXT record does not match the expected value']);
+    assert.equal((await errors({ headers })).filter(e => e.includes('secret')).length, 2);
+    await json('/services/' + id, { method: 'DELETE', headers });
+    // A scheduled announcement is only in the panel until it starts.
+    const { incident } = await post('/incidents', { title: 'Planned work', message: 'x', isActive: true, startAt: new Date(Date.now() + 3600e3) });
+    const shown = async () => [(await json('/incidents')).length, (await (await fetch('/incidents.rss')).text()).includes('Planned work')];
+    assert.deepEqual(await shown(), [0, false]);
+    assert.equal((await json('/admin/incidents', { headers })).length, 1);
+    await json('/incidents/' + incident.id, { method: 'PUT', headers, body: JSON.stringify({ startAt: new Date() }) });
+    assert.deepEqual(await shown(), [1, true]);
+    await json('/incidents/' + incident.id, { method: 'DELETE', headers });
+  }
+  {
+    // A D1 error while signing in must never skip the second step. x-fail makes the n-th settings read fail.
+    const flaky = new Miniflare({ ...options, modules: [{ type: 'ESModule', path: 'main.js', contents: `import app from './app.js';
+      export default { fetch(request, env) {
+        const fail = Number(request.headers.get('x-fail')); let reads = 0;
+        const DB = new Proxy(env.DB, { get: (db, key) => key !== 'prepare' ? db[key].bind(db) : (sql) => {
+          if (/^select "key", "value" from "settings"/i.test(sql) && ++reads === fail) throw new Error('D1_ERROR');
+          return db.prepare(sql);
+        } });
+        return app.fetch(request, { ...env, DB });
+      } };` }, { type: 'ESModule', path: 'app.js', contents: script }] });
+    try {
+      const flakyDb = await flaky.getD1Database('DB');
+      await flakyDb.prepare('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)').run();
+      await flakyDb.prepare("INSERT INTO settings VALUES ('totp_enabled','true'), ('totp_secret','JBSWY3DPEHPK3PXP')").run();
+      const signIn = async fail => {
+        const res = await flaky.dispatchFetch('http://localhost/api/auth/login', { method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-fail': String(fail) }, body: JSON.stringify({ username: 'admin', password: 'local-test-only' }) });
+        return [res.status, await res.text()];
+      };
+      for (const fail of [1, 2]) {
+        const [status, body] = await signIn(fail);
+        assert.equal(status, 500, body);
+        assert.ok(!body.includes('"token"'));
+      }
+      const [status, body] = await signIn(0);
+      assert.equal(status, 200, body);
+      assert.ok(JSON.parse(body).requires2FA);
+    } finally {
+      await flaky.dispose();
+    }
+  }
   const historyPath = '/admin/monitoring/s/history/';
   assert.equal((await fetch('/api' + historyPath + 'all', { method: 'DELETE' })).status, 401);
   // The first request moved health_checks into check_slots and check_failures.
@@ -309,7 +365,7 @@ try {
     ]);
   }
   assert.equal((await json(historyPath + 'quota', { method: 'DELETE', headers })).removed, 2);
-  const checksOf = async id => json('/services/' + id + '/checks');
+  const checksOf = async id => json('/services/' + id + '/checks', { headers });
   const totalOf = history => history.slots.reduce((n, slot) => n + slot.total, 0);
   assert.equal((await checksOf('s')).failures[0].id, 'target');
   assert.equal(totalOf(await checksOf('s')), 4);
@@ -334,7 +390,12 @@ try {
   assert.ok(!(await json('/services?summary=1')).some(s => s.id === service.id));
   assert.equal((await json('/heartbeat/' + service.heartbeatToken)).paused, true);
   assert.equal(await historyCount(), beforePause);
+  // Visitors get nothing about a paused service.
+  const visible = async () => [(await fetch('/api/services/' + service.id + '/checks')).status, (await fetch('/api/services/' + service.id + '/hourly')).status,
+    (await json('/uptime?days=1')).rows.some(r => r.service === service.id)];
+  assert.deepEqual(await visible(), [404, 404, false]);
   await pause(false);
+  assert.deepEqual(await visible(), [200, 200, true]);
   assert.equal((await json('/services', { headers })).find(s => s.id === service.id).paused, false);
   assert.equal((await json('/services?summary=1')).find(s => s.id === service.id).displayUrl, undefined);
   assert.equal((await json('/services?summary=1')).find(s => s.id === 's').displayUrl, 'https://example.com');

@@ -18,7 +18,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     const authService = new AuthService(env);
     const settingsRepository = new SettingsRepository(db);
     // Load adminUsername and adminPasswordHash from DB (set during installation)
-    const settings = await settingsRepository.getAllSettings();
+    const settings = await settingsRepository.readSettings();
     authService.adminUsername = settings.adminUsername || 'admin';
     if (settings.adminPasswordHash) {
       authService.adminPasswordHash = settings.adminPasswordHash;
@@ -45,7 +45,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     const isPassValid = await authService.verifyPassword(password);
 
     if (isUserValid && isPassValid) {
-      const settings = await settingsRepository.getAllSettings();
+      const settings = await settingsRepository.readSettings();
       // The password is only known here, so this is where an old hash is replaced. A hash set as a
       // Worker secret stays the owner's; a failed write must not block signing in.
       if (settings.adminPasswordHash && isLegacyHash(settings.adminPasswordHash)) {
@@ -72,7 +72,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     const ip = headers['cf-connecting-ip'] || headers['x-forwarded-for'] || '127.0.0.1';
     if (!(await takeAttempt(env.DB, ip))) return ResponseHelper.error('Too many failed attempts. Try again later.', 429);
     const valid = await verifySecondStep(env.DB, new URL(request.url), authService.adminUsername,
-      await settingsRepository.getAllSettings(), (body || {}) as Parameters<typeof verifySecondStep>[4]);
+      await settingsRepository.readSettings(), (body || {}) as Parameters<typeof verifySecondStep>[4]);
     if (!valid) return ResponseHelper.error('Verification failed or expired. Sign in again.', 401);
     await clearAttempts(env.DB, ip);
     return { success: true, token: await authService.createToken(authService.adminUsername) };
@@ -134,7 +134,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     if (!isAdmin) return new Response('Unauthorized', { status: 401 });
 
     set.headers['Cache-Control'] = 'no-store';
-    const sysSettings = await settingsRepository.getAllSettings();
+    const sysSettings = await settingsRepository.readSettings();
     if (sysSettings.totpEnabled) return ResponseHelper.error('Turn off the authenticator first.', 409);
     // Always a new secret: one that was used before may be known elsewhere.
     const secret = TOTP.generateSecret(32);
@@ -156,7 +156,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
       return new Response(JSON.stringify({ success: false, error: 'Secret and verification code required' }), { status: 400 });
     }
 
-    if ((await settingsRepository.getAllSettings()).totpEnabled) return ResponseHelper.error('Turn off the authenticator first.', 409);
+    if ((await settingsRepository.readSettings()).totpEnabled) return ResponseHelper.error('Turn off the authenticator first.', 409);
 
     const isValid = await TOTP.verifyTOTP(secret, code);
     if (!isValid) {
@@ -176,7 +176,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     if (!isAdmin) return new Response('Unauthorized', { status: 401 });
 
     const { code } = (body || {}) as { code?: string };
-    const sysSettings = await settingsRepository.getAllSettings();
+    const sysSettings = await settingsRepository.readSettings();
 
     if (sysSettings.totpEnabled && (!sysSettings.totpSecret || !code)) return ResponseHelper.error('Authenticator code required.', 400);
     if (sysSettings.totpSecret && code) {

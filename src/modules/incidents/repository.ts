@@ -1,4 +1,4 @@
-import { eq, desc } from 'drizzle-orm';
+import { and, desc, eq, lte } from 'drizzle-orm';
 import type { Database } from '@/shared/database';
 import { incidents } from '@/shared/database/schema';
 import type { Incident, CreateIncidentDTO } from '@/shared/types';
@@ -39,11 +39,12 @@ export class IncidentsRepository {
     return row ? ({ ...row, isActive: Boolean(row.isActive) } as Incident) : null;
   }
 
+  /** Pinned ones that have started; scheduled ones stay hidden until then. */
   async getActiveIncidents(): Promise<Incident[]> {
     const rows = await this.db
       .select()
       .from(incidents)
-      .where(eq(incidents.isActive, true))
+      .where(and(eq(incidents.isActive, true), lte(incidents.startAt, new Date())))
       .orderBy(desc(incidents.createdAt));
 
     return rows.map(r => ({

@@ -1,5 +1,6 @@
 export interface Boot {
   view: 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'login' | 'admin';
+  /** Only on the panel and its sign-in page. */
   adminPath: string;
   serviceId?: string;
   incidentId?: string;

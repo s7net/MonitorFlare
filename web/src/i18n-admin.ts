@@ -137,7 +137,7 @@ export const FA_ADMIN: Record<string, string> = {
   'Install new releases automatically every hour': 'نصب خودکار نسخه‌های جدید هر ساعت', 'Save a Cloudflare API token below to enable updates.': 'برای فعال شدن به‌روزرسانی، توکن API کلادفلر را پایین ذخیره کنید.',
   'Save': 'ذخیره', 'Cancel': 'انصراف', 'Updates use the saved Worker secret CF_API_TOKEN. To replace it, edit the secret in Cloudflare.': 'به‌روزرسانی از secret ذخیره‌شده CF_API_TOKEN استفاده می‌کند. برای تغییر، secret را در Cloudflare ویرایش کنید.',
   'Install update': 'نصب به‌روزرسانی', 'Update now': 'به‌روزرسانی', 'Later': 'بعداً',
-  'Authentication code': 'کد احراز هویت', 'Username': 'نام کاربری', 'Back to sign in': 'بازگشت به ورود', 'Two-factor authentication': 'احراز هویت دومرحله‌ای',
+  'or': 'یا', 'Authentication code': 'کد احراز هویت', 'Username': 'نام کاربری', 'Back to sign in': 'بازگشت به ورود', 'Two-factor authentication': 'احراز هویت دومرحله‌ای',
   'Remove logo': 'حذف لوگو', 'Run check': 'اجرای چک', 'Use current domain': 'استفاده از دامنه فعلی', 'Remove': 'حذف', 'Use passkey': 'استفاده از کلید عبور', 'Try again': 'تلاش دوباره',
   'update': 'به‌روزرسانی', 'updates': 'به‌روزرسانی', 'last': 'آخرین', 'resolved': 'برطرف',
   'SSL: not checked yet': 'SSL: هنوز بررسی نشده', 'SSL certificate expired': 'گواهی SSL منقضی شده',

@@ -34,6 +34,13 @@ function hideTarget(text: string, target: string): string {
   return [target.trim(), host].filter(Boolean).reduce((t, v) => t.split(v).join('[hidden]'), text);
 }
 
+/** What visitors may see of an error: never the keyword or expected DNS value, nor a hidden target. */
+function publicError(text: string, s: ServiceRecord): string {
+  const safe = text.replace(/^Keyword "[\s\S]*$/, 'Expected text not found in response body')
+    .replace(/ record does not match "[\s\S]*$/, ' record does not match the expected value');
+  return s.showUrl ? safe : hideTarget(safe, s.url);
+}
+
 /** Latest check, 24-hour uptime and last-checked time for every service, from cached quarter-hours. */
 async function checkState(db: D1Database, repo: HealthRepository) {
   const [latest, day] = await Promise.all([repo.latest(), uptimeHistory(db, 1)]);
@@ -273,9 +280,11 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
-  .get('/uptime', ({ store, query }) => {
+  .get('/uptime', async ({ store, query, monitoringService }) => {
     const days = query.days === '30' ? 30 : query.days === '7' ? 7 : 1;
-    return uptimeHistory((store as unknown as Env).DB, days);
+    const [history, services] = await Promise.all([uptimeHistory((store as unknown as Env).DB, days), monitoringService.getAllServices()]);
+    const paused = new Set(services.filter(s => s.paused).map(s => s.id));
+    return { ...history, rows: history.rows.filter(r => !paused.has(r.service)) };
   })
 
   .get('/services', async ({ headers, monitoringService, healthRepository, authService, query, store, groupOrder, groupParents, serviceOrder }) => {
@@ -338,21 +347,25 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
   })
 
   // Quarter-hours also align with local hour boundaries in half/quarter-hour zones.
-  .get('/services/:id/hourly', ({ params, healthRepository }) =>
-    healthRepository.downtime(params.id, Math.floor(Date.now() / 1000) - 8 * 86400))
+  .get('/services/:id/hourly', async ({ headers, params, healthRepository, monitoringService, authService }) => {
+    const service = await monitoringService.getServiceById(params.id);
+    if (!service || (service.paused && !(await authService.verifyCookie(headers.cookie)))) return ResponseHelper.error('Service not found', 404);
+    return healthRepository.downtime(params.id, Math.floor(Date.now() / 1000) - 8 * 86400);
+  })
 
   .get('/services/:id/checks', async ({ headers, params, healthRepository, monitoringService, authService }) => {
     try {
+      const isAdmin = await authService.verifyCookie(headers.cookie);
+      const service = await monitoringService.getServiceById(params.id);
+      if (!service || (service.paused && !isAdmin)) return ResponseHelper.error('Service not found', 404);
       // The last 24 hours in quarter-hours, newest first, and the latest failed checks.
       const [slots, failures] = await Promise.all([
         healthRepository.slots(params.id, Math.floor(Date.now() / 1000) - 86400),
         // Enough rows to join into whole outage periods on the page (one check a minute).
         healthRepository.failures(params.id, 500),
       ]);
-      if (await authService.verifyCookie(headers.cookie)) return { slots, failures };
-      const service = await monitoringService.getServiceById(params.id);
-      if (!service || service.showUrl) return { slots, failures };
-      return { slots, failures: failures.map((c) => ({ ...c, error: c.error ? hideTarget(c.error, service.url) : c.error })) };
+      if (isAdmin) return { slots, failures };
+      return { slots, failures: failures.map((c) => ({ ...c, error: c.error ? publicError(c.error, service) : c.error })) };
     } catch (error) {
       console.error('[Monitoring] Get checks error:', error);
       return ResponseHelper.error(

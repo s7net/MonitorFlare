@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Banner, Button, Input } from '@cloudflare/kumo';
-import { PulseIcon, WarningCircleIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ArrowRightIcon, FingerprintIcon, PulseIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { LangToggle, ThemeToggle, cachedBrand, type Brand } from '../components/common';
@@ -83,6 +83,13 @@ export function LoginPage() {
         <main className="flex flex-1 items-center justify-center pt-6 pb-24">
           <form onSubmit={submit} className="grid w-full max-w-sm gap-8">
             <div className="grid gap-2">
+              {step && (
+                <button type="button" disabled={busy} onClick={reset}
+                  className="mb-4 flex w-fit cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent p-0 text-sm text-kumo-subtle hover:text-kumo-default focus-visible:outline-2 focus-visible:outline-offset-4">
+                  {isFa ? <ArrowRightIcon size={16} /> : <ArrowLeftIcon size={16} />}
+                  {t('Back to sign in')}
+                </button>
+              )}
               <h1 className="text-3xl">{step ? t('Two-factor authentication') : t('Sign in to the panel')}</h1>
               <p className="text-sm text-kumo-subtle">
                 {!step ? t('Use the admin credentials from your installation.') : step.options
@@ -94,7 +101,10 @@ export function LoginPage() {
             <div className="grid gap-5">
               {error && <Banner variant="error" size="sm" icon={<WarningCircleIcon weight="fill" />} description={error} />}
               {step?.options && (
-                <Button type="button" size="lg" variant="primary" className="w-full justify-center" loading={busy} onClick={() => submit()}>{t('Use passkey')}</Button>
+                <Button type="button" size="lg" variant="primary" className="w-full justify-center" icon={FingerprintIcon} loading={busy} onClick={() => submit()}>{t('Use passkey')}</Button>
+              )}
+              {step?.options && step.totp && (
+                <div className="flex items-center gap-3 text-sm text-kumo-subtle before:h-px before:flex-1 before:bg-kumo-line after:h-px after:flex-1 after:bg-kumo-line">{t('or')}</div>
               )}
               {step ? step.totp && (
                 <Input
@@ -125,11 +135,6 @@ export function LoginPage() {
               {(!step || step.totp) && <Button type="submit" size="lg" className="mt-1 w-full justify-center" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={step ? code.length !== 6 : !username || !password}>
                 {step ? t('Verify code') : t('Sign in')}
               </Button>}
-              {step && (
-                <Button type="button" size="lg" variant="ghost" className="w-full justify-center" disabled={busy} onClick={reset}>
-                  {t('Back to sign in')}
-                </Button>
-              )}
             </div>
           </form>
         </main>

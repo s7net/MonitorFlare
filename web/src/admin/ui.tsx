@@ -80,6 +80,19 @@ export function Section({
   );
 }
 
+/** One line of a form inside a card: what it is about on one side, its fields on the other. */
+export function FormRow({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-8 gap-y-4 px-5 py-6 sm:px-6 lg:grid-cols-[12rem_minmax(0,1fr)]">
+      <div className="grid content-start gap-1">
+        <h3 className="text-sm font-medium">{title}</h3>
+        {hint && <p className="text-[13px] text-kumo-subtle">{hint}</p>}
+      </div>
+      <div className="grid min-w-0 content-start gap-4">{children}</div>
+    </div>
+  );
+}
+
 /** Button that asks for confirmation in a dialog before running `onConfirm`. */
 export function ConfirmButton({
   children,

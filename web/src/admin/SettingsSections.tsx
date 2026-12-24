@@ -3,12 +3,48 @@ import { Button, ClipboardText, Input, InputArea, Select, Switch, Text } from '@
 import { api, can } from '../api';
 import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
-import { PageHeader, Section } from './ui';
+import { LogoPicker } from './LogoPicker';
+import { FormRow, PageHeader, Section } from './ui';
 import { t, tItems, isFa } from '../i18n';
-import { UploadSimpleIcon } from '@phosphor-icons/react';
+import { PulseIcon } from '@phosphor-icons/react';
 
 /** The field shows a fixed https://, so a pasted address loses its own. */
 const bareDomain = (value: string) => value.trimStart().replace(/^https?:\/\//i, '');
+
+/** The top of the status page as visitors will see it, in both languages, before anything is saved. */
+function BrandPreview({ name, nameFa, logo, favicon, color }: { name: string; nameFa: string; logo: string; favicon: string; color: string }) {
+  // The unchanged default color counts as none, as on the page itself.
+  const mark = (size: number) => <PulseIcon size={size} className="shrink-0" style={color.toLowerCase() === '#6366f1' ? undefined : { color }} />;
+  const icon = favicon || logo;
+  const pages = [{ dir: 'rtl', title: nameFa || name || 'وضعیت Acme', words: ['اطلاعیه‌ها', 'تاریخچه'] }, { dir: 'ltr', title: name || 'Acme Status', words: ['Announcements', 'History'] }];
+  return (
+    <div className="grid gap-4 border-b border-kumo-line bg-[#0a0a0a] p-5 sm:p-7">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-base font-semibold text-white">{t('Branding')}</h2>
+        <span className="text-[13px] text-white/60">{t('Live preview')}</span>
+      </div>
+      <div aria-hidden className="grid gap-4 sm:grid-cols-2">
+        {pages.map((page) => (
+          <div key={page.dir} dir={page.dir} className="min-w-0 overflow-hidden rounded-lg bg-[#232323]">
+            <div className="flex px-2 pt-2">
+              <span className="flex max-w-[75%] min-w-0 items-center gap-2 rounded-t-md bg-kumo-base px-3 py-1.5 text-xs text-kumo-default">
+                {icon ? <img key={icon} src={icon} alt="" referrerPolicy="no-referrer" className="size-3.5 shrink-0 rounded-[3px] object-contain" /> : mark(14)}
+                <span className="truncate">{page.title}</span>
+              </span>
+            </div>
+            <div className="flex h-14 items-center justify-between gap-3 bg-kumo-base px-4 text-kumo-default">
+              <span className="flex min-w-0 items-center gap-2.5">
+                {logo ? <img key={logo} src={logo} alt="" referrerPolicy="no-referrer" className="size-6 shrink-0 rounded-md object-contain" /> : mark(20)}
+                <span className="truncate text-[15px] font-semibold">{page.title}</span>
+              </span>
+              <span className="flex shrink-0 gap-3 text-xs text-kumo-subtle max-md:hidden">{page.words.map((w) => <span key={w}>{w}</span>)}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function AppearanceSection({ settings, save }: SettingsProps) {
   const [domain, setDomain] = useState(bareDomain(settings.baseUrl || location.origin));
@@ -16,30 +52,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
   const [brandName, setBrandName] = useState(settings.brandName || '');
   const [brandNameFa, setBrandNameFa] = useState(settings.brandNameFa || '');
   const [brandLogoUrl, setBrandLogoUrl] = useState(settings.brandLogoUrl || '');
-  const [previewUrl, setPreviewUrl] = useState(brandLogoUrl);
-  const [logoError, setLogoError] = useState('');
-  const [reading, setReading] = useState(false);
-  const uploaded = brandLogoUrl.startsWith('data:');
-
-  function chooseLogo(file: File) {
-    const error = setLogoError;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 65536) {
-      error('Choose a PNG, JPEG or WebP up to 64 KB.');
-      return;
-    }
-    setPreviewUrl('');
-    setReading(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setBrandLogoUrl(String(reader.result));
-      setPreviewUrl(String(reader.result));
-      error('');
-    };
-    reader.onerror = () => error('Could not read this file.');
-    reader.onloadend = () => setReading(false);
-    reader.readAsDataURL(file);
-  }
-
+  const [logoInvalid, setLogoInvalid] = useState(false);
   const [brandColor, setBrandColor] = useState(settings.brandColor || '#6366f1');
   const [faviconUrl, setFavicon] = useState(settings.faviconUrl || '');
   const [customCss, setCustomCss] = useState(settings.customCss || '');
@@ -78,63 +91,35 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
         </form>
 
         <form onSubmit={submit('brand', { brandName: brandName.trim(), brandNameFa: brandNameFa.trim(), brandLogoUrl: brandLogoUrl.trim(), brandColor, faviconUrl: faviconUrl.trim() })}>
-          <Section
-            title={t('Branding')}
-            footer={<Button type="submit" variant="primary" disabled={reading || !brandName.trim() || !!logoError} loading={busy === 'brand'}>{t('Save branding')}</Button>}
-          >
-            <div className="grid items-start gap-4 md:grid-cols-2">
-              <Input label={t('Name')} required value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder={t('Acme status')} />
-              <Input label={t('Persian name')} dir="auto" value={brandNameFa} onChange={(e) => setBrandNameFa(e.target.value)} placeholder="وضعیت Acme"
-                description={t('Shown when the status page is in Persian. Empty: the name above is used.')} />
-              <div className="grid gap-2">
-                {!uploaded && <Input
-                  label={t('Logo URL')}
-                  type="url"
-                  required={false}
-                  value={brandLogoUrl}
-                  disabled={reading}
-                  onChange={(e) => {
-                    setPreviewUrl('');
-                    setBrandLogoUrl(e.target.value);
-                    setLogoError('');
-                  }}
-                  onBlur={(e) => setPreviewUrl(e.target.value.trim())}
-                  placeholder="https://example.com/logo.png"
-                />}
-                <label className={`inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-kumo-line px-3 py-1.5 text-sm hover:bg-kumo-fill ${reading ? 'pointer-events-none opacity-50' : ''}`}>
-                  <UploadSimpleIcon size={16} className="text-kumo-subtle" />
-                  {uploaded ? t('Replace logo') : t('Or upload a logo')} <span className="text-kumo-subtle">(PNG, JPEG, WebP · {t('up to 64 KB')})</span>
-                  <input type="file" disabled={reading} accept="image/png,image/jpeg,image/webp" className="sr-only"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) chooseLogo(file);
-                      e.target.value = '';
-                    }} />
+          <section className="overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
+            <BrandPreview name={brandName.trim()} nameFa={brandNameFa.trim()} logo={logoInvalid ? '' : brandLogoUrl.trim()} favicon={faviconUrl.trim()} color={brandColor} />
+            <div className="divide-y divide-kumo-line">
+              <FormRow title={t('Name')} hint={t('Shown on the page, in the browser tab and in notifications.')}>
+                <div className="grid items-start gap-4 sm:grid-cols-2">
+                  <Input label={t('English')} required dir="ltr" value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="Acme Status" />
+                  <Input label={t('Persian')} required={false} dir="rtl" value={brandNameFa} onChange={(e) => setBrandNameFa(e.target.value)} placeholder="وضعیت Acme" />
+                </div>
+                <p className="text-[13px] text-kumo-subtle">{t('Without a Persian name, the English one is shown everywhere.')}</p>
+              </FormRow>
+              <FormRow title={t('Logo')} hint={t('Next to the name, at the top of every page.')}>
+                <LogoPicker value={brandLogoUrl} onChange={setBrandLogoUrl} onInvalid={setLogoInvalid} />
+              </FormRow>
+              <FormRow title={t('Favicon')} hint={t('The small icon in the browser tab.')}>
+                <Input aria-label={t('Favicon URL')} type="url" value={faviconUrl}
+                  placeholder="https://example.com/favicon.png" description={t('Empty: the logo is used.')} onChange={(e) => setFavicon(e.target.value)} />
+              </FormRow>
+              <FormRow title={t('Brand color')} hint={t('Colors the default mark while there is no logo.')}>
+                <label className="flex h-9 w-fit cursor-pointer items-center gap-2.5 rounded-lg border border-kumo-line ps-1.5 pe-3 transition-colors hover:bg-kumo-fill/50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-kumo-brand">
+                  <span aria-hidden className="size-6 rounded-md" style={{ background: brandColor }} />
+                  <span dir="ltr" className="font-mono text-[13px] uppercase">{brandColor}</span>
+                  <input type="color" aria-label={t('Brand color')} value={brandColor} onChange={(e) => setBrandColor(e.target.value)} className="sr-only" />
                 </label>
-                {logoError && <span role="alert" className="text-sm text-kumo-danger">{logoError}</span>}
-                {(brandLogoUrl || logoError) && (
-                  <div className="flex items-center gap-2">
-                    {previewUrl && <img key={previewUrl} src={previewUrl} alt="Logo preview"
-                      referrerPolicy="no-referrer" className="h-7 w-7 rounded-md object-contain"
-                      onError={() => setLogoError('Could not display this logo.')} />}
-                    <span className="truncate">{brandName}</span>
-                    <Button type="button" disabled={reading} onClick={() => {
-                      setPreviewUrl('');
-                      setBrandLogoUrl('');
-                      setLogoError('');
-                    }}>{t('Remove logo')}</Button>
-                  </div>
-                )}
-              </div>
-              <Input label={t('Favicon URL')} type="url" required={false} value={faviconUrl}
-                placeholder="https://example.com/favicon.png" description={t('Defaults to the uploaded logo.')}
-                onChange={e => setFavicon(e.target.value)} />
-              <label className="grid w-fit gap-1.5 text-sm font-medium">{t('Brand color')}
-                <input type="color" value={brandColor} onChange={e => setBrandColor(e.target.value)}
-                  className="h-9 w-16 cursor-pointer rounded-lg border border-kumo-line bg-transparent p-1" />
-              </label>
+              </FormRow>
             </div>
-          </Section>
+            <div className="flex justify-end border-t border-kumo-line bg-kumo-fill/30 px-5 py-3 sm:px-6">
+              <Button type="submit" variant="primary" disabled={!brandName.trim() || logoInvalid} loading={busy === 'brand'}>{t('Save branding')}</Button>
+            </div>
+          </section>
         </form>
 
         <Section
@@ -151,8 +136,8 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
             <ClipboardText text={`[![Status](${publicUrl}/badge.svg)](${publicUrl}/)`} />
           </div>
           <Text variant="secondary" size="sm">
-            {isFa ? <>هر سرویس نشان مخصوص خودش را هم دارد؛ آن را از پنجره ویرایش سرویس کپی کنید. برای تغییر برچسب{' '}
-            <span dir="ltr" className="font-mono text-[0.9em]">?label=API</span> را اضافه کنید.</> : <>Each service has its own badge too; copy it from the service's edit dialog. Add{' '}
+            {isFa ? <>هر سرویس نشان مخصوص خودش را هم دارد؛ آن را از صفحه ویرایش سرویس کپی کنید. برای تغییر برچسب{' '}
+            <span dir="ltr" className="font-mono text-[0.9em]">?label=API</span> را اضافه کنید.</> : <>Each service has its own badge too; copy it from the service's edit page. Add{' '}
             <span className="font-mono text-[0.9em]">?label=API</span> to change the label.</>}
           </Text>
           <div className="grid gap-1.5">

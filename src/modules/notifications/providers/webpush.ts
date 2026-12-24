@@ -110,7 +110,7 @@ export const WebPushProvider = {
         TTL: '86400',
         Urgency: 'high',
       },
-      body: await encryptPayload(sub, JSON.stringify(message)),
+      body: await encryptPayload(sub, pushPayload(message)),
     });
     if (res.status === 404 || res.status === 410) return 'gone' as const;
     if (!res.ok) throw new Error(`Push service answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -148,4 +148,18 @@ export interface PushMessage { title: string; body: string; url?: string; urgent
 interface Brand { brandName?: string; brandNameFa?: string; faviconUrl?: string; brandLogoUrl?: string }
 /** Notifications go out under the instance's own name and icon, not MonitorFlare's. */
 export const brandOf = (s?: Brand) => s?.brandNameFa?.trim() || s?.brandName?.trim() || 'MonitorFlare';
-export const iconOf = (s?: Brand) => s?.faviconUrl?.trim() || s?.brandLogoUrl?.trim() || undefined;
+export const iconOf = (s?: Brand) => {
+  const icon = s?.faviconUrl?.trim() || s?.brandLogoUrl?.trim();
+  // An uploaded image is far larger than a push may be, so the browser fetches it from this address instead.
+  return icon?.startsWith('data:') ? '/favicon.ico' : icon || undefined;
+};
+
+/** Push services refuse more than 4096 bytes, and encryption adds 103. A long text is cut; the rest is on the page. */
+const MAX_PAYLOAD = 3900;
+export function pushPayload(message: PushMessage): string {
+  const size = (m: PushMessage) => enc.encode(JSON.stringify(m)).length;
+  if (size(message) <= MAX_PAYLOAD) return JSON.stringify(message);
+  const fitted = { ...message, icon: undefined, title: message.title.slice(0, 200) };
+  while (fitted.body.length > 9 && size(fitted) > MAX_PAYLOAD) fitted.body = Array.from(fitted.body).slice(0, Math.floor(fitted.body.length * 0.9) - 1).join('') + '…';
+  return JSON.stringify(fitted);
+}

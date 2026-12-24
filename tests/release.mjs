@@ -156,6 +156,11 @@ try {
     const pushed = JSON.parse(plain.subarray(0, -1).toString());
     assert.match(pushed.body, /اعلان آزمایشی/);
     assert.equal(pushed.title, 'Push Brand', 'pushes carry the brand name');
+    // Push services refuse more than 4096 bytes: an uploaded logo goes as an address and a long text is cut.
+    await db.prepare("INSERT OR REPLACE INTO settings VALUES ('brand_logo_url', ?)").bind('data:image/png;base64,' + 'A'.repeat(60_000)).run();
+    await post('/notifications/' + notification.id + '/test', {});
+    assert.ok(pushes.at(-1).body.length < 1000, 'uploaded logo is not in the push');
+    await db.prepare("DELETE FROM settings WHERE key = 'brand_logo_url'").run();
     // A browser that unsubscribed answers 410: the test reports it.
     pushStatus = 410;
     await assert.rejects(post('/notifications/' + notification.id + '/test', {}));
@@ -169,8 +174,9 @@ try {
     await assert.rejects(anon('/push/visitors', 'POST', { subscription: { ...visitor, endpoint: 'https://evil.example/x' } }));
     assert.equal((await anon('/push/visitors', 'POST', { subscription: visitor })).success, true);
     const toVisitors = () => pushes.filter(p => p.host === 'fcm.googleapis.com').length;
-    const { incident } = await post('/incidents', { title: 'Push test', message: 'Database is slow', type: 'incident', status: 'investigating', isActive: false });
+    const { incident } = await post('/incidents', { title: 'سرور کند است. '.repeat(400), message: 'Database is slow', type: 'incident', status: 'investigating', isActive: false });
     assert.equal(toVisitors(), 1, 'new announcement pushed');
+    assert.ok(pushes.at(-1).body.length > 3000 && pushes.at(-1).body.length < 4096, 'a long announcement is cut to fit');
     await post('/incidents/' + incident.id + '/updates', { status: 'resolved', message: 'Fixed' });
     assert.equal(toVisitors(), 2, 'announcement update pushed');
     pushStatus = 410;

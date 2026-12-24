@@ -6,6 +6,7 @@ import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { Passkeys } from './Passkeys';
 import type { SettingsProps } from './AdminApp';
 import { CurrentPassword, NOT_A_LOGIN, PageHeader, Section, useToast } from './ui';
+import { NewPassword } from '../components/NewPassword';
 import { t } from '../i18n';
 
 interface Setup {
@@ -71,14 +72,14 @@ function PasswordSection() {
   const toast = useToast();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
-  const [confirm, setConfirm] = useState('');
+  // A new key empties the new password fields after saving.
+  const [saved, setSaved] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const mismatch = confirm.length > 0 && confirm !== next;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (mismatch) return;
+    if (!next) return;
     setBusy(true);
     setError('');
     try {
@@ -86,10 +87,10 @@ function PasswordSection() {
       setAuthCookie(res.token);
       setCurrent('');
       setNext('');
-      setConfirm('');
+      setSaved((n) => n + 1);
       toast.success(t('Password changed'), t('Other signed-in sessions were signed out.'));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(t(errorMessage(err)));
     } finally {
       setBusy(false);
     }
@@ -101,32 +102,15 @@ function PasswordSection() {
         title={t('Password')}
         description={t('Changing it signs out every other session.')}
         footer={
-          <Button type="submit" variant="primary" loading={busy} disabled={!current || next.length < 8 || confirm !== next}>
+          <Button type="submit" variant="primary" loading={busy} disabled={!current || !next}>
             {t('Change password')}
           </Button>
         }
       >
         {error && <Banner variant="error" size="sm" description={error} />}
-        <CurrentPassword label={t('Current password')} value={current} onChange={setCurrent} />
-        <div className="grid items-start gap-4 md:grid-cols-2">
-          <Input
-            type="password"
-            dir="ltr"
-            label={t('New password')}
-            autoComplete="new-password"
-            value={next}
-            onChange={(e) => setNext(e.target.value)}
-            description={t('At least 8 characters.')}
-          />
-          <Input
-            type="password"
-            dir="ltr"
-            label={t('Confirm new password')}
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            error={mismatch ? { message: t('Passwords do not match'), match: true } : undefined}
-          />
+        <div className="grid max-w-md gap-5">
+          <CurrentPassword label={t('Current password')} value={current} onChange={setCurrent} />
+          <NewPassword key={saved} username={boot.me?.name ?? ''} onChange={setNext} />
         </div>
       </Section>
     </form>

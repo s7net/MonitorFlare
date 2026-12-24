@@ -195,6 +195,16 @@ try {
   assert.ok((await (await call(PANEL, { cookie: owner })).text()).includes('"me":{"role":"owner","name":"boss"'));
   assert.equal((await add({ username: 'boss', role: 'viewer' })).status, 400);
   await ok(await add({ username: 'admin', role: 'viewer' }));
+
+  // The owner's own password follows the same rules, and changing it signs out the older sessions.
+  const change = (newPassword, currentPassword = PASSWORD) => call('/api/admin/password', { cookie: owner, method: 'POST', json: { currentPassword, newPassword } });
+  assert.equal((await change('Owner-Pass-47!', 'wrong')).status, 403);
+  for (const bad of ['Sh0rt-pw!', 'only-small-1!', 'My-Boss-Pass-1!', 'Aa1!bcdefg' + 'x'.repeat(191), 1234567890, null]) assert.equal((await change(bad)).status, 400, String(bad));
+  const renewed = 'auth=' + (await ok(await change('Owner-Pass-47!'))).token;
+  assert.equal((await call('/api/admin/accounts', { cookie: owner })).status, 401);
+  assert.equal((await call('/api/admin/accounts', { cookie: renewed })).status, 200);
+  assert.equal((await signIn('boss', PASSWORD)).status, 401);
+  assert.equal((await signIn('boss', 'Owner-Pass-47!')).status, 200);
   console.log('Account checks passed,', routes.length, 'routes');
 } finally {
   await mf.dispose();

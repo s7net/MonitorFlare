@@ -197,9 +197,9 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     const fail = (error: string, status = 400) =>
       new Response(JSON.stringify({ success: false, error }), { status, headers: { 'Content-Type': 'application/json' } });
 
-    if (!(await authService.verifyPassword(currentPassword))) return fail('Current password is incorrect', 403);
-    if (newPassword.length < 8) return fail('The new password must be at least 8 characters');
-    if (newPassword === currentPassword) return fail('The new password must be different');
+    if (!(await authService.verifyPassword(currentPassword))) return fail('Current password is incorrect.', 403);
+    if (typeof newPassword !== 'string' || newPassword.length > 200 || !isStrongPassword(newPassword, authService.adminUsername)) return fail('This password is too weak.');
+    if (newPassword === currentPassword) return fail('The new password must be different.');
 
     await settingsRepository.updateSettings({ adminPasswordHash: await hashPassword(newPassword) });
     await env.DB.prepare("DELETE FROM settings WHERE key GLOB 'second-step:*'").run();

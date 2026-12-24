@@ -4,7 +4,7 @@ const RULES: [text: string, ok: (password: string, username: string) => boolean]
   ['Lowercase and uppercase English letters', (p) => /[a-z]/.test(p) && /[A-Z]/.test(p)],
   ['A digit', (p) => /\d/.test(p)],
   ['A symbol, such as ! or #', (p) => /[^\p{L}\p{N}\s]/u.test(p)],
-  ['Not the username, and not a few characters repeated', (p, username) => new Set(p).size >= 6 && !p.toLowerCase().includes(username.toLowerCase())],
+  ['Not the username, and not a few characters repeated', (p, username) => new Set(p).size >= 6 && !(username && p.toLowerCase().includes(username.toLowerCase()))],
 ];
 
 export const passwordRules = (password: string, username: string) => RULES.map(([text, ok]) => ({ text, ok: ok(password, username) }));

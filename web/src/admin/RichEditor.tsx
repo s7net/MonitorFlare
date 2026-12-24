@@ -165,7 +165,7 @@ export function RichEditor({ label, initial, ready, autoFocus, onChange }: {
       )}
       <div className="relative">
         {empty && <p aria-hidden className="pointer-events-none absolute inset-x-0 top-0 px-4 py-3.5 text-[15px] leading-7 text-kumo-subtle">{t('Write what happened and what you are doing about it…')}</p>}
-        <div ref={box} role="textbox" aria-multiline aria-label={label} aria-required dir="auto" contentEditable suppressContentEditableWarning
+        <div ref={box} role="textbox" aria-multiline aria-label={label} aria-required dir={empty ? undefined : 'auto'} contentEditable suppressContentEditableWarning
           className={`max-h-[28rem] min-h-48 overflow-y-auto px-4 py-3.5 text-[15px] leading-7 outline-none ${RICH_TEXT}`}
           onInput={changed}
           onPaste={(e) => { e.preventDefault(); run('insertText', e.clipboardData.getData('text/plain')); }}

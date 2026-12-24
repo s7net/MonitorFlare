@@ -54,6 +54,48 @@ function UsernameSection({ reload }: { reload: () => Promise<void> }) {
   );
 }
 
+function PanelPathSection() {
+  const saved = boot.adminPath.slice(1);
+  const [path, setPath] = useState(saved);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api<{ path: string }>('/api/admin/panel-path', { method: 'POST', json: { path, password } });
+      location.replace(`${res.path}#security`);
+    } catch (err) {
+      setError(t(errorMessage(err)));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <Section title={t('Panel address')} description={t('Where this panel opens. The old address stops working at once, so save the new one.')}
+        footer={<Button type="submit" variant="primary" loading={busy} disabled={!password || !path || path === saved}>{t('Change address')}</Button>}>
+        {error && <Banner variant="error" size="sm" description={error} />}
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <div className="grid gap-2">
+            <label htmlFor="panel-path" className="text-sm font-medium">{t('New address')}</label>
+            <div dir="ltr" className="flex h-9 overflow-hidden rounded-lg border border-kumo-line bg-kumo-control focus-within:outline-2 focus-within:outline-kumo-focus">
+              <span className="flex max-w-[55%] items-center border-e border-kumo-line bg-kumo-fill px-3 text-sm text-kumo-subtle select-none"><span className="truncate">{location.host}/</span></span>
+              <input id="panel-path" required {...NOT_A_LOGIN} autoCapitalize="none" spellCheck={false} maxLength={40} aria-describedby="panel-path-help"
+                className="min-w-0 flex-1 border-0 bg-transparent px-3 text-sm text-kumo-default outline-none" value={path} onChange={(e) => setPath(e.target.value.trimStart().replace(/^\/+/, '').toLowerCase())} />
+            </div>
+            <p id="panel-path-help" className="text-sm text-kumo-subtle">{t('Use 4 to 40 English letters, digits, - or _.')}</p>
+          </div>
+          <CurrentPassword label={t('Current password')} value={password} onChange={setPassword} />
+        </div>
+      </Section>
+    </form>
+  );
+}
+
 /** One's own password; the profile page shows it to every account. */
 export function PasswordSection() {
   const toast = useToast();
@@ -144,6 +186,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
       <PageHeader title={t('Security')} description={t('Protect the admin panel.')} />
       <div className="grid gap-8">
       <UsernameSection reload={reload} />
+      <PanelPathSection />
       <PasswordSection />
       <Passkeys totp={enabled} />
       <Section

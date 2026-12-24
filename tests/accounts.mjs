@@ -210,6 +210,19 @@ try {
   assert.equal((await add({ username: 'boss', role: 'viewer' })).status, 400);
   await ok(await add({ username: 'admin', role: 'viewer' }));
 
+  // The panel's address: owner and password only, a safe free name, and it cannot be set around its route.
+  const move = (json, cookie = owner) => call('/api/admin/panel-path', { cookie, method: 'POST', json });
+  assert.equal((await move({ path: 'new-panel', password: PASSWORD }, admin)).status, 403);
+  assert.equal((await move({ path: 'new-panel', password: 'wrong' })).status, 403);
+  for (const path of ['', 'abc', 'a/bcd', 'a b c d', 'Admin', '/uptime', 'set-password', '../x-y-z', 'پنل-من', undefined]) assert.equal((await move({ path, password: PASSWORD })).status, 400, String(path));
+  await save(owner, { adminPanelPath: '/sneaky' });
+  assert.equal((await call(PANEL, { cookie: owner })).status, 200);
+  assert.equal((await ok(await move({ path: '/New-Panel', password: PASSWORD }))).path, '/new-panel');
+  assert.equal((await call(PANEL, { cookie: owner })).status, 404);
+  assert.equal((await call('/new-panel', { cookie: owner })).status, 200);
+  assert.equal((await call('/new-panel/login')).status, 200);
+  await ok(await move({ path: PANEL, password: PASSWORD }));
+
   // The owner's own password follows the same rules, and changing it signs out the older sessions.
   const change = (newPassword, currentPassword = PASSWORD) => call('/api/admin/password', { cookie: owner, method: 'POST', json: { currentPassword, newPassword } });
   assert.equal((await change('Owner-Pass-47!', 'wrong')).status, 403);

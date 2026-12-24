@@ -174,6 +174,7 @@ node tests/accounts.mjs dist/index.js
 node tests/budget.mjs
 node tests/outage.mjs
 node tests/rich-text.mjs
+node tests/telegram.mjs
 ```
 
 `budget.mjs` and `outage.mjs` need a Node.js version that runs TypeScript files directly, such as 24.

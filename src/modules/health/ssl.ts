@@ -1,7 +1,7 @@
 import { getJson, setJson } from '@/shared/kv';
 import { globalpingHeaders } from './globalping';
 import type { Service } from '@/shared/types';
-import type { NotificationService } from '../notifications/service';
+import { SSL_TEMPLATE, type NotificationService } from '../notifications/service';
 
 // Workers cannot read a site's TLS certificate, so expiry comes from a Globalping HTTPS measurement.
 
@@ -17,13 +17,6 @@ export interface SslStatus {
 const KEY = 'ssl_status';
 const THRESHOLDS = [14, 7, 3, 1];
 const DAY = 24 * 60 * 60 * 1000;
-
-const SSL_TEMPLATE = `🔒 *SSL CERTIFICATE EXPIRING*
-
-🏷️ *Service:* \`{{service_name}}\`
-🌐 *Endpoint:* \`{{service_url}}\`
-⏳ *Details:* {{error}}
-🕐 *Time:* \`{{time}}\``;
 
 export const listSslStatus = (db: D1Database) => getJson<Record<string, SslStatus>>(db, KEY, {});
 

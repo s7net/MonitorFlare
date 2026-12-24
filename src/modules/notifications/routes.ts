@@ -154,7 +154,8 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
           `🧪 *${brandOf(siteSettings)}*\n\nاعلان آزمایشی: اتصال تلگرام درست کار می‌کند.`,
           baseUrl,
           testService.id,
-          testService.url
+          testService.url,
+          { title: '🧪 اعلان آزمایشی', error: 'اتصال تلگرام درست کار می‌کند. هشدارها به همین شکل می‌رسند.', url: testService.url, statusCode: 200, responseTime: testIncident.responseTime, checkType: 'HTTP', brand: brandOf(siteSettings) }
         );
       } else if (notification.type === 'slack') {
         await SlackProvider.send(notification.config as any, testService, testIncident, baseUrl);

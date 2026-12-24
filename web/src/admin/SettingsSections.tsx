@@ -233,9 +233,9 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
           }
           footer={<Button type="submit" variant="primary" loading={busy}>{t('Save alert settings')}</Button>}
         >
-          <InputArea label={t('Service down')} required autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={downTemplate} onChange={(e) => setDown(e.target.value)} />
-          <InputArea label={t('Service recovered')} required autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={recoveryTemplate} onChange={(e) => setRecovery(e.target.value)} />
-          <Text variant="secondary" size="sm">{t('Telegram messages support Markdown formatting.')}</Text>
+          <InputArea label={t('Service down')} required={false} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={downTemplate} onChange={(e) => setDown(e.target.value)} />
+          <InputArea label={t('Service recovered')} required={false} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={recoveryTemplate} onChange={(e) => setRecovery(e.target.value)} />
+          <Text variant="secondary" size="sm">{t('Left empty or unchanged, Telegram gets a ready-made card. Your own text is sent as you wrote it, with Markdown.')}</Text>
         </Section>
       </form>
     </>

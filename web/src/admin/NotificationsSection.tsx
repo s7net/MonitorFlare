@@ -52,12 +52,23 @@ function Sample({ type }: { type: Kind }) {
   }
 }`}</pre>
       ) : (
-        <div className="grid gap-2 border-s-2 border-[#ff4d4f] ps-4">
+        type === 'telegram' ? (
+          <div className="grid gap-3 text-[13px]">
+            <p className="text-base font-medium">🔴 {t('Payments API')} {t('is down')}</p>
+            <p dir="ltr" className="border-s-2 border-white/30 ps-3 text-start text-white/80">HTTP 503</p>
+            <dl className="overflow-hidden rounded-lg border border-white/10">
+              {[[t('Status code'), '503'], [t('Response time'), '842 ms'], [t('Check'), 'HTTP']].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-3 px-3 py-2 odd:bg-white/5"><dt className="text-white/60">{k}</dt><dd dir="ltr">{v}</dd></div>
+              ))}
+            </dl>
+            <p className="rounded-lg bg-white/10 py-2 text-center">{t('Details')}</p>
+          </div>
+        ) : <div className="grid gap-2 border-s-2 border-[#ff4d4f] ps-4">
           <p className="font-medium">{t('Payments API')}</p>
           <p className="text-sm text-[#ff8a8c]">{t('Unhealthy')} <bdi dir="ltr">· 503 · 842 ms</bdi></p>
         </div>
       )}
-      <p className="text-[13px] leading-6 text-white/60">{type === 'telegram' ? t('Its words come from Alert templates.') : t('A second one follows when the service is back.')}</p>
+      <p className="text-[13px] leading-6 text-white/60">{type === 'telegram' ? t('To send your own words instead, write them in Alert templates.') : t('A second one follows when the service is back.')}</p>
     </div>
   );
 }

@@ -1,10 +1,19 @@
 import type { NotificationRepository } from './repository';
 import type { Service, Env, SlackConfig, SystemSettings } from '@/shared/types';
-import { TelegramProvider } from './providers/telegram';
+import { TelegramProvider, faDuration, type AlertCard } from './providers/telegram';
+import { DEFAULT_SETTINGS } from '../settings/repository';
+import { downSince } from '@/shared/outage';
 import { SlackProvider } from './providers/slack';
 import { DiscordProvider } from './providers/discord';
 import { CustomWebhookProvider } from './providers/webhook';
 import { WebPushProvider, brandOf, iconOf, vapidSubject } from './providers/webpush';
+
+export const SSL_TEMPLATE = `🔒 *SSL CERTIFICATE EXPIRING*
+
+🏷️ *Service:* \`{{service_name}}\`
+🌐 *Endpoint:* \`{{service_url}}\`
+⏳ *Details:* {{error}}
+🕐 *Time:* \`{{time}}\``;
 
 export class NotificationService {
   constructor(
@@ -59,6 +68,23 @@ export class NotificationService {
         region: details.region || 'Direct',
       });
 
+      // Someone's own template is sent as they wrote it; the built-in ones become a Telegram card.
+      const builtIn = [DEFAULT_SETTINGS.downTemplate, DEFAULT_SETTINGS.recoveryTemplate, SSL_TEMPLATE].some((d) => template.trim().endsWith(d.trim()));
+      const wasDown = service.lastStatus === 'unhealthy' ? Math.max(0, Math.floor((Date.now() - downSince(service)) / 60_000)) : 0;
+      const ssl = template === SSL_TEMPLATE;
+      const card: AlertCard | undefined = builtIn ? {
+        title: ssl ? `🔒 گواهی ${service.name} رو به پایان است`
+          : alertType === 'recovery' ? `🟢 ${service.name} دوباره در دسترس است`
+          : wasDown ? `🔁 ${service.name} هنوز قطع است (${faDuration(wasDown)})` : `🔴 ${service.name} قطع شد`,
+        error: alertType === 'recovery' ? (wasDown ? `${faDuration(wasDown)} قطع بود.` : undefined) : details.error,
+        url: service.showUrl ? service.url : undefined,
+        statusCode: details.statusCode,
+        responseTime: details.responseTime,
+        checkType: ssl ? undefined : service.checkType.toUpperCase(),
+        region: details.region,
+        brand: brandOf(this.settings),
+      } : undefined;
+
       // The service's own destinations; when all of them were deleted it alerts everywhere again, never nowhere.
       const all = await this.repository.getAllNotifications();
       const chosen = all.filter((n) => this.settings?.alertTargets?.[service.id]?.includes(n.id));
@@ -75,7 +101,8 @@ export class NotificationService {
               messageText,
               baseUrl,
               service.id,
-              service.showUrl ? service.url : undefined
+              service.showUrl ? service.url : undefined,
+              card
             );
             sentCount++;
           } else if (notif.type === 'slack' && notif.config?.webhookUrl) {
@@ -134,7 +161,8 @@ export class NotificationService {
             messageText,
             baseUrl,
             service.id,
-            service.showUrl ? service.url : undefined
+            service.showUrl ? service.url : undefined,
+            card
           );
           console.log('[NOTIFICATION] Sent alert via environment TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID');
         } catch (err) {

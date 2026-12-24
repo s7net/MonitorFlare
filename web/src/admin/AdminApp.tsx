@@ -11,7 +11,6 @@ import {
   PaintBrushIcon,
   PulseIcon,
   ShieldCheckIcon,
-  SignOutIcon,
   TextAaIcon,
   UserIcon,
   UsersThreeIcon,
@@ -30,8 +29,8 @@ import { IncidentsSection } from './IncidentsSection';
 import { MaintenanceSection } from './MaintenanceSection';
 import { AppearanceSection, TemplatesSection } from './SettingsSections';
 import { SecuritySection } from './SecuritySection';
-import { AccountsSection, roleName } from './AccountsSection';
-import { ProfileSection } from './ProfileSection';
+import { AccountsSection } from './AccountsSection';
+import { AccountMenu, ProfileSection } from './ProfileSection';
 import { BackupSection } from './BackupSection';
 import { UpdatesSection } from './UpdatesSection';
 import { useUpdate } from './UpdateBar';
@@ -213,7 +212,8 @@ export function AdminApp() {
         </Sidebar.Footer>
       </Sidebar>
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+      {/* relative: visually hidden inputs are absolute, and would make the whole window scroll. */}
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-y-auto">
         <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-kumo-line bg-kumo-base/80 px-4 backdrop-blur-md">
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <Sidebar.Trigger />
@@ -225,22 +225,8 @@ export function AdminApp() {
           <div className="flex items-center gap-1">
             <LangToggle />
             <ThemeToggle />
-            {boot.me && (
-              <a href="#profile" aria-label={`${t('Profile')}: ${boot.me.name}`} title={t('Profile')} aria-current={active === 'profile' ? 'page' : undefined}
-                className="flex h-9 min-w-0 items-center gap-2 rounded-lg px-2 text-kumo-default no-underline transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand aria-[current=page]:bg-kumo-fill">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-kumo-contrast text-xs font-medium text-kumo-inverse uppercase">{boot.me.name[0]}</span>
-                <span className="grid min-w-0 leading-tight max-md:hidden">
-                  <bdi className="max-w-40 truncate text-sm font-medium">{boot.me.name}</bdi>
-                  <span className="text-xs text-kumo-subtle">{roleName(boot.me.role)}</span>
-                </span>
-              </a>
-            )}
             <span aria-hidden className="mx-1.5 h-4 w-px bg-kumo-line" />
-            <button type="button" onClick={logout} aria-label={t('Sign out')} title={t('Sign out')}
-              className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-kumo-line px-3 text-sm font-medium transition-colors hover:border-kumo-danger/40 hover:bg-kumo-danger/10 hover:text-kumo-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand max-sm:w-9 max-sm:justify-center max-sm:px-0">
-              <span className="max-sm:hidden">{t('Sign out')}</span>
-              <SignOutIcon size={18} className="shrink-0 rtl:-scale-x-100" />
-            </button>
+            <AccountMenu active={active === 'profile'} onSignOut={logout} />
           </div>
         </header>
         {/* List pages grow with the window (e.g. when the sidebar collapses); forms keep a readable width. */}

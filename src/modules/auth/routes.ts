@@ -188,6 +188,19 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     return { success: true, username };
   })
 
+  // The address of the panel. Needs the password: a stolen session must not lock the owner out.
+  .post('/admin/panel-path', async ({ headers, body, authService, settingsRepository }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { password, path } = (body || {}) as { password?: string; path?: unknown };
+    if (!password || !(await authService.verifyPassword(password))) return ResponseHelper.error('Current password is incorrect.', 403);
+    const name = String(path ?? '').trim().replace(/^\/+/, '').toLowerCase();
+    if (!/^[a-z0-9][a-z0-9_-]{3,39}$/.test(name)) return ResponseHelper.error('Use 4 to 40 English letters, digits, - or _.', 400);
+    // Addresses the site already answers, and the first one anybody would guess.
+    if (['admin', 'badge', 'login', 'uptime', 'incidents', 'monitoring', 'maintenance', 'set-password'].includes(name)) return ResponseHelper.error('This address is reserved. Choose another one.', 400);
+    await settingsRepository.updateSettings({ adminPanelPath: `/${name}` });
+    return { success: true, path: `/${name}` };
+  })
+
   // One's own password, for the owner and for accounts. Needs the current one; signs out other sessions and returns a new token.
   .post('/admin/password', async ({ env, headers, body, authService, settingsRepository }) => {
     const session = await authService.session(headers.cookie).catch(() => null);

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, ClipboardText, Input, InputArea, Select, Switch, Text } from '@cloudflare/kumo';
-import { api } from '../api';
+import { api, can } from '../api';
 import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { PageHeader, Section } from './ui';
@@ -62,7 +62,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
               placeholder="status.example.com" description={t('Enter a domain or HTTPS URL without a path. Changing this does not rename your Worker.')} />
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" size="sm" onClick={() => setDomain(location.origin)}>{t('Use current domain')}</Button>
-              <a href="#updates" className="text-sm underline">{t('Worker name and update settings')}</a>
+              {can('owner') && <a href="#updates" className="text-sm underline">{t('Worker name and update settings')}</a>}
             </div>
           </Section>
         </form>
@@ -151,7 +151,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
           </div>
         </Section>
 
-        <form onSubmit={submit('code', { customCss, customJs })}>
+        {can('owner') && <form onSubmit={submit('code', { customCss, customJs })}>
           <Section
             title={t('Custom code')}
             description={t('Added to every status page view. Use it for extra styles or an analytics snippet.')}
@@ -180,7 +180,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
               placeholder={t('console.log(\'status page loaded\')')}
             />
           </Section>
-        </form>
+        </form>}
       </div>
     </>
   );

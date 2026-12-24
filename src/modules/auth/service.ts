@@ -1,5 +1,9 @@
 import type { Env } from '@/shared/types';
 import { matchesHash } from './password';
+import { getAccount } from './accounts';
+
+export type Role = 'viewer' | 'editor' | 'admin' | 'owner';
+export interface Session { role: Role; name: string; provider?: string }
 
 export class AuthService {
   public adminPasswordHash?: string;
@@ -54,10 +58,19 @@ export class AuthService {
   /**
    * Signs a JWT token with HMAC-SHA256
    */
-  async createToken(username: string): Promise<string> {
+  createToken(username: string): Promise<string> {
+    return this.signToken({ sub: username });
+  }
+
+  /** Has no `sub`, so a release from before accounts existed refuses it instead of reading it as the owner. */
+  createAccountToken(accountId: string): Promise<string> {
+    return this.signToken({ acc: accountId });
+  }
+
+  private async signToken(claims: { sub: string } | { acc: string }): Promise<string> {
     const header = { alg: 'HS256', typ: 'JWT' };
     const payload = {
-      sub: username,
+      ...claims,
       iat: Math.floor(Date.now() / 1000),
       exp: Math.floor(Date.now() / 1000) + 86400, // 24 hours
     };
@@ -73,35 +86,45 @@ export class AuthService {
   /**
    * Verifies JWT token validity and expiration
    */
-  async verifyToken(token?: string): Promise<boolean> {
-    if (!token) return false;
+  private async readToken(token?: string): Promise<{ sub?: string; acc?: string } | null> {
+    if (!token) return null;
 
     try {
       const parts = token.split('.');
       // Only signed JWTs; the old btoa(user:pass) token format is no longer accepted.
-      if (parts.length !== 3) return false;
+      if (parts.length !== 3) return null;
 
       const [header, payload, signature] = parts;
       const expectedSignature = await this.signHMAC(`${header}.${payload}`, await this.getSessionSecret());
 
-      if (signature !== expectedSignature) return false;
+      if (signature !== expectedSignature) return null;
 
       const payloadObj = JSON.parse(this.base64UrlDecode(payload));
       if (payloadObj.exp && Math.floor(Date.now() / 1000) > payloadObj.exp) {
-        return false;
+        return null;
       }
 
-      return Boolean(payloadObj.sub && payloadObj.sub.length > 0);
+      return payloadObj;
     } catch {
-      return false;
+      return null;
     }
   }
 
+  /**
+   * Who is signed in. An account is read on every request, so removing it or changing its role works at once.
+   * Throws when the account cannot be read, so a database error is never taken for a visitor.
+   */
+  async session(cookieHeader?: string): Promise<Session | null> {
+    const token = await this.readToken(cookieHeader?.match(/(?:^|;\s*)auth=([^;]+)/)?.[1]);
+    if (token?.acc) {
+      const account = this.db && await getAccount(this.db, token.acc);
+      return account ? { role: account.role, name: account.name || account.login, provider: account.provider } : null;
+    }
+    return token?.sub ? { role: 'owner', name: token.sub } : null;
+  }
+
   async verifyCookie(cookieHeader?: string): Promise<boolean> {
-    if (!cookieHeader) return false;
-    const match = cookieHeader.match(/(?:^|;\s*)auth=([^;]+)/);
-    if (!match || !match[1]) return false;
-    return await this.verifyToken(match[1]);
+    return Boolean(await this.session(cookieHeader).catch(() => null));
   }
 
   private async signHMAC(data: string, secret: string): Promise<string> {

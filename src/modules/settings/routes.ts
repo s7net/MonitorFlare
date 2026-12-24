@@ -9,6 +9,7 @@ import { IncidentsRepository } from '../incidents/repository';
 import { IncidentUpdates, STAGES, type Stage } from '../incidents/updates';
 import { NotificationService } from '../notifications/service';
 import { AuthService } from '../auth/service';
+import { settingsAllowed } from '../auth/access';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
 
@@ -143,14 +144,16 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
 
   // Admin: Update settings (Supports both PUT and POST methods)
   .put('/admin/settings', async ({ env, headers, body, settingsRepo, authService }) => {
-    const isAdmin = await authService.verifyCookie(headers.cookie);
-    if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
+    const session = await authService.session(headers.cookie);
+    if (!session) return ResponseHelper.error('Unauthorized', 401);
+    if (!settingsAllowed(session.role, body)) return ResponseHelper.error('Your account does not have access to this.', 403);
 
     return saveSettings(settingsRepo, body, env);
   })
   .post('/admin/settings', async ({ env, headers, body, settingsRepo, authService }) => {
-    const isAdmin = await authService.verifyCookie(headers.cookie);
-    if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
+    const session = await authService.session(headers.cookie);
+    if (!session) return ResponseHelper.error('Unauthorized', 401);
+    if (!settingsAllowed(session.role, body)) return ResponseHelper.error('Your account does not have access to this.', 403);
 
     return saveSettings(settingsRepo, body, env);
   })

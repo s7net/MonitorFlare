@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ComponentType } from 'react';
-import { Button, Loader, Sidebar, Text } from '@cloudflare/kumo';
+import { Banner, Loader, Sidebar } from '@cloudflare/kumo';
 import {
   ArrowSquareOutIcon,
   BellIcon,
@@ -13,9 +13,10 @@ import {
   ShieldCheckIcon,
   SignOutIcon,
   TextAaIcon,
+  UsersThreeIcon,
   WrenchIcon,
 } from '@phosphor-icons/react';
-import { api, boot, errorMessage } from '../api';
+import { api, boot, can, errorMessage, type Role } from '../api';
 import type { Settings } from '../types';
 import { LangToggle, ThemeToggle, cachedBrand, rememberBrand } from '../components/common';
 import { useToast } from './ui';
@@ -27,6 +28,7 @@ import { IncidentsSection } from './IncidentsSection';
 import { MaintenanceSection } from './MaintenanceSection';
 import { AppearanceSection, TemplatesSection } from './SettingsSections';
 import { SecuritySection } from './SecuritySection';
+import { AccountsSection, roleName } from './AccountsSection';
 import { BackupSection } from './BackupSection';
 import { UpdatesSection } from './UpdatesSection';
 import { useUpdate } from './UpdateBar';
@@ -44,22 +46,25 @@ type SectionDef = {
   label: string;
   icon: ComponentType<{ className?: string }>;
   group: string;
+  /** The lowest role that sees it. */
+  min?: Role;
   render: (p: SettingsProps) => JSX.Element;
 };
 
-const SECTIONS: SectionDef[] = [
+const SECTIONS: SectionDef[] = ([
   { id: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: (p) => <ServicesSection settings={p.settings} save={p.save} reload={p.reload} /> },
   { id: 'groups', label: 'Groups', icon: FoldersIcon, group: 'Monitoring', render: (p) => <GroupsSection {...p} /> },
   { id: 'incidents', label: 'Announcements', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
   { id: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
-  { id: 'tester', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
-  { id: 'notifications', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
-  { id: 'templates', label: t('Alert templates'), icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
-  { id: 'appearance', label: t('Status page'), icon: PaintBrushIcon, group: 'Settings', render: (p) => <AppearanceSection {...p} /> },
-  { id: 'security', label: 'Security', icon: ShieldCheckIcon, group: 'Settings', render: (p) => <SecuritySection {...p} /> },
-  { id: 'backup', label: t('Backup and restore'), icon: DatabaseIcon, group: 'Settings', render: (p) => <BackupSection {...p} /> },
-  { id: 'updates', label: 'Updates', icon: CloudArrowDownIcon, group: 'Settings', render: (p) => <UpdatesSection {...p} /> },
-];
+  { id: 'tester', min: 'editor', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
+  { id: 'notifications', min: 'admin', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
+  { id: 'templates', min: 'admin', label: t('Alert templates'), icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
+  { id: 'appearance', min: 'admin', label: t('Status page'), icon: PaintBrushIcon, group: 'Settings', render: (p) => <AppearanceSection {...p} /> },
+  { id: 'security', min: 'owner', label: 'Security', icon: ShieldCheckIcon, group: 'Settings', render: (p) => <SecuritySection {...p} /> },
+  { id: 'accounts', min: 'owner', label: 'Admins', icon: UsersThreeIcon, group: 'Settings', render: () => <AccountsSection /> },
+  { id: 'backup', min: 'owner', label: t('Backup and restore'), icon: DatabaseIcon, group: 'Settings', render: (p) => <BackupSection {...p} /> },
+  { id: 'updates', min: 'owner', label: 'Updates', icon: CloudArrowDownIcon, group: 'Settings', render: (p) => <UpdatesSection {...p} /> },
+] as SectionDef[]).filter((s) => can(s.min ?? 'viewer'));
 
 // 'Monitoring' is also an announcement stage («زیر نظر»); the nav group means «پایش».
 const navGroup = (group: string) => (isFa && group === 'Monitoring' ? 'پایش' : t(group));
@@ -213,6 +218,12 @@ export function AdminApp() {
             <LangToggle />
             <ThemeToggle />
             <span aria-hidden className="mx-1.5 h-4 w-px bg-kumo-line" />
+            {boot.me && boot.me.role !== 'owner' && (
+              <span className="me-1.5 grid min-w-0 text-end leading-tight max-md:hidden">
+                <bdi className="max-w-40 truncate text-sm font-medium">{boot.me.name}</bdi>
+                <span className="text-xs text-kumo-subtle">{roleName(boot.me.role)}</span>
+              </span>
+            )}
             <button type="button" onClick={logout} aria-label={t('Sign out')} title={t('Sign out')}
               className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-kumo-line px-3 text-sm font-medium transition-colors hover:border-kumo-danger/40 hover:bg-kumo-danger/10 hover:text-kumo-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand max-sm:w-9 max-sm:justify-center max-sm:px-0">
               <span className="max-sm:hidden">{t('Sign out')}</span>
@@ -222,7 +233,11 @@ export function AdminApp() {
         </header>
         {/* List pages grow with the window (e.g. when the sidebar collapses); forms keep a readable width. */}
         <main className={`mx-auto w-full flex-1 px-4 py-8 md:px-8 md:py-10 ${WIDE.has(current.id) ? 'max-w-[1536px]' : 'max-w-4xl'}`}>
-          {settings ? current.render({ settings, save, reload, update }) : (
+          {settings && !can('editor') && <Banner className="mb-6" size="sm" description={t('You can look around, but your access level does not allow changes.')} />}
+          {settings ? (
+            // A disabled fieldset turns off every button and field inside it; the server refuses the change as well.
+            <fieldset disabled={!can('editor')} className="contents">{current.render({ settings, save, reload, update })}</fieldset>
+          ) : (
             <div className="flex justify-center py-20"><Loader /></div>
           )}
         </main>

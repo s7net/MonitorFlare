@@ -7,7 +7,7 @@ import { createDatabase } from '@/shared/database';
 import { MonitoringRepository } from './repository';
 import { MonitoringService } from './service';
 import { HealthRepository } from '../health/repository';
-import { AuthService } from '../auth/service';
+import { AuthService, type Role } from '../auth/service';
 import { GlobalpingClient } from '../health/globalping';
 import { checkCertificates, listSslStatus } from '../health/ssl';
 import { NotificationRepository } from '../notifications/repository';
@@ -57,6 +57,9 @@ async function checkState(db: D1Database, repo: HealthRepository) {
     lastChecked: (s: ServiceRecord) => s.checkType === 'heartbeat' ? s.lastCheckedAt : latest.get(s.id)?.at ?? s.lastCheckedAt,
   };
 }
+
+/** Request headers and heartbeat tokens can hold credentials, so an account that only looks does not get them. */
+const forRole = (s: ServiceRecord, role?: Role) => (role === 'viewer' ? { ...s, headers: null, heartbeatToken: null } : s);
 
 export const monitoringRoutes = new Elysia({ prefix: '/api' })
   .derive(async ({ store }) => {
@@ -288,7 +291,8 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
   })
 
   .get('/services', async ({ headers, monitoringService, healthRepository, authService, query, store, groupOrder, groupParents, serviceOrder }) => {
-    const isAdmin = await authService.verifyCookie(headers.cookie);
+    const role = (await authService.session(headers.cookie))?.role;
+    const isAdmin = Boolean(role);
     const services = (await monitoringService.getAllServices()).filter(s => !s.paused || (isAdmin && !query.summary));
 
     // Keep legacy groups in first-seen order and place ungrouped services last.
@@ -320,7 +324,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     return services.map((s) => {
       const latestCheck = state.latest.get(s.id);
       return {
-        ...(isAdmin ? { ...s, downSince: s.lastStatus === 'unhealthy' ? new Date(downSince(s)) : undefined } : publicService(s)),
+        ...(isAdmin ? { ...forRole(s, role), downSince: s.lastStatus === 'unhealthy' ? new Date(downSince(s)) : undefined } : publicService(s)),
         lastStatus: s.lastStatus ?? latestCheck?.status ?? null,
         lastCheckedAt: state.lastChecked(s),
         displayUrl: s.showUrl ? s.url : undefined,
@@ -330,13 +334,14 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
   })
 
   .get('/services/:id', async ({ headers, params, monitoringService, authService }) => {
-    const isAdmin = await authService.verifyCookie(headers.cookie);
+    const role = (await authService.session(headers.cookie))?.role;
+    const isAdmin = Boolean(role);
     try {
       const service = await monitoringService.getServiceById(params.id);
       if (!service || (service.paused && !isAdmin)) {
         return ResponseHelper.error('Service not found', 404);
       }
-      return isAdmin ? service : publicService(service);
+      return isAdmin ? forRole(service, role) : publicService(service);
     } catch (error) {
       console.error('[Monitoring] Get by ID error:', error);
       return ResponseHelper.error(

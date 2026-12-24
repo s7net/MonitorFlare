@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
-import { AuthService } from '../auth/service';
+import { AuthService, type Session } from '../auth/service';
+import { enabledProviders } from '../auth/oauth';
 import { SettingsRepository } from '../settings/repository';
 import { UI_CSS, UI_JS, UI_VERSION } from './assets.generated';
 import { MonitoringRepository } from '../monitoring/repository';
@@ -26,15 +27,15 @@ const HEAL = `addEventListener('load', async () => {
 });`;
 
 // The UI is a React app (web/) embedded as strings; every page is the same shell with a boot payload.
-function shell(view: View, adminPath: string, title: string, id?: string) {
+function shell(view: View, adminPath: string, title: string, id?: string, extra?: { me?: Session; oauth?: string[] }) {
   // The panel's address is only told to someone who already opened it.
-  const boot = JSON.stringify({ view, adminPath: view === 'admin' || view === 'login' ? adminPath : undefined, [view === 'incident' ? 'incidentId' : 'serviceId']: id, build: BUILD_ID }).replace(/</g, '\\u003c');
+  const boot = JSON.stringify({ view, adminPath: view === 'admin' || view === 'login' ? adminPath : undefined, [view === 'incident' ? 'incidentId' : 'serviceId']: id, build: BUILD_ID, ...extra }).replace(/</g, '\\u003c');
   const html = `<!doctype html>
 <html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${title}</title>
+<title>${title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>
 <link rel="icon" href="/favicon.ico" />
 <link rel="stylesheet" href="/_app/app.css?v=${UI_VERSION}" />${view !== 'admin' && view !== 'login' ? '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
 <script>window.__MF__=${boot};${HEAL}</script>
@@ -144,9 +145,9 @@ export const uiRoutes = new Elysia({ aot: false })
     if (cleanPath === loginPath || cleanPath === adminPath) {
       const authService = new AuthService(env);
       authService.adminUsername = settings.adminUsername || 'admin';
-      const isAdmin = await authService.verifyCookie(headers.cookie);
-      if (cleanPath === loginPath) return isAdmin ? redirect(adminPath) : shell('login', adminPath, 'Sign in');
-      return isAdmin ? shell('admin', adminPath, title) : redirect(loginPath);
+      const me = await authService.session(headers.cookie).catch(() => null);
+      if (cleanPath === loginPath) return me ? redirect(adminPath) : shell('login', adminPath, 'Sign in', undefined, { oauth: await enabledProviders(env.DB).catch(() => []) });
+      return me ? shell('admin', adminPath, title, undefined, { me }) : redirect(loginPath);
     }
 
     if (cleanPath === '/uptime') return shell('uptime', adminPath, title);

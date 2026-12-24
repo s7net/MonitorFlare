@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Banner, Button, Empty, Input, LayerDialog, Loader, Select, Tooltip } from '@cloudflare/kumo';
 import { DotsSixVerticalIcon, FolderPlusIcon, FoldersIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { groupTree } from '../../../src/shared/groups';
-import { api, errorMessage } from '../api';
+import { api, can, errorMessage } from '../api';
 import type { Service } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { ConfirmButton, PageHeader, useGlide, useToast } from './ui';
@@ -42,7 +42,7 @@ function GroupDialog({ editing, parents, onClose, onSave }: {
             {error && <Banner variant="error" size="sm" description={t(error)} />}
             <Input required autoFocus label={t('Group name')} maxLength={80} placeholder={t('Core APIs')} dir="auto" value={name}
               onChange={e => setName(e.target.value)} />
-            <Select label={t('Parent group')} value={parent ? 'group:' + parent : 'none'}
+            <Select className="w-full" label={t('Parent group')} value={parent ? 'group:' + parent : 'none'}
               items={tItems({ none: t('Top level'), ...Object.fromEntries(parents.map(p => ['group:' + p.name, p.path])) })}
               onValueChange={v => setParent(v?.startsWith('group:') ? v.slice(6) : '')} />
           </form>
@@ -164,7 +164,7 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
               )}
             </div>
           </div>
-          <div className="flex gap-0.5 ps-8 md:ps-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle">
+          <div className={`${can('editor') ? 'flex' : 'hidden'} gap-0.5 ps-8 md:ps-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle`}>
             <Tooltip content={t('Add subgroup')} render={<Button variant="ghost" shape="square" icon={<FolderPlusIcon size={20} />} disabled={busy}
               aria-label={`${t('Add subgroup')}: ${group}`} onClick={() => setEditing({ parent: group })} />} />
             <Tooltip content={t('Edit')} render={<Button variant="ghost" shape="square" icon={<PencilSimpleIcon size={20} />} disabled={busy}

@@ -8,6 +8,8 @@ import { TOTP } from '@/shared/totp';
 import type { Env } from '@/shared/types';
 
 import { beginLogin, beginRegistration, finishRegistration, listPasskeys, removePasskey, verifySecondStep } from './passkeys';
+import { addAccount, isAccountRole, isProvider, listAccounts, PROVIDERS, removeAccount, setAccountRole } from './accounts';
+import { finishOAuth, oauthClients, saveClient, startOAuth } from './oauth';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 import { ResponseHelper } from '@/shared/response';
 
@@ -76,6 +78,58 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     if (!valid) return ResponseHelper.error('Verification failed or expired. Sign in again.', 401);
     await clearAttempts(env.DB, ip);
     return { success: true, token: await authService.createToken(authService.adminUsername) };
+  })
+
+  .get('/auth/oauth/:provider', async ({ request, params, settingsRepository, env }) => {
+    if (!isProvider(params.provider)) return new Response('404 Not Found', { status: 404 });
+    return startOAuth(env.DB, request, params.provider, (await settingsRepository.readSettings()).adminPanelPath || '/manage-x7k9');
+  })
+
+  .get('/auth/oauth/:provider/callback', async ({ request, params, authService, settingsRepository, env }) => {
+    if (!isProvider(params.provider)) return new Response('404 Not Found', { status: 404 });
+    return finishOAuth(env.DB, request, params.provider, (await settingsRepository.readSettings()).adminPanelPath || '/manage-x7k9', authService);
+  })
+
+  // Admin accounts. Only the owner gets here, see access.ts.
+  .get('/admin/accounts', async ({ headers, authService, env, set }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    set.headers['Cache-Control'] = 'no-store';
+    const clients = await oauthClients(env.DB);
+    return {
+      owner: authService.adminUsername,
+      accounts: (await listAccounts(env.DB)).map(({ subject, ...a }) => a),
+      // The secret never leaves the server.
+      clients: Object.fromEntries(PROVIDERS.map((p) => [p, clients[p]?.clientId ?? ''])),
+    };
+  })
+
+  .post('/admin/accounts', async ({ headers, body, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const input = (body || {}) as { password?: string; provider?: string; login?: string; role?: string };
+    if (!input.password || !(await authService.verifyPassword(input.password))) return ResponseHelper.error('Current password is incorrect.', 403);
+    const error = await addAccount(env.DB, input);
+    return error ? ResponseHelper.error(error, 400) : { success: true };
+  })
+
+  .put('/admin/accounts/:id', async ({ headers, params, body, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { password, role } = (body || {}) as { password?: string; role?: string };
+    if (!password || !(await authService.verifyPassword(password))) return ResponseHelper.error('Current password is incorrect.', 403);
+    if (!isAccountRole(role)) return ResponseHelper.error('Choose an access level.', 400);
+    return await setAccountRole(env.DB, params.id, role) ? { success: true } : ResponseHelper.error('This account no longer exists.', 404);
+  })
+
+  .delete('/admin/accounts/:id', async ({ headers, params, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    await removeAccount(env.DB, params.id);
+    return { success: true };
+  })
+
+  .put('/admin/oauth/:provider', async ({ headers, params, body, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    if (!isProvider(params.provider)) return ResponseHelper.error('Choose GitHub or Google.', 400);
+    const error = await saveClient(env.DB, params.provider, (body || {}) as { clientId?: string; clientSecret?: string });
+    return error ? ResponseHelper.error(error, 400) : { success: true };
   })
 
   .get('/admin/passkeys', async ({ headers, authService, env, set }) => {

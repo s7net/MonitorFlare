@@ -1,14 +1,24 @@
+export type Role = 'viewer' | 'editor' | 'admin' | 'owner';
+
 export interface Boot {
   view: 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'login' | 'admin';
   /** Only on the panel and its sign-in page. */
   adminPath: string;
   serviceId?: string;
   incidentId?: string;
+  /** The sign-in page's OAuth buttons. */
+  oauth?: ('github' | 'google')[];
+  /** Who is signed in to the panel. */
+  me?: { role: Role; name: string; provider?: string };
   /** Build that served this page (missing on releases before it was added). */
   build?: string;
 }
 
 export const boot: Boot = (window as any).__MF__ ?? { view: 'status', adminPath: '/manage-x7k9' };
+
+const RANK: Record<Role, number> = { viewer: 1, editor: 2, admin: 3, owner: 4 };
+/** Only decides what the panel shows; the server checks every request itself. */
+export const can = (role: Role) => RANK[boot.me?.role ?? 'owner'] >= RANK[role];
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) {

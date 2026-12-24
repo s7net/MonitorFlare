@@ -4,6 +4,7 @@ import { ArrowLeftIcon, ArrowRightIcon, FingerprintIcon, PulseIcon, WarningCircl
 import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { LangToggle, ThemeToggle, cachedBrand, type Brand } from '../components/common';
+import { PROVIDER } from '../admin/AccountsSection';
 import { UptimeWall } from '../components/StatusTools';
 import { isFa, t } from '../i18n';
 
@@ -23,7 +24,11 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<Step | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => {
+    const reason = new URLSearchParams(location.search).get('oauth');
+    return reason === 'denied' ? t('This account has no access to the panel. Ask the owner to add it.')
+      : reason ? t('Sign-in did not finish. Try again.') : '';
+  });
   const [busy, setBusy] = useState(false);
   const [brand, setBrand] = useState<Brand | null>(cachedBrand);
   // Only the name and logo: the site's custom script must not run next to a password field.
@@ -135,6 +140,20 @@ export function LoginPage() {
               {(!step || step.totp) && <Button type="submit" size="lg" className="mt-1 w-full justify-center" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={step ? code.length !== 6 : !username || !password}>
                 {step ? t('Verify code') : t('Sign in')}
               </Button>}
+              {!step && !!boot.oauth?.length && <>
+                <div className="flex items-center gap-3 text-sm text-kumo-subtle before:h-px before:flex-1 before:bg-kumo-line after:h-px after:flex-1 after:bg-kumo-line">{t('or')}</div>
+                <div className="grid gap-2.5">
+                  {boot.oauth.map((p) => {
+                    const { name, Icon } = PROVIDER[p];
+                    return (
+                      <a key={p} href={`/api/auth/oauth/${p}?panel=${encodeURIComponent(boot.adminPath)}`}
+                        className="flex h-10 items-center justify-center gap-2.5 rounded-lg border border-kumo-line text-sm font-medium text-kumo-default no-underline transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand">
+                        <Icon size={20} />{isFa ? `ورود با ${name === 'GitHub' ? 'گیت‌هاب' : 'گوگل'}` : `Sign in with ${name}`}
+                      </a>
+                    );
+                  })}
+                </div>
+              </>}
             </div>
           </form>
         </main>

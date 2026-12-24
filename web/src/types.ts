@@ -124,6 +124,13 @@ export interface Settings extends PublicSettings {
   corsProxyUrl?: string;
   reminderMinutes?: number;
   confirmDown?: boolean;
+  /** Write only; the server answers with globalpingTokenEnd. */
+  globalpingToken?: string;
+  globalpingTokenEnd?: string;
+  /** HTTP status of Globalping's last refusal, '0' without an answer, '' when it works. */
+  globalpingError?: string;
+  /** Integration ids each service alerts; no entry means all of them. */
+  alertTargets?: Record<string, string[]>;
   autoUpdateGithub?: boolean;
 }
 

@@ -64,6 +64,9 @@ export class HealthScheduler {
     for (const o of outcomes) if (o.status === 'rejected') console.error('[CRON] Check failed:', o.reason);
     // On the last minute of each quarter-hour: one flush is one check_slots row per service.
     writes.push(...healthRepo.flushBuffer(buffer, raw, Math.floor(Date.now() / 60_000) % 15 === 14));
+    if (healthChecker.globalpingError !== undefined && healthChecker.globalpingError !== settings.globalpingError) {
+      writes.push(this.env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('globalping_error', ?)").bind(healthChecker.globalpingError));
+    }
     await healthRepo.run(writes);
 
     // Keep 30 days of check history (hourly, so the delete does not run every minute).
@@ -83,7 +86,7 @@ export class HealthScheduler {
     if (certs > 0 && all.some((s) => s.sslCheck) && (await claimPeriodic(this.env.DB, 'ssl_last_run', HOUR))) {
       left -= SSL_REQUESTS * Math.min(certs, all.filter((s) => s.sslCheck).length);
       try {
-        await checkCertificates(this.env.DB, all, notificationService, settings.baseUrl || '', undefined, certs);
+        await checkCertificates(this.env.DB, all, notificationService, settings.baseUrl || '', undefined, certs, settings.globalpingToken);
       } catch (err) {
         console.error('[CRON] SSL check failed:', err);
       }

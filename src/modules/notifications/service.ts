@@ -59,7 +59,10 @@ export class NotificationService {
         region: details.region || 'Direct',
       });
 
-      const dbNotifications = await this.repository.getEnabledNotifications();
+      // The service's own destinations; when all of them were deleted it alerts everywhere again, never nowhere.
+      const all = await this.repository.getAllNotifications();
+      const chosen = all.filter((n) => this.settings?.alertTargets?.[service.id]?.includes(n.id));
+      const dbNotifications = (chosen.length ? chosen : all).filter((n) => n.enabled);
       let sentCount = 0;
 
       // Send to registered integrations in database

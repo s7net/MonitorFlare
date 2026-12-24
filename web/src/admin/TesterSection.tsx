@@ -3,7 +3,7 @@ import { Badge, Button, Input, LayerCard, Select, Text } from '@cloudflare/kumo'
 import { FlaskIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import { PageHeader, Section, toInt } from './ui';
-import { METHODS, PROTOCOLS } from './ServicesSection';
+import { GLOBALPING_METHODS, METHODS, PROTOCOLS } from './ServicesSection';
 import { t, tItems } from '../i18n';
 
 export interface CheckResult {
@@ -56,7 +56,7 @@ export function TesterSection() {
           method: 'POST',
           json: {
             url: url.trim(),
-            method,
+            method: engine === 'globalping' && !(method in GLOBALPING_METHODS) ? 'GET' : method,
             expectedStatus: toInt(expected, 200),
             timeout: toInt(timeout, 10000),
             checkType: engine,
@@ -102,7 +102,7 @@ export function TesterSection() {
           <div className="grid items-start gap-4 md:grid-cols-3">
             {engine !== 'tcp' && !isPing && (
               <>
-                <Select label={t('Method')} value={method} onValueChange={(v) => setMethod((v as string) ?? 'GET')} items={tItems(METHODS)} />
+                <Select label={t('Method')} value={engine === 'globalping' && !(method in GLOBALPING_METHODS) ? 'GET' : method} onValueChange={(v) => setMethod((v as string) ?? 'GET')} items={tItems(engine === 'globalping' ? GLOBALPING_METHODS : METHODS)} />
                 <Input label={t('Expected status')} type="number" value={expected} onChange={(e) => setExpected(e.target.value)} />
               </>
             )}

@@ -20,6 +20,12 @@ function parseAppearance(raw?: string): SystemSettings['serviceAppearance'] {
   try { return JSON.parse(raw || '{}') ?? {}; } catch { return {}; }
 }
 
+function parseTargets(raw?: string): Record<string, string[]> {
+  try {
+    return Object.fromEntries(Object.entries(JSON.parse(raw || '{}') ?? {}).filter(([, ids]) => Array.isArray(ids))) as Record<string, string[]>;
+  } catch { return {}; }
+}
+
 export const DEFAULT_SETTINGS: SystemSettings = {
   brandName: 'MonitorFlare',
   brandLogoUrl: '',
@@ -105,6 +111,9 @@ export class SettingsRepository {
       cfAccountId: map.get('cf_account_id') || '',
       cfWorkerName: map.get('cf_worker_name') || '',
       autoUpdateGithub: map.get('auto_update_github') === 'true',
+      globalpingToken: map.get('globalping_token') || '',
+      globalpingError: map.get('globalping_error') || '',
+      alertTargets: parseTargets(map.get('alert_targets')),
       reminderMinutes: parseInt(map.get('reminder_minutes') || '0', 10) || 0,
     };
   }
@@ -144,12 +153,14 @@ export class SettingsRepository {
       autoUpdateGithub: 'auto_update_github',
       reminderMinutes: 'reminder_minutes',
       confirmDown: 'confirm_down',
+      globalpingToken: 'globalping_token',
+      alertTargets: 'alert_targets',
     };
 
     for (const [prop, val] of Object.entries(newSettings)) {
       if (val !== undefined && keyMap[prop]) {
         const dbKey = keyMap[prop];
-        const stringVal = ['serviceAppearance', 'serviceGroups', 'serviceOrder', 'groupParents'].includes(prop) ? JSON.stringify(val) : String(val);
+        const stringVal = ['serviceAppearance', 'serviceGroups', 'serviceOrder', 'groupParents', 'alertTargets'].includes(prop) ? JSON.stringify(val) : String(val);
         
         await this.db
           .insert(settings)

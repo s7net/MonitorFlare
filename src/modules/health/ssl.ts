@@ -1,4 +1,5 @@
 import { getJson, setJson } from '@/shared/kv';
+import { globalpingHeaders } from './globalping';
 import type { Service } from '@/shared/types';
 import type { NotificationService } from '../notifications/service';
 
@@ -28,13 +29,13 @@ export const listSslStatus = (db: D1Database) => getJson<Record<string, SslStatu
 
 export const sslEligible = (s: Service) => Boolean(s.sslCheck) && s.checkType !== 'heartbeat' && /^https:\/\//i.test(s.url);
 
-export async function fetchCertificate(url: string): Promise<Omit<SslStatus, 'alertedAt'>> {
+export async function fetchCertificate(url: string, token?: string): Promise<Omit<SslStatus, 'alertedAt'>> {
   const checkedAt = new Date().toISOString();
   try {
     const host = new URL(url).hostname;
     const create = await fetch('https://api.globalping.io/v1/measurements', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: globalpingHeaders(token),
       body: JSON.stringify({
         type: 'http',
         target: host,
@@ -47,7 +48,7 @@ export async function fetchCertificate(url: string): Promise<Omit<SslStatus, 'al
 
     for (let i = 0; i < 10; i++) {
       await new Promise((r) => setTimeout(r, 1500));
-      const poll = (await (await fetch(`https://api.globalping.io/v1/measurements/${created.id}`)).json()) as any;
+      const poll = (await (await fetch(`https://api.globalping.io/v1/measurements/${created.id}`, { headers: globalpingHeaders(token) })).json()) as any;
       if (poll?.status !== 'in-progress') {
         const result = poll?.results?.[0]?.result;
         const tls = result?.tls;
@@ -74,13 +75,14 @@ export async function checkCertificates(
   onlyId?: string,
   // The cron passes how many certificates fit in this run's requests; the oldest go first.
   limit = Infinity,
+  token?: string,
 ): Promise<Record<string, SslStatus>> {
   const all = await listSslStatus(db);
   const age = (s: Service) => Date.now() - Date.parse(all[s.id]?.checkedAt ?? '1970-01-01');
   const stale = services.filter((s) => sslEligible(s) && (onlyId ? s.id === onlyId : limit === Infinity || age(s) >= SSL_EVERY));
   for (const service of stale.sort((a, b) => age(b) - age(a)).slice(0, limit)) {
     const prev = all[service.id];
-    const next: SslStatus = { ...(await fetchCertificate(service.url)) };
+    const next: SslStatus = { ...(await fetchCertificate(service.url, token)) };
     if (!next.expiresAt) {
       all[service.id] = { ...next, alertedAt: prev?.alertedAt };
       continue;

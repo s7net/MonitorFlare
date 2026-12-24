@@ -11,7 +11,7 @@ The status page and admin panel are in Persian (right to left, Jalali dates) and
 **Checks**
 - HTTP with expected status, keyword and custom headers
 - TCP ports and DNS records (A, AAAA, CNAME, MX, TXT, NS)
-- HTTP or ping from chosen regions through [Globalping](https://globalping.io)
+- HTTP or ping from chosen regions through [Globalping](https://globalping.io). After a failure, three places are asked, and the service is down only when most of them agree
 - Heartbeats for cron jobs and scripts, which call `/api/heartbeat/<token>`
 - TLS certificate expiry warnings 14, 7, 3 and 1 days ahead
 - An interval of 1, 2, 3, 5 or 10 minutes, and a number of failed checks before an alert
@@ -26,6 +26,7 @@ The status page and admin panel are in Persian (right to left, Jalali dates) and
 
 **Alerts**
 - Telegram, Slack, Discord, a JSON webhook, and browser push
+- All integrations, or only the ones you choose for a service
 - Editable message templates and repeated "still down" reminders
 
 **Admin panel**

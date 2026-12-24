@@ -8,7 +8,7 @@ import { t, tItems, isFa } from '../i18n';
 
 type Kind = Notification['type'];
 
-const KINDS: Record<Kind, string> = {
+export const KINDS: Record<Kind, string> = {
   telegram: t('Telegram bot'),
   slack: t('Slack webhook'),
   discord: t('Discord webhook'),
@@ -26,7 +26,7 @@ const browserLabel = () => {
   return [browser, os].filter(Boolean).join(' · ');
 };
 
-const summary = (n: Notification) =>
+export const summary = (n: Notification) =>
   n.type === 'telegram' ? `Chat ${n.config.chatId || '—'}` : n.type === 'webpush' ? n.config.label || t('Browser') : n.config.webhookUrl ? new URL(n.config.webhookUrl, location.origin).host : '—';
 
 function NotificationDialog({

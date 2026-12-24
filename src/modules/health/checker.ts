@@ -12,11 +12,15 @@ import { checkCost } from '@/shared/budget';
 /** With confirmDown on, a failure must repeat this many times, this far apart, before it counts as an outage. */
 const CONFIRMATIONS = 2;
 const CONFIRM_EVERY_MS = 20_000;
+/** One Globalping probe can have a problem of its own, so after a failure this many places are asked. */
+const GLOBALPING_PROBES = 3;
 
 interface Suspect { service: Service; stored: number; fails: number; needed: number; result: CheckResult }
 
 export class HealthChecker {
   private suspects: Suspect[] = [];
+  /** Globalping's last refusal in this run ('' when it only answered); undefined when it was not asked. */
+  globalpingError?: string;
 
   constructor(
     private healthRepository: HealthRepository,
@@ -47,14 +51,16 @@ export class HealthChecker {
       return;
     }
 
-    const result = await this.probe(service);
+    const result = await this.probe(service, service.consecutiveFails || 0);
     if (!result) return;
     const { healthy: isHealthy, responseTime, statusCode, error: errorMsg, region } = result;
 
     // Retries & Consecutive Failures Evaluation
     const maxRetries = service.maxRetries || 1;
-    const confirm = this.settings.confirmDown && service.checkType !== 'heartbeat';
-    const needed = maxRetries + (confirm ? CONFIRMATIONS : 0);
+    // The word of a single Globalping probe is never enough for an alert, whatever the setting says.
+    const rechecks = service.checkType === 'heartbeat' ? 0 : this.settings.confirmDown ? CONFIRMATIONS : service.checkType === 'globalping' ? 1 : 0;
+    const confirm = rechecks > 0;
+    const needed = maxRetries + rechecks;
     let consecutiveFails = service.consecutiveFails || 0;
 
     if (isHealthy) {
@@ -135,14 +141,14 @@ export class HealthChecker {
       const claimed = await this.healthRepository.run(down.map((s) =>
         this.healthRepository.saveState(s.service.id, 'unhealthy', s.fails, undefined, { status: 'healthy', fails: s.stored })));
       await Promise.all(down.filter((_, i) => claimed[i].meta.changes).map((s) => {
-        console.log(`[ALERT DOWN] ${s.service.name} is DOWN, confirmed by ${CONFIRMATIONS} more checks`);
+        console.log(`[ALERT DOWN] ${s.service.name} is DOWN, confirmed by more checks`);
         return this.notificationService.sendAlert('down', s.service, s.result, this.settings.downTemplate, baseUrl);
       }));
 
       list = list.filter((s) => s.fails < s.needed);
       if (!list.length) return;
       await new Promise((r) => setTimeout(r, Math.max(0, startedAt + round * CONFIRM_EVERY_MS - Date.now())));
-      const checks = await Promise.all(list.map((s) => this.probe(s.service).catch(() => null)));
+      const checks = await Promise.all(list.map((s) => this.probe(s.service, s.fails).catch(() => null)));
       const answered = list.filter((s, i) => checks[i]?.healthy);
       await this.healthRepository.run(answered.map((s) =>
         this.healthRepository.saveState(s.service.id, 'healthy', 0, undefined, { status: 'healthy', fails: s.stored })));
@@ -151,7 +157,7 @@ export class HealthChecker {
   }
 
   /** One check of the target; null when the check itself could not be made. */
-  private async probe(service: Service): Promise<CheckResult | null> {
+  private async probe(service: Service, fails: number): Promise<CheckResult | null> {
     let isHealthy = false;
     let responseTime = 0;
     let statusCode: number | undefined;
@@ -185,17 +191,26 @@ export class HealthChecker {
       errorMsg = dns.error;
       region = 'DNS';
     } else if (service.checkType === 'globalping') {
+      // Three places cost three tests of the hourly quota, so without a token a long outage is watched from one.
+      const wide = fails > 0 && (service.lastStatus !== 'unhealthy' || Boolean(this.settings.globalpingToken));
       const gpResult = await GlobalpingClient.runCheck(
         service.url,
         service.method,
         service.expectedStatus,
         service.checkRegions || [],
         service.timeout,
-        service.globalpingType || 'http'
+        service.globalpingType || 'http',
+        this.settings.globalpingToken,
+        wide ? GLOBALPING_PROBES : 1,
       );
 
-      // Provider throttling is not a measurement of the target.
-      if (gpResult.error?.startsWith('Globalping API error: 429 ')) return null;
+      // A refusal by Globalping is not a measurement of the target; the panel shows it instead.
+      if (gpResult.unavailable !== undefined) {
+        if (!gpResult.error?.includes('Too many subrequests')) this.globalpingError = String(gpResult.unavailable);
+        console.warn('[Monitoring] Globalping did not check', service.id, gpResult.error);
+        return null;
+      }
+      this.globalpingError ??= '';
       isHealthy = gpResult.isHealthy;
       responseTime = gpResult.responseTime;
       statusCode = gpResult.statusCode || undefined;

@@ -155,4 +155,9 @@ export interface SystemSettings {
   reminderMinutes?: number;
   /** Alert only when two more checks, 20 seconds apart, fail as well. */
   confirmDown?: boolean;
+  globalpingToken?: string;
+  /** HTTP status of Globalping's last refusal, '0' without an answer, '' when it works. Written by the cron. */
+  globalpingError?: string;
+  /** Integration ids each service alerts; a service without an entry alerts all of them. */
+  alertTargets?: Record<string, string[]>;
 }

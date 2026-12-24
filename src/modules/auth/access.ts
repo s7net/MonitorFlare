@@ -36,7 +36,7 @@ const RULES: [methods: string, path: RegExp, role: Role][] = [
 const EDITOR_FIELDS = ['serviceAppearance', 'checkInterval', 'workersPlan'];
 // Custom CSS and JavaScript run for every visitor, the owner too, so they stay with the owner.
 const ADMIN_FIELDS = [...EDITOR_FIELDS, 'baseUrl', 'brandName', 'brandNameFa', 'brandLogoUrl', 'brandColor', 'faviconUrl',
-  'downTemplate', 'recoveryTemplate', 'confirmDown', 'reminderMinutes'];
+  'downTemplate', 'recoveryTemplate', 'confirmDown', 'reminderMinutes', 'globalpingToken'];
 
 export function settingsAllowed(role: Role, body: unknown): boolean {
   if (role === 'owner') return true;

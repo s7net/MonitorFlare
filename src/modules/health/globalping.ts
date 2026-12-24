@@ -1,157 +1,131 @@
 import { GLOBALPING_POLLS } from '@/shared/budget';
 import type { GlobalpingType } from '@/shared/types';
 
+const API = 'https://api.globalping.io/v1/measurements';
+
 export interface GlobalpingCheckResult {
   statusCode: number;
   responseTime: number;
   isHealthy: boolean;
   region: string;
   error?: string;
+  /** Globalping itself did not measure: its HTTP status, or 0 without an answer. Says nothing about the target. */
+  unavailable?: number;
+}
+
+export const globalpingHeaders = (token?: string): Record<string, string> => ({
+  'Content-Type': 'application/json',
+  ...(token?.trim() && { Authorization: `Bearer ${token.trim()}` }),
+});
+
+/** Host, protocol, port, path and query of an address; a bare host is checked over HTTPS. */
+function parseTarget(address: string) {
+  const raw = address.trim();
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    return {
+      host: url.hostname.replace(/^\[|\]$/g, ''),
+      protocol: url.protocol === 'http:' ? 'HTTP' : 'HTTPS',
+      port: url.port ? Number(url.port) : undefined,
+      path: url.pathname,
+      query: url.search.slice(1),
+    };
+  } catch {
+    return { host: raw, protocol: 'HTTPS', port: undefined, path: '/', query: '' };
+  }
+}
+
+function parseLocations(regions: string[]) {
+  const list = regions.map((r) => r.trim()).filter(Boolean);
+  if (!list.length) return [{ magic: 'world' }];
+  return list.map((r) => {
+    if (r.length !== 2) return { magic: r };
+    const code = r.toUpperCase();
+    return ['EU', 'NA', 'SA', 'AS', 'AF', 'OC'].includes(code) ? { continent: code } : { country: code };
+  });
+}
+
+function readProbe(entry: any, type: GlobalpingType, expectedStatus: number): GlobalpingCheckResult {
+  const result = entry.result ?? {};
+  const region = [entry.probe?.city, entry.probe?.country || entry.probe?.continent].filter(Boolean).join(', ') || 'Globalping';
+  if (type === 'ping') {
+    const loss = result.stats?.loss ?? 100;
+    const isHealthy = loss < 100;
+    return {
+      statusCode: isHealthy ? 200 : 0, responseTime: Math.round(result.stats?.avg || result.stats?.min || 0), isHealthy, region,
+      error: isHealthy ? undefined : `ICMP Ping failed (${loss}% packet loss)`,
+    };
+  }
+  const statusCode = result.statusCode || 0;
+  const isHealthy = statusCode === expectedStatus;
+  return {
+    statusCode, responseTime: result.timings?.total || 0, isHealthy, region,
+    error: isHealthy ? undefined : statusCode ? `Expected status ${expectedStatus}, got ${statusCode}`
+      : String(result.rawOutput || 'No answer').slice(0, 200),
+  };
 }
 
 export class GlobalpingClient {
+  /** With several probes the target is down only when more than half of them say so. */
   static async runCheck(
-    targetUrlOrHost: string,
+    address: string,
     method: string = 'GET',
     expectedStatus: number = 200,
-    regions?: string[],
+    regions: string[] = [],
     timeoutMs: number = 10000,
-    gpType: GlobalpingType = 'http'
+    type: GlobalpingType = 'http',
+    token?: string,
+    probes = 1,
   ): Promise<GlobalpingCheckResult> {
+    const failed = (error: string, unavailable?: number): GlobalpingCheckResult =>
+      ({ statusCode: 0, responseTime: 0, isHealthy: false, region: regions.join(',') || 'Globalping', error, unavailable });
     try {
-      let targetHost = targetUrlOrHost.trim();
-      let path = '/';
-      try {
-        if (targetHost.startsWith('http://') || targetHost.startsWith('https://')) {
-          const parsed = new URL(targetHost);
-          targetHost = parsed.hostname;
-          path = parsed.pathname + parsed.search;
-        }
-      } catch {
-        // use raw target if URL parsing fails
-      }
-
-      // Build location specifications
-      const locations = (regions && regions.length > 0)
-        ? regions.map(r => {
-            const trimmed = r.trim();
-            if (trimmed.length === 2) {
-              if (['EU', 'NA', 'SA', 'AS', 'AF', 'OC'].includes(trimmed.toUpperCase())) {
-                return { continent: trimmed.toUpperCase() };
-              }
-              return { country: trimmed.toUpperCase() };
-            }
-            return { magic: trimmed };
-          })
-        : [{ magic: 'world' }];
-
-      const bodyPayload: Record<string, any> = {
-        type: gpType,
-        target: targetHost,
-        locations: locations,
-        limit: 1,
-      };
-
-      if (gpType === 'http') {
-        bodyPayload.request = {
-          method: method.toUpperCase(),
-          path: path,
-        };
-      }
-
-      // 1. Create measurement
-      const createRes = await fetch('https://api.globalping.io/v1/measurements', {
+      const { host, protocol, port, path, query } = parseTarget(address);
+      const created = await fetch(API, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyPayload),
+        headers: globalpingHeaders(token),
+        body: JSON.stringify({
+          type,
+          target: host,
+          locations: parseLocations(regions),
+          limit: probes,
+          ...(type === 'http' && {
+            measurementOptions: { protocol, port, request: { method: method.toUpperCase(), path, ...(query && { query }) } },
+          }),
+        }),
       });
-
-      if (!createRes.ok) {
-        const errorText = await createRes.text();
-        return {
-          statusCode: createRes.status,
-          responseTime: 0,
-          isHealthy: false,
-          region: regions?.join(',') || 'Globalping',
-          error: `Globalping API error: ${createRes.status} ${errorText.substring(0, 100)}`,
-        };
+      if (!created.ok) {
+        return failed(`Globalping API error: ${created.status} ${(await created.text()).slice(0, 200)}`, created.status);
       }
+      const { id } = (await created.json()) as { id?: string };
+      if (!id) return failed('No measurement ID returned from Globalping', 0);
 
-      const { id } = (await createRes.json()) as { id: string };
-      if (!id) {
-        return {
-          statusCode: 0,
-          responseTime: 0,
-          isHealthy: false,
-          region: 'Globalping',
-          error: 'No measurement ID returned from Globalping',
-        };
-      }
-
-      // 2. Poll result
       const startTime = Date.now();
+      let answered = false;
       // Slower polls instead of every 500 ms: each one is an external request, and a run has few.
       for (const wait of [1000, 1500, 2000, 2500, 3000].slice(0, GLOBALPING_POLLS)) {
         if (Date.now() - startTime >= timeoutMs) break;
-        await new Promise(r => setTimeout(r, wait));
-
-        const pollRes = await fetch(`https://api.globalping.io/v1/measurements/${id}`);
-        if (!pollRes.ok) continue;
-
-        const data = (await pollRes.json()) as any;
-        if (data.status === 'finished' || (data.results && data.results.length > 0 && data.results[0].result?.status === 'finished')) {
-          const firstResult = data.results[0];
-          if (!firstResult) break;
-
-          const resData = firstResult.result || {};
-          const probeData = firstResult.probe || {};
-          const probeLocation = [probeData.city, probeData.country || probeData.continent].filter(Boolean).join(', ') || 'Globalping';
-
-          if (gpType === 'ping') {
-            const stats = resData.stats || {};
-            const packetsLoss = stats.loss !== undefined ? stats.loss : (resData.packets?.loss ?? 100);
-            const isHealthy = packetsLoss < 100;
-            const responseTime = Math.round(stats.avg || stats.min || resData.responseTime || 0);
-
-            return {
-              statusCode: isHealthy ? 200 : 0,
-              responseTime,
-              isHealthy,
-              region: probeLocation,
-              error: isHealthy ? undefined : `ICMP Ping failed (${packetsLoss}% packet loss)`,
-            };
-          } else {
-            const statusCode = resData.statusCode || 0;
-            const responseTime = resData.timings?.total || resData.responseTime || 0;
-            const isHealthy = statusCode === expectedStatus;
-            const errorMsg = resData.error || (isHealthy ? undefined : `Expected status ${expectedStatus}, got ${statusCode}`);
-
-            return {
-              statusCode,
-              responseTime,
-              isHealthy,
-              region: probeLocation,
-              error: errorMsg,
-            };
-          }
+        await new Promise((r) => setTimeout(r, wait));
+        const poll = await fetch(`${API}/${id}`, { headers: globalpingHeaders(token) });
+        if (!poll.ok) {
+          await poll.body?.cancel();
+          continue;
         }
+        const data = (await poll.json()) as any;
+        answered = true;
+        // A probe that went offline or broke by itself has no say.
+        const votes = ((data.results ?? []) as any[]).filter((r) => r.result?.status !== 'offline' && r.result?.failureSource !== 'internal');
+        const done = votes.filter((r) => r.result?.status !== 'in-progress').map((r) => readProbe(r, type, expectedStatus));
+        const down = done.filter((r) => !r.isHealthy);
+        const up = done.filter((r) => r.isHealthy);
+        if (down.length > votes.length / 2) return down[0];
+        if (up.length && up.length >= votes.length / 2) return up[0];
+        if (data.status !== 'in-progress') return failed('No Globalping probe finished the check', 0);
       }
-
-      return {
-        statusCode: 0,
-        responseTime: Date.now() - startTime,
-        isHealthy: false,
-        region: 'Globalping',
-        error: 'Globalping measurement timed out',
-      };
+      const late = failed('Globalping measurement timed out', answered ? undefined : 0);
+      return { ...late, responseTime: Date.now() - startTime };
     } catch (err) {
-      return {
-        statusCode: 0,
-        responseTime: 0,
-        isHealthy: false,
-        region: 'Globalping',
-        error: err instanceof Error ? err.message : 'Unknown Globalping error',
-      };
+      return failed(err instanceof Error ? err.message : 'Unknown Globalping error', 0);
     }
   }
 }

@@ -61,6 +61,18 @@ async function checkState(db: D1Database, repo: HealthRepository) {
 /** Request headers and heartbeat tokens can hold credentials, so an account that only looks does not get them. */
 const forRole = (s: ServiceRecord, role?: Role) => (role === 'viewer' ? { ...s, headers: null, heartbeatToken: null } : s);
 
+/** Which integrations a service alerts, kept in settings by service id. Integrations belong to admins, so only they choose. */
+async function saveAlertTargets(env: Env, session: { role: Role } | null | undefined, id: string, body: unknown) {
+  const { alertTo } = (body ?? {}) as { alertTo?: unknown };
+  if (!Array.isArray(alertTo) || !(session?.role === 'admin' || session?.role === 'owner')) return;
+  const repo = new SettingsRepository(createDatabase(env.DB));
+  const alertTargets = { ...(await repo.readSettings()).alertTargets };
+  const next = alertTo.filter((x) => typeof x === 'string').slice(0, 100);
+  if (JSON.stringify(next) === JSON.stringify(alertTargets[id] ?? [])) return;
+  if (next.length) alertTargets[id] = next; else delete alertTargets[id];
+  await repo.updateSettings({ alertTargets });
+}
+
 export const monitoringRoutes = new Elysia({ prefix: '/api' })
   .derive(async ({ store }) => {
     const env = store as unknown as Env;
@@ -150,7 +162,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
-  .post('/admin/test-check', async ({ headers, body, authService }) => {
+  .post('/admin/test-check', async ({ headers, body, authService, store }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
@@ -201,7 +213,8 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
           expectedStatus,
           regionsArray,
           timeout,
-          globalpingType
+          globalpingType,
+          (await new SettingsRepository(createDatabase((store as unknown as Env).DB)).getAllSettings()).globalpingToken,
         );
 
         return {
@@ -256,6 +269,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
 
     try {
       const result = await monitoringService.createService(body as any);
+      await saveAlertTargets(store as unknown as Env, await authService.session(headers.cookie), result.id, body);
 
       // Run immediate initial health check so service status and lastCheckedAt update instantly
       try {
@@ -427,6 +441,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     try {
       const updateData = { ...(body as any), lastStatus: undefined, lastCheckedAt: undefined, consecutiveFails: 0 };
       await monitoringService.updateService(params.id, updateData);
+      await saveAlertTargets(store as unknown as Env, await authService.session(headers.cookie), params.id, body);
 
       // Run immediate initial check right after updating!
       try {
@@ -466,10 +481,14 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
       await healthRepository.run(healthRepository.deleteForService(params.id));
       // Its logo and flag too, and any left by services removed before.
       const settingsRepo = new SettingsRepository(createDatabase((store as unknown as Env).DB));
-      const looks = Object.entries((await settingsRepo.getAllSettings()).serviceAppearance ?? {});
+      const saved = await settingsRepo.getAllSettings();
+      const looks = Object.entries(saved.serviceAppearance ?? {});
       const live = new Set((await monitoringService.getAllServices()).map((s) => s.id));
       const kept = looks.filter(([id]) => live.has(id));
       if (kept.length < looks.length) await settingsRepo.updateSettings({ serviceAppearance: Object.fromEntries(kept) });
+      const targets = Object.entries(saved.alertTargets ?? {});
+      const wanted = targets.filter(([id]) => live.has(id));
+      if (wanted.length < targets.length) await settingsRepo.updateSettings({ alertTargets: Object.fromEntries(wanted) });
       return { success: true };
     } catch (error) {
       console.error('[Monitoring] Delete error:', error);
@@ -499,6 +518,6 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     const db = createDatabase(env.DB);
     const settings = await new (await import('../settings/repository')).SettingsRepository(db).getAllSettings();
     const notifications = new NotificationService(new NotificationRepository(db), env, settings);
-    const all = await checkCertificates(env.DB, services, notifications, settings.baseUrl || '', service.id);
+    const all = await checkCertificates(env.DB, services, notifications, settings.baseUrl || '', service.id, undefined, settings.globalpingToken);
     return all[service.id];
   });

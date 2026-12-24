@@ -27,7 +27,9 @@ function withoutSecrets<T extends object>(settings: T, env: Env) {
   delete copy.cfApiToken;
   const autoBackupBotTokenEnd = String(copy.autoBackupBotToken || '').trim().slice(-4);
   delete copy.autoBackupBotToken;
-  return { ...copy, hasWorkerToken, cfApiTokenEnd, autoBackupBotTokenEnd };
+  const globalpingTokenEnd = String(copy.globalpingToken || '').trim().slice(-4);
+  delete copy.globalpingToken;
+  return { ...copy, hasWorkerToken, cfApiTokenEnd, autoBackupBotTokenEnd, globalpingTokenEnd };
 }
 
 function normalizeDomain(value: unknown): string {
@@ -49,8 +51,11 @@ function writable(body: unknown) {
   delete copy.serviceGroups;
   delete copy.groupParents;
   delete copy.serviceOrder;
+  // Saved with the service, see saveAlertTargets().
+  delete copy.alertTargets;
   if ('baseUrl' in copy) copy.baseUrl = normalizeDomain(copy.baseUrl);
   if ('workersPlan' in copy) copy.workersPlan = copy.workersPlan === 'paid' ? 'paid' : 'free';
+  if ('globalpingToken' in copy) copy.globalpingToken = String(copy.globalpingToken ?? '').trim();
   if ('confirmDown' in copy) copy.confirmDown = Boolean(copy.confirmDown);
   if ('checkInterval' in copy) copy.checkInterval = CHECK_INTERVALS.includes(Number(copy.checkInterval)) ? Number(copy.checkInterval) : 1;
   return copy;

@@ -8,6 +8,7 @@ import {
   Input,
   Loader,
   Select,
+  SensitiveInput,
   Text,
   Tooltip,
 } from '@cloudflare/kumo';
@@ -15,9 +16,10 @@ import { ArrowLeftIcon, BroomIcon, CopyIcon, DotsSixVerticalIcon, EraserIcon, Gl
 import { groupTree } from '../../../src/shared/groups';
 import { CHECK_BUDGET, checkCost, planRounds } from '../../../src/shared/budget';
 import { api, errorMessage, can } from '../api';
-import type { CheckType, Service, Settings, SslStatus } from '../types';
+import type { CheckType, Notification, Service, Settings, SslStatus } from '../types';
 import { timeAgo } from '../components/common';
 import { DayBars, DOT, Identity, STATUS_TEXT, UptimeWall, groupState, spoiler, type History } from '../components/StatusTools';
+import { KINDS, summary as destination } from './NotificationsSection';
 import { LogoPicker } from './LogoPicker';
 import { ConfirmButton, FormRow, PageHeader, useGlide, toInt, useToast } from './ui';
 import type { CheckResult } from './TesterSection';
@@ -33,6 +35,8 @@ export const ENGINES: Record<CheckType, string> = {
 };
 const ENGINE_SHORT: Record<CheckType, string> = { direct: 'HTTP', tcp: 'TCP', globalping: 'Globalping', heartbeat: t('Heartbeat'), dns: 'DNS' };
 export const METHODS = { GET: 'GET', POST: 'POST', HEAD: 'HEAD' };
+/** Globalping sends no request body, so it has no POST. */
+export const GLOBALPING_METHODS = { GET: 'GET', HEAD: 'HEAD' };
 export const DNS_RECORDS = { A: t('A (IPv4)'), AAAA: 'AAAA (IPv6)', CNAME: 'CNAME', MX: 'MX (mail)', TXT: 'TXT', NS: 'NS' };
 export const PROTOCOLS = { http: 'HTTP / HTTPS', ping: 'ICMP ping' };
 
@@ -109,8 +113,12 @@ function ServiceForm({
   onSaved,
   appearance,
   saveAppearance,
+  settings,
+  save,
 }: {
   appearance: NonNullable<Settings['serviceAppearance']>;
+  settings: Settings;
+  save: SaveSettings;
   saveAppearance: (next: NonNullable<Settings['serviceAppearance']>) => Promise<boolean>;
   groups: Map<string, string[]>;
   baseUrl: string;
@@ -131,6 +139,13 @@ function ServiceForm({
   const [country, setCountry] = useState(look.country ?? '');
   // A new service needs only a type, an address and a name; the rules start folded with working defaults.
   const [rules, setRules] = useState(Boolean(service ?? source));
+  // Integrations are the admins' part of the panel; others do not see this choice and cannot change it.
+  const [integrations, setIntegrations] = useState<Notification[]>([]);
+  const [alertTo, setAlertTo] = useState<string[]>(settings.alertTargets?.[(service ?? source)?.id ?? ''] ?? []);
+  useEffect(() => {
+    if (can('admin')) api<Notification[]>('/api/notifications').then(setIntegrations).catch(() => {});
+  }, []);
+  const chosen = alertTo.filter((id) => integrations.some((n) => n.id === id));
   const top = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => { top.current?.closest('.overflow-y-auto')?.scrollTo(0, 0); }, []);
 
@@ -138,6 +153,8 @@ function ServiceForm({
   const isHeartbeat = form.checkType === 'heartbeat';
   const isPing = form.checkType === 'globalping' && form.globalpingType === 'ping';
   const isDns = form.checkType === 'dns';
+  const isGlobalping = form.checkType === 'globalping';
+  const methods = isGlobalping ? GLOBALPING_METHODS : METHODS;
   const isTcp = form.checkType === 'tcp';
   const showHttp = !isTcp && !isHeartbeat && !isPing && !isDns;
 
@@ -155,7 +172,7 @@ function ServiceForm({
     name: form.name.trim(),
     groupName: form.groupName,
     url: form.url.trim() || `${baseUrl}/api/heartbeat/placeholder`,
-    method: isDns ? (form.method in DNS_RECORDS ? form.method : 'A') : form.method in METHODS ? form.method : 'GET',
+    method: isDns ? (form.method in DNS_RECORDS ? form.method : 'A') : form.method in methods ? form.method : 'GET',
     expectedStatus: toInt(form.expectedStatus, 200),
     timeout: toInt(form.timeout, 10000),
     maxRetries: toInt(form.maxRetries, 1),
@@ -167,6 +184,8 @@ function ServiceForm({
     checkRegions: form.checkRegions,
     showUrl: form.showUrl,
     sslCheck: !isTcp && !isHeartbeat && form.sslCheck,
+    // Only once the list has loaded, so a failed load never clears the choice.
+    ...(integrations.length > 0 && { alertTo: chosen }),
   });
 
   const submit = async (e: FormEvent) => {
@@ -214,7 +233,7 @@ function ServiceForm({
   const address = form.url.trim();
   const flag = /^[A-Z]{2}$/i.test(country) && String.fromCodePoint(...Array.from(country.toUpperCase(), (c) => c.charCodeAt(0) + 127397));
   const summary = [
-    showHttp && form.method, showHttp && `${t('status')} ${form.expectedStatus}`,
+    showHttp && (form.method in methods ? form.method : 'GET'), showHttp && `${t('status')} ${form.expectedStatus}`,
     `${t('timeout')} ${num(toInt(form.timeout, 10000) / 1000)} ${t('seconds')}`,
     isFa ? `هشدار پس از ${num(toInt(form.maxRetries, 1))} خطا` : `alert after ${toInt(form.maxRetries, 1)} failed`,
   ].filter(Boolean);
@@ -290,6 +309,7 @@ function ServiceForm({
                   <Input label={t('Regions')} required={false} dir="ltr" value={form.checkRegions}
                     onChange={(e) => set('checkRegions', e.target.value)} placeholder="EU, US, DE, Asia" />
                 )}
+                {isGlobalping && can('admin') && <GlobalpingToken settings={settings} save={save} />}
               </>
             )}
           </FormRow>
@@ -318,14 +338,15 @@ function ServiceForm({
                 <>
                   <div className="grid grid-cols-2 items-start gap-4 [&_*]:min-w-0 [&_input]:w-full 2xl:grid-cols-4">
                     {showHttp && <>
-                      <Select label={t('Method')} value={form.method} onValueChange={(v) => set('method', (v as string) ?? 'GET')} items={tItems(METHODS)} />
+                      <Select label={t('Method')} value={form.method in methods ? form.method : 'GET'} onValueChange={(v) => set('method', (v as string) ?? 'GET')} items={tItems(methods)} />
                       <Input label={t('Expected status')} type="number" dir="ltr" value={form.expectedStatus} onChange={(e) => set('expectedStatus', e.target.value)} />
                     </>}
                     <Input label={t('Timeout (ms)')} type="number" dir="ltr" value={form.timeout} onChange={(e) => set('timeout', e.target.value)} />
                     <Input label={t('Failures before alert')} type="number" dir="ltr" min={1} max={100}
                       value={form.maxRetries} onChange={(e) => set('maxRetries', e.target.value)} />
                   </div>
-                  {showHttp && (
+                  {/* Globalping measurements are public, so headers that may hold a password are not sent there. */}
+                  {showHttp && !isGlobalping && (
                     <>
                       <Input label={t('Keyword match')} required={false} dir="auto" value={form.keyword}
                         onChange={(e) => set('keyword', e.target.value)} placeholder="status: ok"
@@ -343,6 +364,18 @@ function ServiceForm({
                   />}
                 </>
               )}
+            </FormRow>
+          )}
+
+          {integrations.length > 0 && (
+            <FormRow title={t('Who gets the alerts')} hint={t('With none selected, alerts go to all of them.')}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {integrations.map((n) => (
+                  <Checkbox key={n.id} checked={chosen.includes(n.id)}
+                    onCheckedChange={(v) => setAlertTo(v ? [...chosen, n.id] : chosen.filter((id) => id !== n.id))}
+                    label={<span className="break-words">{KINDS[n.type]} <bdi className="text-kumo-subtle">{destination(n)}</bdi>{!n.enabled && <span className="text-kumo-subtle"> ({t('Off')})</span>}</span>} />
+                ))}
+              </div>
             </FormRow>
           )}
 
@@ -413,6 +446,75 @@ function ServiceForm({
         </div>
       </div>
     </form>
+  );
+}
+
+type SaveSettings = (patch: Partial<Settings>, message?: string) => Promise<boolean>;
+
+/** Not a form of its own: it also sits inside the service form. */
+function GlobalpingToken({ settings, save }: { settings: Settings; save: SaveSettings }) {
+  const saved = settings.globalpingTokenEnd;
+  const [token, setToken] = useState('');
+  const [editing, setEditing] = useState(!saved);
+  const [busy, setBusy] = useState(false);
+  const submit = async (value: string) => {
+    setBusy(true);
+    if (await save({ globalpingToken: value }, value ? t('Globalping token saved') : t('Globalping token removed'))) {
+      setToken('');
+      setEditing(!value);
+    }
+    setBusy(false);
+  };
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+        <span>{t('Globalping token saved')} <bdi dir="ltr" className="text-xs text-kumo-subtle">…{saved}</bdi></span>
+        <span className="flex gap-2">
+          <Button type="button" size="sm" onClick={() => setEditing(true)}>{t('Replace token')}</Button>
+          <Button type="button" size="sm" variant="ghost" loading={busy} onClick={() => submit('')}>{t('Remove')}</Button>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-end gap-2">
+        <div className="ltr-field min-w-0 flex-1">
+          <SensitiveInput label={t('Globalping token')} required={false} autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
+        </div>
+        <Button type="button" loading={busy} disabled={!token.trim()} onClick={() => submit(token.trim())}>{t('Save token')}</Button>
+      </div>
+      <p className="text-[13px] text-kumo-subtle">
+        {t('Free. Raises the limit from 250 to 500 tests an hour; from 22 February 2027 addresses with a path need it.')}{' '}
+        <a className="text-kumo-link underline" href="https://dash.globalping.io/tokens" target="_blank" rel="noreferrer">{t('Get a token')}</a>
+      </p>
+    </div>
+  );
+}
+
+const globalpingReason = (code: string) =>
+  code === '401' || code === '403' ? t('Globalping refused the request. Save a valid token.')
+    : code === '429' ? t('The hourly Globalping quota is used up. Check less often or save a token.')
+      : code === '422' ? t('Globalping has no probe in the chosen regions right now. Choose other regions.')
+        : code === '400' ? t('Globalping did not accept the address or method of a service. Run a test check on it.')
+          : t('Globalping is not answering. The next check tries again.');
+
+/** Checks that Globalping refuses are skipped, not counted as an outage, so the panel has to say so. */
+function GlobalpingNotice({ services, settings, save }: { services: Service[]; settings: Settings; save: SaveSettings }) {
+  const mine = services.filter((s) => s.checkType === 'globalping' && !s.paused);
+  const withPath = mine.some((s) => s.globalpingType !== 'ping' && /^(https?:\/\/)?[^/?]+(\/[^?]|\/?\?)/i.test(s.url));
+  const error = mine.length > 0 && settings.globalpingError;
+  if (!error && (!withPath || settings.globalpingTokenEnd)) return null;
+  return (
+    <div className="mb-6 grid gap-4 rounded-xl border border-kumo-line bg-kumo-base p-4 sm:p-5">
+      <div className="grid gap-1">
+        <h2 className="text-sm font-medium">{error ? t('Some Globalping checks are not running') : t('Globalping will soon need a token')}</h2>
+        <p className="text-sm text-kumo-subtle">
+          {error ? globalpingReason(error) : t('From 22 February 2027 Globalping refuses addresses with a path without a token, and those services would stop being checked.')}
+        </p>
+      </div>
+      {can('admin') && <div className="max-w-xl"><GlobalpingToken settings={settings} save={save} /></div>}
+    </div>
   );
 }
 
@@ -663,6 +765,7 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
           </div>
         }
       />
+      {services && <GlobalpingNotice services={services} settings={settings} save={save} />}
       {services?.length !== 0 && (
         <div className="mb-12 grid gap-5">
           <div className="h-80 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 sm:p-7"><UptimeWall /></div>
@@ -779,8 +882,9 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
         baseUrl={settings.baseUrl || location.origin}
         groups={paths}
         appearance={settings.serviceAppearance || {}}
+        settings={settings} save={save}
         saveAppearance={(next) => save({ serviceAppearance: next }, t('Logo and flag saved'))}
-        service={editing} source={source} onClose={() => setOpen(false)} onSaved={load} />}
+        service={editing} source={source} onClose={() => setOpen(false)} onSaved={() => { load(); void reload(); }} />}
     </>
   );
 }

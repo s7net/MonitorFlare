@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Popover } from '@cloudflare/kumo';
-import { CaretDownIcon, ShieldCheckIcon, SignOutIcon, UserIcon } from '@phosphor-icons/react';
+import { CaretDownIcon, SignOutIcon, UserIcon } from '@phosphor-icons/react';
 import { boot, can, type Role } from '../api';
 import { timeAgo } from '../components/common';
 import { locale } from '../format';
 import { ROLES, roleName } from './AccountsSection';
-import { PasswordSection } from './SecuritySection';
+import type { SettingsProps } from './AdminApp';
+import { PasswordSection, SignInSection, UsernameSection } from './SecuritySection';
 import { PageHeader } from './ui';
 import { t } from '../i18n';
 
@@ -41,7 +42,6 @@ export function AccountMenu({ active, onSignOut }: { active: boolean; onSignOut:
         </div>
         <div className="grid p-1.5">
           <a href="#profile" onClick={close} className={ITEM}><UserIcon size={18} className="text-kumo-subtle" />{t('Profile')}</a>
-          {can('owner') && <a href="#security" onClick={close} className={ITEM}><ShieldCheckIcon size={18} className="text-kumo-subtle" />{t('Security')}</a>}
         </div>
         <div className="border-t border-kumo-line p-1.5">
           <button type="button" onClick={onSignOut} className={`${ITEM} border-0 bg-transparent hover:bg-kumo-danger/10 hover:text-kumo-danger`}><SignOutIcon size={18} className="rtl:-scale-x-100" />{t('Sign out')}</button>
@@ -51,8 +51,8 @@ export function AccountMenu({ active, onSignOut }: { active: boolean; onSignOut:
   );
 }
 
-/** Who is signed in: name, access level and since when. */
-export function ProfileSection() {
+/** Who is signed in, and everything about signing in: only the password for accounts, the rest for the owner too. */
+export function ProfileSection({ settings, reload }: SettingsProps) {
   const me = boot.me!;
   const level = LEVELS.indexOf(me.role);
   const about = me.role === 'owner' ? 'Full access to every part of the panel.' : ROLES.find((r) => r.id === me.role)!.can;
@@ -85,7 +85,11 @@ export function ProfileSection() {
           </div>
         </dl>
       </div>
-      <div className="mt-6"><PasswordSection /></div>
+      <div className="mt-6 grid gap-6">
+        {can('owner') && <UsernameSection reload={reload} />}
+        <PasswordSection />
+        {can('owner') && <SignInSection settings={settings} reload={reload} />}
+      </div>
     </>
   );
 }

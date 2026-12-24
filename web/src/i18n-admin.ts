@@ -229,7 +229,7 @@ export const FA_ADMIN: Record<string, string> = {
   'Has chosen a password': 'رمزش را تعیین کرده',
   'Link sent, no password yet': 'لینک ساخته شده و هنوز رمز تعیین نکرده',
   'The link expired. Make a new one.': 'لینک منقضی شده است. یک لینک تازه بسازید.',
-  'Backup, updates, security and this page always stay with the owner.': 'پشتیبان‌گیری، به‌روزرسانی، امنیت و همین صفحه همیشه فقط در دست مالک است.',
+  'Backup, updates, the panel address and this page always stay with the owner.': 'پشتیبان‌گیری، به‌روزرسانی، آدرس پنل و همین صفحه همیشه فقط در دست مالک است.',
   'Choose your password': 'رمز خودتان را تعیین کنید',
   'This link does not work': 'این لینک کار نمی‌کند',
   'You will sign in to the panel with this username and password. The link works only once.': 'با این نام کاربری و رمز وارد پنل می‌شوید. این لینک فقط یک بار کار می‌کند.',
@@ -390,4 +390,6 @@ export const FA_ADMIN: Record<string, string> = {
   'Left empty or unchanged, Telegram gets a ready-made card. Your own text is sent as you wrote it, with Markdown.': 'اگر خالی بماند یا دست نخورد، تلگرام کارت آماده می‌گیرد. متن خودتان همان‌طور که نوشته‌اید و با Markdown فرستاده می‌شود.',
   'Empty: the ready-made text is sent.': 'اگر خالی بماند، متن آماده فرستاده می‌شود.',
   'Replaced with the real values when the alert is sent:': 'موقع ارسال با مقدار واقعی جایگزین می‌شوند:',
+  'System': 'سیستم',
+  'The domain, the panel address, branding and custom code.': 'دامنه، آدرس پنل، برندینگ و کد سفارشی.',
 };

@@ -4,6 +4,7 @@ import { api, can } from '../api';
 import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { LogoPicker } from './LogoPicker';
+import { PanelPathSection } from './SecuritySection';
 import { FormRow, PageHeader, Section } from './ui';
 import { t, tItems, isFa } from '../i18n';
 import { PulseIcon } from '@phosphor-icons/react';
@@ -68,7 +69,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
 
   return (
     <>
-      <PageHeader title={t('Status page')} description={t('Branding and custom code for the public status page.')} />
+      <PageHeader title={t('Settings')} description={t('The domain, the panel address, branding and custom code.')} />
       <div className="grid gap-8">
         <form onSubmit={submit('domain', { baseUrl: domain.trim() })}>
           <Section title={t('Public domain')}
@@ -89,6 +90,8 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
             </div>
           </Section>
         </form>
+
+        {can('owner') && <PanelPathSection />}
 
         <form onSubmit={submit('brand', { brandName: brandName.trim(), brandNameFa: brandNameFa.trim(), brandLogoUrl: brandLogoUrl.trim(), brandColor, faviconUrl: faviconUrl.trim() })}>
           <section className="overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
@@ -138,7 +141,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
           <Text variant="secondary" size="sm">
             {isFa ? <>هر سرویس نشان مخصوص خودش را هم دارد؛ آن را از صفحه ویرایش سرویس کپی کنید. برای تغییر برچسب{' '}
             <span dir="ltr" className="font-mono text-[0.9em]">?label=API</span> را اضافه کنید.</> : <>Each service has its own badge too; copy it from the service's edit page. Add{' '}
-            <span className="font-mono text-[0.9em]">?label=API</span> to change the label.</>}
+            <bdi dir="ltr" className="font-mono text-[0.9em]">?label=API</bdi> to change the label.</>}
           </Text>
           <div className="grid gap-1.5">
             <Text bold size="sm">{t('Incidents RSS feed')}</Text>

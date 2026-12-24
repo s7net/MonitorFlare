@@ -7,8 +7,8 @@ import {
   DatabaseIcon,
   FlaskIcon,
   FoldersIcon,
+  GearSixIcon,
   MegaphoneIcon,
-  PaintBrushIcon,
   PulseIcon,
   ShieldCheckIcon,
   TextAaIcon,
@@ -28,7 +28,6 @@ import { NotificationsSection } from './NotificationsSection';
 import { IncidentsSection } from './IncidentsSection';
 import { MaintenanceSection } from './MaintenanceSection';
 import { AppearanceSection, TemplatesSection } from './SettingsSections';
-import { SecuritySection } from './SecuritySection';
 import { AccountsSection } from './AccountsSection';
 import { AccountMenu, ProfileSection } from './ProfileSection';
 import { BackupSection } from './BackupSection';
@@ -61,17 +60,16 @@ const ALL_SECTIONS: SectionDef[] = [
   { id: 'tester', min: 'editor', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
   { id: 'notifications', min: 'admin', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
   { id: 'templates', min: 'admin', label: t('Alert templates'), icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
-  { id: 'appearance', min: 'admin', label: t('Status page'), icon: PaintBrushIcon, group: 'Settings', render: (p) => <AppearanceSection {...p} /> },
-  { id: 'security', min: 'owner', label: 'Security', icon: ShieldCheckIcon, group: 'Settings', render: (p) => <SecuritySection {...p} /> },
-  { id: 'accounts', min: 'owner', label: 'Admins', icon: UsersThreeIcon, group: 'Settings', render: () => <AccountsSection /> },
-  { id: 'backup', min: 'owner', label: t('Backup and restore'), icon: DatabaseIcon, group: 'Settings', render: (p) => <BackupSection {...p} /> },
-  { id: 'updates', min: 'owner', label: 'Updates', icon: CloudArrowDownIcon, group: 'Settings', render: (p) => <UpdatesSection {...p} /> },
+  { id: 'appearance', min: 'admin', label: 'Settings', icon: GearSixIcon, group: 'System', render: (p) => <AppearanceSection {...p} /> },
+  { id: 'accounts', min: 'owner', label: 'Admins', icon: UsersThreeIcon, group: 'System', render: () => <AccountsSection /> },
+  { id: 'backup', min: 'owner', label: t('Backup and restore'), icon: DatabaseIcon, group: 'System', render: (p) => <BackupSection {...p} /> },
+  { id: 'updates', min: 'owner', label: 'Updates', icon: CloudArrowDownIcon, group: 'System', render: (p) => <UpdatesSection {...p} /> },
   // Opened from the header, not listed in the sidebar.
-  { id: 'profile', label: 'Profile', icon: UserIcon, group: 'Account', render: () => <ProfileSection /> },
+  { id: 'profile', label: 'Profile', icon: UserIcon, group: 'Account', render: (p) => <ProfileSection {...p} /> },
 ];
 const SECTIONS = ALL_SECTIONS.filter((s) => can(s.min ?? 'viewer'));
 /** Shown for a section above the signed-in account's level. */
-const FORBIDDEN: SectionDef = { id: 'forbidden', label: 'No access', icon: ShieldCheckIcon, group: 'Settings', render: () => <ErrorMessage code={403}><BackLink href="#services">{t('Back to services')}</BackLink></ErrorMessage> };
+const FORBIDDEN: SectionDef = { id: 'forbidden', label: 'No access', icon: ShieldCheckIcon, group: 'System', render: () => <ErrorMessage code={403}><BackLink href="#services">{t('Back to services')}</BackLink></ErrorMessage> };
 
 // 'Monitoring' is also an announcement stage («زیر نظر»); the nav group means «پایش».
 const navGroup = (group: string) => (isFa && group === 'Monitoring' ? 'پایش' : t(group));

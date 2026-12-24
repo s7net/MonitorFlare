@@ -181,7 +181,7 @@ export function AccountsSection() {
               </li>
             ))}
           </ul>
-          <p className="text-sm text-kumo-subtle">{t('Backup, updates, security and this page always stay with the owner.')}</p>
+          <p className="text-sm text-kumo-subtle">{t('Backup, updates, the panel address and this page always stay with the owner.')}</p>
         </div>
       )}
     </>

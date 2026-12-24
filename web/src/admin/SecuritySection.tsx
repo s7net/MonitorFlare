@@ -5,7 +5,7 @@ import { ShieldCheckIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { Passkeys } from './Passkeys';
 import type { SettingsProps } from './AdminApp';
-import { CurrentPassword, NOT_A_LOGIN, PageHeader, Section, useToast } from './ui';
+import { CurrentPassword, NOT_A_LOGIN, Section, useToast } from './ui';
 import { CodeInput } from '../components/CodeInput';
 import { NewPassword } from '../components/NewPassword';
 import { t } from '../i18n';
@@ -15,7 +15,7 @@ interface Setup {
   otpAuthUrl: string;
 }
 
-function UsernameSection({ reload }: { reload: () => Promise<void> }) {
+export function UsernameSection({ reload }: { reload: () => Promise<void> }) {
   const toast = useToast();
   const [username, setUsername] = useState(boot.me?.name ?? '');
   const [password, setPassword] = useState('');
@@ -54,7 +54,8 @@ function UsernameSection({ reload }: { reload: () => Promise<void> }) {
   );
 }
 
-function PanelPathSection() {
+/** Where the panel opens; on the settings page. */
+export function PanelPathSection() {
   const saved = boot.adminPath.slice(1);
   const [path, setPath] = useState(saved);
   const [password, setPassword] = useState('');
@@ -67,7 +68,7 @@ function PanelPathSection() {
     setError('');
     try {
       const res = await api<{ path: string }>('/api/admin/panel-path', { method: 'POST', json: { path, password } });
-      location.replace(`${res.path}#security`);
+      location.replace(`${res.path}#appearance`);
     } catch (err) {
       setError(t(errorMessage(err)));
       setBusy(false);
@@ -143,7 +144,8 @@ export function PasswordSection() {
   );
 }
 
-export function SecuritySection({ settings, reload }: SettingsProps) {
+/** The owner's passkeys and authenticator app; on the profile page. */
+export function SignInSection({ settings, reload }: Pick<SettingsProps, 'settings' | 'reload'>) {
   const toast = useToast();
   const enabled = Boolean(settings.totpEnabled);
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -183,10 +185,6 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
 
   return (
     <>
-      <PageHeader title={t('Security')} description={t('Protect the admin panel.')} />
-      <div className="grid gap-8">
-      <UsernameSection reload={reload} />
-      <PanelPathSection />
       <Passkeys totp={enabled} />
       <Section
         title={t('Authenticator app')}
@@ -208,7 +206,6 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
           {enabled ? <Badge variant="success" appearance="dot">{t('On')}</Badge> : <Badge variant="warning" appearance="dot">{t('Off')}</Badge>}
         </div>
       </Section>
-      </div>
 
       <LayerDialog.Root open={!!setup} onOpenChange={(o) => !o && !busy && setSetup(null)}>
         <LayerDialog.Content size="sm">

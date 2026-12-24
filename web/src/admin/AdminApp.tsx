@@ -60,15 +60,15 @@ const ALL_SECTIONS: SectionDef[] = [
   { id: 'tester', min: 'editor', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
   { id: 'notifications', min: 'admin', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
   { id: 'templates', min: 'admin', label: t('Alert templates'), icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
-  { id: 'profile', label: 'Profile', icon: UserIcon, group: 'System', render: (p) => <ProfileSection {...p} /> },
-  { id: 'appearance', min: 'admin', label: 'Settings', icon: GearSixIcon, group: 'System', render: (p) => <AppearanceSection {...p} /> },
-  { id: 'accounts', min: 'owner', label: 'Admins', icon: UsersThreeIcon, group: 'System', render: () => <AccountsSection /> },
-  { id: 'backup', min: 'owner', label: t('Backup and restore'), icon: DatabaseIcon, group: 'System', render: (p) => <BackupSection {...p} /> },
-  { id: 'updates', min: 'owner', label: 'Updates', icon: CloudArrowDownIcon, group: 'System', render: (p) => <UpdatesSection {...p} /> },
+  { id: 'profile', label: 'Profile', icon: UserIcon, group: 'Management', render: (p) => <ProfileSection {...p} /> },
+  { id: 'appearance', min: 'admin', label: 'Settings', icon: GearSixIcon, group: 'Management', render: (p) => <AppearanceSection {...p} /> },
+  { id: 'accounts', min: 'owner', label: 'Admins', icon: UsersThreeIcon, group: 'Management', render: () => <AccountsSection /> },
+  { id: 'backup', min: 'owner', label: t('Backup and restore'), icon: DatabaseIcon, group: 'Management', render: (p) => <BackupSection {...p} /> },
+  { id: 'updates', min: 'owner', label: 'Updates', icon: CloudArrowDownIcon, group: 'Management', render: (p) => <UpdatesSection {...p} /> },
 ];
 const SECTIONS = ALL_SECTIONS.filter((s) => can(s.min ?? 'viewer'));
 /** Shown for a section above the signed-in account's level. */
-const FORBIDDEN: SectionDef = { id: 'forbidden', label: 'No access', icon: ShieldCheckIcon, group: 'System', render: () => <ErrorMessage code={403}><BackLink href="#services">{t('Back to services')}</BackLink></ErrorMessage> };
+const FORBIDDEN: SectionDef = { id: 'forbidden', label: 'No access', icon: ShieldCheckIcon, group: 'Management', render: () => <ErrorMessage code={403}><BackLink href="#services">{t('Back to services')}</BackLink></ErrorMessage> };
 
 // 'Monitoring' is also an announcement stage («زیر نظر»); the nav group means «پایش».
 const navGroup = (group: string) => (isFa && group === 'Monitoring' ? 'پایش' : t(group));

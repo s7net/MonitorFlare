@@ -390,7 +390,7 @@ export const FA_ADMIN: Record<string, string> = {
   'Left empty or unchanged, Telegram gets a ready-made card. Your own text is sent as you wrote it, with Markdown.': 'اگر خالی بماند یا دست نخورد، تلگرام کارت آماده می‌گیرد. متن خودتان همان‌طور که نوشته‌اید و با Markdown فرستاده می‌شود.',
   'Empty: the ready-made text is sent.': 'اگر خالی بماند، متن آماده فرستاده می‌شود.',
   'Replaced with the real values when the alert is sent:': 'موقع ارسال با مقدار واقعی جایگزین می‌شوند:',
-  'System': 'سیستم',
+  'Management': 'مدیریت',
   'The domain, the panel address, branding and custom code.': 'دامنه، آدرس پنل، برندینگ و کد سفارشی.',
   'Choose a profile picture': 'انتخاب عکس پروفایل',
   'Profile picture saved': 'عکس پروفایل ذخیره شد',

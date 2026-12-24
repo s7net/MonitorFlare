@@ -10,7 +10,7 @@ import { badgeState, badgeSvg, incidentsRss } from './feeds';
 import type { Env } from '@/shared/types';
 import { BUILD_ID } from '@/version.generated';
 
-type View = 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'login' | 'admin';
+type View = 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'notfound' | 'forbidden' | 'login' | 'admin';
 
 // While Cloudflare rolls out an update, a new page can still get the previous build's script or styles, which
 // browsers then keep for a year. The page checks what it got, and once the right files answer it reloads, one time.
@@ -44,6 +44,7 @@ function shell(view: View, adminPath: string, title: string, id?: string, extra?
 <body><div id="root"></div></body>
 </html>`;
   return new Response(html, {
+    status: view === 'notfound' ? 404 : view === 'forbidden' ? 403 : 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-cache, no-store, must-revalidate, max-age=0',
@@ -93,6 +94,13 @@ const svgResponse = (svg: string) =>
 
 const redirect = (location: string) => new Response(null, { status: 302, headers: { Location: location } });
 
+/** For an address someone opened in the browser; the panel's own requests keep getting JSON. */
+export const forbiddenPage = () => shell('forbidden', '', 'No access');
+
+/** The same answer for every unknown address, /admin too, so nothing hints at where the panel is. Only browsers get the page. */
+const notFound = (path: string, accept?: string) => (accept?.includes('text/html') && !path.startsWith('/api/')
+  ? shell('notfound', '', 'Page not found') : new Response('404 Not Found', { status: 404 }));
+
 export const uiRoutes = new Elysia({ aot: false })
   .get('/_app/app.js', ({ query }) => asset(`window.__MF_UI__='${UI_VERSION}';${UI_JS}`, 'text/javascript; charset=utf-8', query.v))
   .get('/_app/app.css', ({ query }) => asset(`${UI_CSS}\n:root{--mf-ui:'${UI_VERSION}'}`, 'text/css; charset=utf-8', query.v))
@@ -104,8 +112,8 @@ export const uiRoutes = new Elysia({ aot: false })
   .get('/push-sw.js', () => new Response(PUSH_SW, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } }))
 
   // Explicitly return 404 for standard /admin and /admin/login paths so the admin panel path remains hidden
-  .get('/admin', () => new Response('404 Not Found', { status: 404 }))
-  .get('/admin/login', () => new Response('404 Not Found', { status: 404 }))
+  .get('/admin', ({ path, headers }) => notFound(path, headers.accept))
+  .get('/admin/login', ({ path, headers }) => notFound(path, headers.accept))
 
   // Status badges: /badge.svg (all services) and /badge/<service id>.svg
   .get('/badge.svg', async ({ store, query }) => {
@@ -140,7 +148,10 @@ export const uiRoutes = new Elysia({ aot: false })
     if (cleanPath === '/') return shell('status', adminPath, title);
 
     const serviceMatch = cleanPath.match(/^\/monitoring\/([^/]+)$/);
-    if (serviceMatch) return shell('service', adminPath, title, decodeURIComponent(serviceMatch[1]));
+    if (serviceMatch) {
+      try { return shell('service', adminPath, title, decodeURIComponent(serviceMatch[1])); }
+      catch { return notFound(path, headers.accept); }
+    }
 
     if (cleanPath === loginPath || cleanPath === adminPath) {
       const authService = new AuthService(env);
@@ -154,5 +165,5 @@ export const uiRoutes = new Elysia({ aot: false })
     if (cleanPath === '/incidents') return shell('incidents', adminPath, title);
     const incidentMatch = cleanPath.match(/^\/incidents\/([0-9a-f-]{36})$/i);
     if (incidentMatch) return shell('incident', adminPath, title, incidentMatch[1]);
-    return new Response('404 Not Found', { status: 404 });
+    return notFound(path, headers.accept);
   });

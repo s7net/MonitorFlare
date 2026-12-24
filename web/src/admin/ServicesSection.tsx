@@ -743,7 +743,7 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
                         <div className="flex items-center gap-4 ps-9 lg:ps-0">
                           <DayBars rows={history?.rows.filter((r) => r.service === s.id) ?? []} slots={history?.slots}
                             empty="bg-kumo-line" className="h-8 min-w-0 flex-1 gap-[2px]" />
-                          <span className="w-16 shrink-0 text-end text-sm font-medium tabular-nums" title={t('Uptime, last 24 hours')}>{!history || history.rows.some((r) => r.service === s.id) ? percent(s.uptime ?? 0) : '—'}</span>
+                          <span className="w-16 shrink-0 text-end text-sm font-medium" title={t('Uptime, last 24 hours')}>{!history || history.rows.some((r) => r.service === s.id) ? percent(s.uptime ?? 0) : '—'}</span>
                         </div>
                         <div className={`${can('editor') ? 'flex' : 'hidden'} gap-0.5 ps-8 lg:justify-end lg:ps-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle`}>
                           <Tooltip content={s.paused ? t('Resume monitoring') : t('Pause monitoring')} render={<Button variant="ghost" shape="square" icon={s.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}

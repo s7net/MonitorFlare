@@ -74,7 +74,7 @@ if (check.jy !== 1405 || check.jm !== 10 || check.jd !== 2 || back.gy !== 2024 |
 const MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-const field = 'h-9 rounded-lg border border-kumo-line bg-kumo-control px-2 text-sm tabular-nums text-kumo-default focus:outline-2 focus:outline-kumo-focus';
+const field = 'h-9 rounded-lg border border-kumo-line bg-kumo-control px-2 text-sm text-kumo-default focus:outline-2 focus:outline-kumo-focus';
 
 /**
  * A date and time field with the same value as <input type="datetime-local"> ("YYYY-MM-DDTHH:mm",

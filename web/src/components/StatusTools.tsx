@@ -132,7 +132,7 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
         <span className="truncate text-base font-medium text-kumo-default underline-offset-4 group-hover:underline">{s.name}</span>
       </a>
       <div className="flex shrink-0 items-center gap-3">
-        {total > 0 && <span className="font-mono text-xs tabular-nums text-kumo-subtle">{percent(healthy * 100 / total)}</span>}
+        {total > 0 && <span className="font-mono text-xs text-kumo-subtle">{percent(healthy * 100 / total)}</span>}
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${t('Details for')} ${s.name}`}
           className="-my-1.5 -me-1.5 grid size-7 cursor-pointer place-items-center rounded-md text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2 focus-visible:outline-current">
           <CaretDownIcon size={13} className={`transition-transform duration-200 ease-out ${open ? 'rotate-180' : ''}`} />
@@ -261,7 +261,7 @@ export function OverallUptime({ services, children }: { services: Service[]; chi
     <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
       {children}
       {total > 0 && <div className="grid justify-items-start gap-0.5 sm:justify-items-end">
-        <span className="text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl">{percent(healthy * 100 / total)}</span>
+        <span className="text-3xl font-semibold tracking-tight sm:text-4xl">{percent(healthy * 100 / total)}</span>
         <span className="text-xs text-kumo-subtle">{t('Uptime, last 24 hours')}</span>
       </div>}
     </div>
@@ -327,7 +327,7 @@ export function UptimeWall() {
         {down ? phrases.servicesDown(down, services.length) : t(services.every(s => s.lastStatus === 'healthy') ? 'All systems operational' : 'Service status')}
       </p>
       {total > 0 && <p className="grid shrink-0 justify-items-end gap-1">
-        <span className="text-xl font-medium tabular-nums">{percent(healthy * 100 / total)}</span>
+        <span className="text-xl font-medium">{percent(healthy * 100 / total)}</span>
         <span className="text-xs text-white/60">{t('Uptime, last 24 hours')}</span>
       </p>}
     </div>}

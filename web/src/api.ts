@@ -1,7 +1,7 @@
 export type Role = 'viewer' | 'editor' | 'admin' | 'owner';
 
 export interface Boot {
-  view: 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'login' | 'admin';
+  view: 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'notfound' | 'forbidden' | 'login' | 'admin';
   /** Only on the panel and its sign-in page. */
   adminPath: string;
   serviceId?: string;

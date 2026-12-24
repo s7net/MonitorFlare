@@ -142,6 +142,11 @@ try {
       assert.equal(refused, rank.indexOf(role) < rank.indexOf(needed), `${role} ${route}: ${response.status}`);
     }
   }
+  // Opened in the browser, a refused address shows the 403 page; it does not name the panel.
+  const page = await mf.dispatchFetch('http://localhost/api/admin/backup', { headers: { cookie: viewer, accept: 'text/html,*/*' } });
+  assert.equal(page.status, 403);
+  const text403 = await page.text();
+  assert.ok(text403.includes('"view":"forbidden"') && !text403.includes(PANEL));
   // Other spellings of an owner's address do not get through either.
   for (const path of ['/api/admin/backup/', '/api//admin/backup', '//api/admin/backup', '/%61pi/admin/backup', '/api/admin/%62ackup', '/API/admin/backup', '/api/admin/backup?x=/api/settings']) {
     const text = await (await call(path, { cookie: admin })).text();

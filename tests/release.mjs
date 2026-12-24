@@ -518,6 +518,16 @@ try {
   assert.equal((await icon('https://example.com/logo.png')).headers.get('location'), 'https://example.com/logo.png');
   assert.ok((await (await icon('data:image/svg+xml;base64,PHN2Zy8+')).text()).includes('viewBox="0 0 32 32"'));
   await db.prepare("DELETE FROM settings WHERE key = 'brand_logo_url'").run();
+  // Unknown addresses: a page for browsers, plain text for the rest, and /admin looks like any other.
+  const missing = async (path, accept) => {
+    const r = await fetch(path, { headers: { accept } });
+    return [r.status, await r.text()];
+  };
+  const [status, page404] = await missing('/nothing-here', 'text/html,*/*');
+  assert.equal(status, 404);
+  assert.ok(page404.includes('"view":"notfound"') && !page404.includes('hidden-panel'));
+  for (const path of ['/admin', '/admin/login', '/incidents/x', '/monitoring/%ZZ']) assert.deepEqual(await missing(path, 'text/html'), [404, page404], path);
+  for (const [path, accept] of [['/nothing-here', '*/*'], ['/api/nothing', 'text/html']]) assert.deepEqual(await missing(path, accept), [404, '404 Not Found']);
   // Page files are cached for good only under their own build's version.
   const ui = (await (await fetch('/')).text()).match(/app\.css\?v=(\w+)/)[1];
   for (const file of ['app.js', 'app.css']) {

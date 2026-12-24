@@ -192,6 +192,7 @@ export const FA_ADMIN: Record<string, string> = {
   'Sign in to the panel': 'ورود به پنل مدیریت', 'Verify code': 'تأیید کد', 'Sign in': 'ورود', 'Sign in with a passkey': 'ورود با کلید عبور',
 
   // Admin accounts
+  'Back to services': 'بازگشت به سرویس‌ها',
   'Admins': 'ادمین‌ها',
   'Add admin': 'افزودن ادمین',
   'Let other people into the panel with their GitHub or Google account, each with their own access level.': 'دیگران را با حساب گیت‌هاب یا گوگل خودشان به پنل راه بدهید، هر کدام با سطح دسترسی خودش.',

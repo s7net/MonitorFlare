@@ -67,9 +67,9 @@ button.mf-control { cursor: pointer; }
   --font-sans: Estedad, ui-sans-serif, system-ui, sans-serif;
   --font-mono: Estedad, ui-monospace, monospace;
 }
+/* No equal-width digits (tnum): in Estedad they also spread out slashes and gaps, as in "https:/ /" and "IR 2". */
 body, .font-mono, h1, h2, .mf-display {
   font-family: Estedad, ui-sans-serif, system-ui, sans-serif;
-  font-feature-settings: 'tnum';
 }
 h1, .mf-display { font-weight: 600; letter-spacing: 0; }
 h2 { font-weight: 500; letter-spacing: 0; }

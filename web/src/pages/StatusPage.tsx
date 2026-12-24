@@ -19,7 +19,7 @@ export const COLUMN = 'mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8';
 
 const overview = boot.view === 'status';
 const incidentPage = boot.view === 'incidents';
-const pageTitle = t(incidentPage ? t('Announcements & alerts') : boot.view === 'uptime' ? 'Uptime' : '');
+const pageTitle = t(incidentPage ? t('Announcements & alerts') : boot.view === 'uptime' ? 'Uptime' : boot.view === 'notfound' ? 'Page not found' : boot.view === 'forbidden' ? 'No access' : '');
 
 // Services are checked once a minute, so a shorter refresh only repeats the same answer.
 const REFRESH_MS = 60_000;

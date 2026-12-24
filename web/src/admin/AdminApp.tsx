@@ -19,6 +19,7 @@ import {
 import { api, boot, can, errorMessage, type Role } from '../api';
 import type { Settings } from '../types';
 import { LangToggle, ThemeToggle, cachedBrand, rememberBrand } from '../components/common';
+import { BackLink, ErrorMessage } from '../pages/ErrorPage';
 import { useToast } from './ui';
 import { GroupsSection } from './GroupsSection';
 import { ServicesSection } from './ServicesSection';
@@ -51,7 +52,7 @@ type SectionDef = {
   render: (p: SettingsProps) => JSX.Element;
 };
 
-const SECTIONS: SectionDef[] = ([
+const ALL_SECTIONS: SectionDef[] = [
   { id: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: (p) => <ServicesSection settings={p.settings} save={p.save} reload={p.reload} /> },
   { id: 'groups', label: 'Groups', icon: FoldersIcon, group: 'Monitoring', render: (p) => <GroupsSection {...p} /> },
   { id: 'incidents', label: 'Announcements', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
@@ -64,12 +65,15 @@ const SECTIONS: SectionDef[] = ([
   { id: 'accounts', min: 'owner', label: 'Admins', icon: UsersThreeIcon, group: 'Settings', render: () => <AccountsSection /> },
   { id: 'backup', min: 'owner', label: t('Backup and restore'), icon: DatabaseIcon, group: 'Settings', render: (p) => <BackupSection {...p} /> },
   { id: 'updates', min: 'owner', label: 'Updates', icon: CloudArrowDownIcon, group: 'Settings', render: (p) => <UpdatesSection {...p} /> },
-] as SectionDef[]).filter((s) => can(s.min ?? 'viewer'));
+];
+const SECTIONS = ALL_SECTIONS.filter((s) => can(s.min ?? 'viewer'));
+/** Shown for a section above the signed-in account's level. */
+const FORBIDDEN: SectionDef = { id: 'forbidden', label: 'No access', icon: ShieldCheckIcon, group: 'Settings', render: () => <ErrorMessage code={403}><BackLink href="#services">{t('Back to services')}</BackLink></ErrorMessage> };
 
 // 'Monitoring' is also an announcement stage («زیر نظر»); the nav group means «پایش».
 const navGroup = (group: string) => (isFa && group === 'Monitoring' ? 'پایش' : t(group));
 const WIDE = new Set(['services', 'groups', 'incidents', 'maintenance']);
-const sectionFromHash = () => SECTIONS.find((s) => `#${s.id}` === location.hash)?.id ?? 'services';
+const sectionFromHash = () => ALL_SECTIONS.find((s) => `#${s.id}` === location.hash)?.id ?? 'services';
 
 let audio: AudioContext | undefined;
 // Browsers only allow sound after a click on the page, so the context is unlocked on the first one.
@@ -131,8 +135,8 @@ export function AdminApp() {
   // Tab title names the open section first, so it stays readable when the tab is narrow.
   useEffect(() => {
     const brand = (settings && ((isFa && settings.brandNameFa?.trim()) || settings.brandName)) || 'MonitorFlare';
-    const section = SECTIONS.find((s) => s.id === active);
-    document.title = `${section ? t(section.label) : t('Admin')} · ${brand}`;
+    const section = SECTIONS.find((s) => s.id === active) ?? FORBIDDEN;
+    document.title = `${t(section.label)} · ${brand}`;
   }, [settings, active]);
 
   useEffect(() => {
@@ -163,7 +167,7 @@ export function AdminApp() {
 
   if (settings) rememberBrand(settings);
   const brand = settings ?? cachedBrand();
-  const current = SECTIONS.find((s) => s.id === active)!;
+  const current = SECTIONS.find((s) => s.id === active) ?? FORBIDDEN;
   const groups = [...new Set(SECTIONS.map((s) => s.group))];
 
   return (
@@ -233,7 +237,7 @@ export function AdminApp() {
         </header>
         {/* List pages grow with the window (e.g. when the sidebar collapses); forms keep a readable width. */}
         <main className={`mx-auto w-full flex-1 px-4 py-8 md:px-8 md:py-10 ${WIDE.has(current.id) ? 'max-w-[1536px]' : 'max-w-4xl'}`}>
-          {settings && !can('editor') && <Banner className="mb-6" size="sm" description={t('You can look around, but your access level does not allow changes.')} />}
+          {settings && !can('editor') && current !== FORBIDDEN && <Banner className="mb-6" size="sm" description={t('You can look around, but your access level does not allow changes.')} />}
           {settings ? (
             // A disabled fieldset turns off every button and field inside it; the server refuses the change as well.
             <fieldset disabled={!can('editor')} className="contents">{current.render({ settings, save, reload, update })}</fieldset>

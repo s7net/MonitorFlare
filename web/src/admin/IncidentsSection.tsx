@@ -295,7 +295,7 @@ export function IncidentsSection() {
           <div className="flex flex-wrap gap-2">
             <Button variant={archive ? 'secondary' : 'ghost'} icon={archive ? <ArrowRightIcon className="ltr:-scale-x-100" /> : <ArchiveIcon />}
               onClick={() => { setArchive((a) => !a); paged.setPage(1); }}>
-              {archive ? t('Back to announcements') : <>{t('Archive')} <span className="tabular-nums text-kumo-subtle">{num(archived.length)}</span></>}
+              {archive ? t('Back to announcements') : <>{t('Archive')} <span className="text-kumo-subtle">{num(archived.length)}</span></>}
             </Button>
             <Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('New announcement')}</Button>
           </div>

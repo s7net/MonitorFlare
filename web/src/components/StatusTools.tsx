@@ -17,16 +17,16 @@ function rememberHistory(days: number, h: History) {
   try { sessionStorage.setItem('mf-uptime-' + days, JSON.stringify(h)); } catch { /* storage full or blocked */ }
 }
 
-export function Connection({ updated, failed, checked }: { updated: Date | null; failed: boolean; checked?: string | null }) {
-  const [now, setNow] = useState(Date.now);
+/** Lost only when a refresh really failed; the time since the last one says nothing, as a hidden tab does not refresh. */
+export function Connection({ failed, checked }: { failed: boolean; checked?: string | null }) {
+  const [, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const offline = failed || !updated || now - +updated > 45000;
   return <div className="flex flex-wrap items-center gap-2 text-xs text-kumo-subtle">
-    {offline && <span className="size-2 rounded-full bg-kumo-warning" />}
-    {t(offline ? t('Connection lost') : 'Live')} {checked && <>· {t('Last checked')} {timeAgo(new Date(checked))}</>}
+    {failed && <span className="size-2 rounded-full bg-kumo-warning" />}
+    {t(failed ? 'Connection lost' : 'Live')} {checked && <>· {t('Last checked')} {timeAgo(new Date(checked))}</>}
   </div>;
 }
 

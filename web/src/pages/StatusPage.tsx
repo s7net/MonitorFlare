@@ -91,7 +91,6 @@ export function StatusPage() {
   const [failed, setFailed] = useState(false);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [maintenance, setMaintenance] = useState<MaintenanceWindow[]>([]);
-  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -108,7 +107,6 @@ export function StatusPage() {
         setHistory(past);
         setIncidents(boot.view === 'uptime' ? [] : active);
         setMaintenance(windows);
-        setUpdatedAt(new Date());
       } catch {
         if (alive) setFailed(true);
       }
@@ -179,7 +177,7 @@ export function StatusPage() {
                     </h1>
                   </div>
                   <div className="ps-6">
-                    <Connection updated={updatedAt} failed={failed}
+                    <Connection failed={failed}
                       checked={services.reduce<string | null>((m, s) => s.lastCheckedAt && (!m || s.lastCheckedAt > m) ? s.lastCheckedAt : m, null)} />
                   </div>
                 </div>

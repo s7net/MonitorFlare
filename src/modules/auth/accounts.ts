@@ -1,73 +1,96 @@
 import type { Role } from './service';
+import { hashPassword } from './password';
 
 // Accounts live in the settings table, one row each, because in-app updates never run migrations.
 const PREFIX = 'admin-account:';
+const LINK_LIFETIME = 60 * 60_000;
 
-export const PROVIDERS = ['github', 'google'] as const;
-export type Provider = typeof PROVIDERS[number];
-export const isProvider = (v: unknown): v is Provider => PROVIDERS.includes(v as Provider);
-/** The owner signs in with the password; accounts get one of these. */
-export const ACCOUNT_ROLES = ['viewer', 'editor', 'admin'] as const;
+/** The owner signs in with the installation's own password; accounts get one of these. */
 export type AccountRole = Exclude<Role, 'owner'>;
+const ACCOUNT_ROLES: AccountRole[] = ['viewer', 'editor', 'admin'];
+export const isAccountRole = (v: unknown): v is AccountRole => ACCOUNT_ROLES.includes(v as AccountRole);
 
 export interface Account {
   id: string;
-  provider: Provider;
-  /** GitHub username or Google email, lower case. */
-  login: string;
+  /** Lower case. */
+  username: string;
   role: AccountRole;
-  /** The provider's permanent user id, stored at the first sign-in: usernames can change hands. */
-  subject?: string;
-  name?: string;
+  /** Missing until the person opens their link and chooses a password. */
+  passwordHash?: string;
+  /** In seconds. Sessions from before it are refused, so a new password signs out the old ones. */
+  passwordSetAt?: number;
+  /** The open link for choosing a password; only a hash of its token is kept. */
+  link?: { hash: string; expiresAt: number };
   lastLoginAt?: string;
   createdAt: string;
 }
 
 export async function getAccount(db: D1Database, id: string): Promise<Account | undefined> {
   const row = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(PREFIX + id).first<{ value: string }>();
-  return row ? JSON.parse(row.value) as Account : undefined;
+  const account = row ? JSON.parse(row.value) as Account : undefined;
+  return account?.username ? account : undefined;
 }
 
 export async function listAccounts(db: D1Database): Promise<Account[]> {
   const { results } = await db.prepare("SELECT value FROM settings WHERE key GLOB 'admin-account:*'").all<{ value: string }>();
-  return results.map((r) => JSON.parse(r.value) as Account).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return results.map((r) => JSON.parse(r.value) as Account).filter((a) => a.username).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-const LOGIN: Record<Provider, RegExp> = { github: /^[a-z\d](?:[a-z\d-]{0,38})$/, google: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ };
+export async function findAccount(db: D1Database, username: string): Promise<Account | undefined> {
+  return (await listAccounts(db)).find((a) => a.username === username.trim().toLowerCase());
+}
 
-/** Returns an error message, or nothing when the account was added. */
-export async function addAccount(db: D1Database, input: { provider?: unknown; login?: unknown; role?: unknown }): Promise<string | undefined> {
-  const { provider, role } = input;
-  const login = String(input.login ?? '').trim().replace(/^@/, '').toLowerCase();
-  if (!isProvider(provider)) return 'Choose GitHub or Google.';
-  if (!isAccountRole(role)) return 'Choose an access level.';
-  if (login.length > 254 || !LOGIN[provider].test(login)) return provider === 'github' ? 'Enter a GitHub username.' : 'Enter a Google email address.';
-  if ((await listAccounts(db)).some((a) => a.provider === provider && a.login === login)) return 'This person is already in the list.';
-  const account: Account = { id: crypto.randomUUID(), provider, login, role, createdAt: new Date().toISOString() };
+/** One earlier release signed accounts in with OAuth; this removes what it stored, its client secret included. */
+export async function removeOAuthLeftovers(db: D1Database): Promise<void> {
+  await db.prepare("DELETE FROM settings WHERE key = 'oauth-clients' OR (key GLOB 'admin-account:*' AND json_extract(value, '$.provider') IS NOT NULL)").run();
+}
+
+/** Returns the new account's id, or an error message. */
+export async function addAccount(db: D1Database, owner: string, input: { username?: unknown; role?: unknown }): Promise<{ id: string } | { error: string }> {
+  const username = String(input.username ?? '').trim().toLowerCase();
+  if (!isAccountRole(input.role)) return { error: 'Choose an access level.' };
+  if (!/^[a-z\d][a-z\d._-]{2,31}$/.test(username)) return { error: 'Use 3 to 32 English letters, digits, dots, dashes or underscores for the username.' };
+  if (username === owner.toLowerCase() || await findAccount(db, username)) return { error: 'This username is already taken.' };
+  const account: Account = { id: crypto.randomUUID(), username, role: input.role, createdAt: new Date().toISOString() };
   await db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').bind(PREFIX + account.id, JSON.stringify(account)).run();
-  return undefined;
+  return { id: account.id };
 }
 
-export const isAccountRole = (v: unknown): v is AccountRole => ACCOUNT_ROLES.includes(v as AccountRole);
-
-/** Changes only an account that still exists, so a sign-in cannot bring back a removed one. */
-async function patch(db: D1Database, id: string, fields: Partial<Account>): Promise<boolean> {
+/** Changes only an account that still exists, so nothing brings back a removed one. */
+async function patch(db: D1Database, id: string, fields: object): Promise<boolean> {
   const result = await db.prepare('UPDATE settings SET value = json_patch(value, ?) WHERE key = ?').bind(JSON.stringify(fields), PREFIX + id).run();
   return result.meta.changes > 0;
 }
 
 export const setAccountRole = (db: D1Database, id: string, role: AccountRole) => patch(db, id, { role });
+export const recordLogin = (db: D1Database, id: string) => patch(db, id, { lastLoginAt: new Date().toISOString() });
 
 export async function removeAccount(db: D1Database, id: string): Promise<void> {
   await db.prepare('DELETE FROM settings WHERE key = ?').bind(PREFIX + id).run();
 }
 
-/** The account of someone the provider just identified, if the owner added them. */
-export async function claimAccount(db: D1Database, provider: Provider, user: { subject: string; login: string; name: string }): Promise<Account | undefined> {
-  const login = user.login.toLowerCase();
-  const all = (await listAccounts(db)).filter((a) => a.provider === provider);
-  const account = all.find((a) => a.subject === user.subject) ?? all.find((a) => !a.subject && a.login === login);
-  if (!account) return undefined;
-  const changed = await patch(db, account.id, { subject: user.subject, login, name: user.name.slice(0, 80), lastLoginAt: new Date().toISOString() });
-  return changed ? account : undefined;
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+const digest = async (token: string) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))));
+
+/** A new link replaces the one before it. The returned code is shown once and not stored. */
+export async function createLink(db: D1Database, id: string): Promise<string | undefined> {
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const saved = await patch(db, id, { link: { hash: await digest(token), expiresAt: Date.now() + LINK_LIFETIME } });
+  return saved ? `${id}.${token}` : undefined;
+}
+
+/** The account an unused, unexpired link belongs to. Looking does not use the link up. */
+export async function openLink(db: D1Database, code: unknown): Promise<Account | undefined> {
+  const [id, token] = String(code ?? '').split('.');
+  if (!id || !token) return undefined;
+  const account = await getAccount(db, id);
+  return account?.link && account.link.expiresAt > Date.now() && account.link.hash === await digest(token) ? account : undefined;
+}
+
+/** Saves the password and uses the link up in one write, so of two people with the link only the first succeeds. */
+export async function setPassword(db: D1Database, account: Account, password: string): Promise<boolean> {
+  const fields = { passwordHash: await hashPassword(password), passwordSetAt: Math.floor(Date.now() / 1000), link: null };
+  const result = await db.prepare("UPDATE settings SET value = json_patch(value, ?) WHERE key = ? AND json_extract(value, '$.link.hash') = ? AND json_extract(value, '$.link.expiresAt') > ?")
+    .bind(JSON.stringify(fields), PREFIX + account.id, account.link!.hash, Date.now()).run();
+  return result.meta.changes > 0;
 }

@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia';
 import { AuthService } from './service';
-import { hashPassword, isLegacyHash } from './password';
+import { hashPassword, isLegacyHash, matchesHash } from './password';
 import { clearAttempts, returnAttempt, takeAttempt } from './attempts';
 import { createDatabase } from '@/shared/database';
 import { SettingsRepository } from '../settings/repository';
@@ -8,8 +8,7 @@ import { TOTP } from '@/shared/totp';
 import type { Env } from '@/shared/types';
 
 import { beginLogin, beginRegistration, finishRegistration, listPasskeys, removePasskey, verifySecondStep } from './passkeys';
-import { addAccount, isAccountRole, isProvider, listAccounts, PROVIDERS, removeAccount, setAccountRole } from './accounts';
-import { finishOAuth, oauthClients, saveClient, startOAuth } from './oauth';
+import { addAccount, createLink, findAccount, isAccountRole, listAccounts, openLink, recordLogin, removeAccount, removeOAuthLeftovers, setAccountRole, setPassword } from './accounts';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 import { ResponseHelper } from '@/shared/response';
 
@@ -43,10 +42,18 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     const password = data.password || '';
 
     const expectedUsername = authService.adminUsername;
-    const isUserValid = username === expectedUsername;
-    const isPassValid = await authService.verifyPassword(password);
+    // The owner's name always means the owner. Anything else is an account, or nobody.
+    const account = username && username !== expectedUsername ? await findAccount(env.DB, username) : undefined;
+    // One password check whatever the name is, so the answer's timing does not tell which usernames exist.
+    const passwordOk = account?.passwordHash ? await matchesHash(password, account.passwordHash) : await authService.verifyPassword(password);
+    if (account?.passwordHash && passwordOk) {
+      // Only this attempt is given back: a full reset would let an account holder guess the owner's password without a limit.
+      await returnAttempt(env.DB, ip);
+      await recordLogin(env.DB, account.id);
+      return { success: true, token: await authService.createAccountToken(account.id) };
+    }
 
-    if (isUserValid && isPassValid) {
+    if (username === expectedUsername && passwordOk) {
       const settings = await settingsRepository.readSettings();
       // The password is only known here, so this is where an old hash is replaced. A hash set as a
       // Worker secret stays the owner's; a failed write must not block signing in.
@@ -80,35 +87,51 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     return { success: true, token: await authService.createToken(authService.adminUsername) };
   })
 
-  .get('/auth/oauth/:provider', async ({ request, params, settingsRepository, env }) => {
-    if (!isProvider(params.provider)) return new Response('404 Not Found', { status: 404 });
-    return startOAuth(env.DB, request, params.provider, (await settingsRepository.readSettings()).adminPanelPath || '/manage-x7k9');
-  })
-
-  .get('/auth/oauth/:provider/callback', async ({ request, params, authService, settingsRepository, env }) => {
-    if (!isProvider(params.provider)) return new Response('404 Not Found', { status: 404 });
-    return finishOAuth(env.DB, request, params.provider, (await settingsRepository.readSettings()).adminPanelPath || '/manage-x7k9', authService);
+  // The one-time link for choosing a password. Without a password it only says whose link it is.
+  .post('/auth/set-password', async ({ body, authService, settingsRepository, env }) => {
+    const { code, password } = (body || {}) as { code?: string; password?: string };
+    const account = await openLink(env.DB, code);
+    const expired = () => ResponseHelper.error('This link has expired or was already used. Ask the owner for a new one.', 410);
+    if (!account) return expired();
+    if (password === undefined) return { username: account.username };
+    if (typeof password !== 'string' || password.length < 8 || password.length > 200) return ResponseHelper.error('The password must be at least 8 characters.', 400);
+    if (!(await setPassword(env.DB, account, password))) return expired();
+    return {
+      success: true, token: await authService.createAccountToken(account.id),
+      adminPath: (await settingsRepository.readSettings()).adminPanelPath || '/manage-x7k9',
+    };
   })
 
   // Admin accounts. Only the owner gets here, see access.ts.
   .get('/admin/accounts', async ({ headers, authService, env, set }) => {
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
     set.headers['Cache-Control'] = 'no-store';
-    const clients = await oauthClients(env.DB);
+    await removeOAuthLeftovers(env.DB);
     return {
       owner: authService.adminUsername,
-      accounts: (await listAccounts(env.DB)).map(({ subject, ...a }) => a),
-      // The secret never leaves the server.
-      clients: Object.fromEntries(PROVIDERS.map((p) => [p, clients[p]?.clientId ?? ''])),
+      accounts: (await listAccounts(env.DB)).map((a) => ({
+        id: a.id, username: a.username, role: a.role, lastLoginAt: a.lastLoginAt, hasPassword: Boolean(a.passwordHash),
+        linkExpiresAt: a.link && a.link.expiresAt > Date.now() ? a.link.expiresAt : undefined,
+      })),
     };
   })
 
   .post('/admin/accounts', async ({ headers, body, authService, env }) => {
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
-    const input = (body || {}) as { password?: string; provider?: string; login?: string; role?: string };
+    const input = (body || {}) as { password?: string; username?: string; role?: string };
     if (!input.password || !(await authService.verifyPassword(input.password))) return ResponseHelper.error('Current password is incorrect.', 403);
-    const error = await addAccount(env.DB, input);
-    return error ? ResponseHelper.error(error, 400) : { success: true };
+    const added = await addAccount(env.DB, authService.adminUsername, input);
+    if ('error' in added) return ResponseHelper.error(added.error, 400);
+    return { success: true, code: await createLink(env.DB, added.id) };
+  })
+
+  // A new link, for someone who missed the first one or forgot their password.
+  .post('/admin/accounts/:id/link', async ({ headers, params, body, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { password } = (body || {}) as { password?: string };
+    if (!password || !(await authService.verifyPassword(password))) return ResponseHelper.error('Current password is incorrect.', 403);
+    const code = await createLink(env.DB, params.id);
+    return code ? { success: true, code } : ResponseHelper.error('This account no longer exists.', 404);
   })
 
   .put('/admin/accounts/:id', async ({ headers, params, body, authService, env }) => {
@@ -123,13 +146,6 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
     await removeAccount(env.DB, params.id);
     return { success: true };
-  })
-
-  .put('/admin/oauth/:provider', async ({ headers, params, body, authService, env }) => {
-    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
-    if (!isProvider(params.provider)) return ResponseHelper.error('Choose GitHub or Google.', 400);
-    const error = await saveClient(env.DB, params.provider, (body || {}) as { clientId?: string; clientSecret?: string });
-    return error ? ResponseHelper.error(error, 400) : { success: true };
   })
 
   .get('/admin/passkeys', async ({ headers, authService, env, set }) => {

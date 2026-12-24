@@ -31,7 +31,7 @@ The status page and admin panel are in Persian (right to left, Jalali dates) and
 **Admin panel**
 - Hidden behind a path you choose at installation; `/admin` answers 404
 - Passkeys and authenticator app codes as a second sign-in step
-- More admins, signing in with GitHub or Google, each a viewer, editor or manager
+- More admins, each a viewer, editor or manager, who choose their own password from a one-time link
 - JSON backup and restore, scheduled backups to Telegram, and an SLA report in CSV
 - Updates installed from the panel, by hand or automatically
 

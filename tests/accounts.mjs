@@ -1,33 +1,14 @@
-// OAuth sign-in and access levels. Run with node tests/accounts.mjs /path/to/wrangler-dry-run/index.js
+// Admin accounts, one-time password links and access levels. Run with node tests/accounts.mjs /path/to/wrangler-dry-run/index.js
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { Miniflare, Response } from 'miniflare';
+import { Miniflare } from 'miniflare';
 
 const PANEL = '/hidden-panel';
 const PASSWORD = 'local-test-only';
-let user = {};          // what the provider says about the person signing in
-let challenge = '';     // from the authorize address, checked against the verifier
-let tokenStatus = 200;
 const mf = new Miniflare({
   modules: [{ type: 'ESModule', path: 'index.js', contents: readFileSync(process.argv[2], 'utf8') }],
   compatibilityDate: '2024-09-23', compatibilityFlags: ['nodejs_compat_v2'],
   d1Databases: ['DB'], bindings: { ADMIN_PASSWORD: PASSWORD },
-  async outboundService(request) {
-    const { hostname, pathname } = new URL(request.url);
-    if (pathname === '/login/oauth/access_token' || hostname === 'oauth2.googleapis.com') {
-      const form = new URLSearchParams(await request.text());
-      assert.equal(form.get('client_secret'), 'app-secret');
-      assert.equal(createHash('sha256').update(form.get('code_verifier')).digest('base64url'), challenge);
-      assert.match(form.get('redirect_uri'), /^http:\/\/localhost\/api\/auth\/oauth\/(github|google)\/callback$/);
-      return Response.json(tokenStatus === 200 ? { access_token: 'provider-token' } : { error: 'bad_verification_code' }, { status: tokenStatus });
-    }
-    if (hostname === 'api.github.com' || hostname === 'openidconnect.googleapis.com') {
-      assert.equal(request.headers.get('authorization'), 'Bearer provider-token');
-      return Response.json(user);
-    }
-    throw new Error('Unexpected request to ' + hostname);
-  },
 });
 
 try {
@@ -50,71 +31,85 @@ try {
   const ok = async (response) => { assert.equal(response.status, 200, await response.clone().text()); return response.json(); };
   const accounts = async () => (await ok(await call('/api/admin/accounts', { cookie: owner }))).accounts;
 
-  // Turned off, or asked without the hidden address: the routes do not exist.
-  assert.equal((await call('/api/auth/oauth/github?panel=' + PANEL)).status, 404);
-  for (const p of ['github', 'google']) {
-    assert.equal((await call('/api/admin/oauth/' + p, { cookie: owner, method: 'PUT', json: { clientId: 'app' } })).status, 400);
-    await ok(await call('/api/admin/oauth/' + p, { cookie: owner, method: 'PUT', json: { clientId: 'app', clientSecret: 'app-secret' } }));
-  }
-  assert.equal((await call('/api/auth/oauth/github')).status, 404);
-  assert.equal((await call('/api/auth/oauth/github?panel=/manage-x7k9')).status, 404);
-  assert.equal((await call('/api/auth/oauth/github/callback?code=c&state=x')).status, 404);
-  assert.equal((await call('/api/auth/oauth/other?panel=' + PANEL)).status, 404);
-  assert.ok(!(await (await call('/api/admin/accounts', { cookie: owner })).text()).includes('app-secret'));
-  assert.ok((await (await call(PANEL + '/login')).text()).includes('"oauth":["github","google"]'));
+  // What the earlier OAuth release stored is removed, its secret included.
+  await db.batch([
+    db.prepare("INSERT INTO settings VALUES ('oauth-clients', '{\"github\":{\"clientSecret\":\"x\"}}')"),
+    db.prepare("INSERT INTO settings VALUES ('admin-account:old', '{\"id\":\"old\",\"provider\":\"github\",\"login\":\"mona\",\"role\":\"admin\",\"createdAt\":\"2026\"}')"),
+  ]);
+  assert.deepEqual(await accounts(), []);
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM settings WHERE key = 'oauth-clients' OR key GLOB 'admin-account:*'").first()).n, 0);
 
-  /** The whole flow; resolves to the session cookie, or to the address of the refusal. */
-  async function signIn(provider, person, { state, cookie } = {}) {
-    user = person;
-    const start = await call(`/api/auth/oauth/${provider}?panel=${PANEL}`);
-    assert.equal(start.status, 302);
-    const to = new URL(start.headers.get('location'));
-    challenge = to.searchParams.get('code_challenge');
-    const set = start.headers.get('set-cookie');
-    assert.ok(set.includes('HttpOnly') && set.includes('SameSite=Lax'));
-    const done = await call(`/api/auth/oauth/${provider}/callback?code=c&state=${state ?? to.searchParams.get('state')}`, { cookie: cookie ?? set.split(';')[0] });
-    if (done.status !== 200) return done.headers.get('location') ?? done.status;
-    assert.ok((await done.text()).includes(`url=${PANEL}"`));
-    const session = done.headers.getSetCookie().find((c) => c.startsWith('auth='));
-    assert.ok(session.includes('SameSite=Strict'));
-    return session.split(';')[0];
-  }
+  let ip = 0;
+  const signIn = (username, password, from = '10.0.0.' + ++ip) => mf.dispatchFetch('http://localhost/api/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': from }, body: JSON.stringify({ username, password }) });
   const add = (json) => call('/api/admin/accounts', { cookie: owner, method: 'POST', json: { password: PASSWORD, ...json } });
+  const open = (json) => call('/api/auth/set-password', { method: 'POST', json });
 
-  // Adding needs the password and a valid person.
-  assert.equal((await add({ provider: 'github', login: 'mona', role: 'viewer', password: 'wrong' })).status, 403);
-  for (const bad of [{ role: 'owner' }, { provider: 'gitlab' }, { login: 'a b' }, { provider: 'google', login: 'mona' }]) {
-    assert.equal((await add({ provider: 'github', login: 'mona', role: 'viewer', ...bad })).status, 400);
+  // Adding needs the password, a free username and a level below the owner's.
+  assert.equal((await add({ username: 'mona', role: 'viewer', password: 'wrong' })).status, 403);
+  for (const bad of [{ role: 'owner' }, { username: 'a b' }, { username: 'ab' }, { username: 'Admin' }, { username: 'x'.repeat(33) }, { username: undefined }]) {
+    assert.equal((await add({ username: 'mona', role: 'viewer', ...bad })).status, 400, JSON.stringify(bad));
   }
-  await ok(await add({ provider: 'github', login: '@Mona', role: 'viewer' }));
-  assert.equal((await add({ provider: 'github', login: 'mona', role: 'admin' })).status, 400);
-  await ok(await add({ provider: 'google', login: 'Ed@Example.com', role: 'editor' }));
-  await ok(await add({ provider: 'github', login: 'manager', role: 'admin' }));
+  const { code } = await ok(await add({ username: ' Mona ', role: 'viewer' }));
+  assert.equal((await add({ username: 'mona', role: 'admin' })).status, 400);
+  // Only a hash of the link is kept, and neither it nor a password hash reaches the panel.
+  const [monaId, token] = code.split('.');
+  assert.ok(token.length === 64 && !JSON.stringify((await db.prepare('SELECT value FROM settings').all()).results).includes(token));
+  assert.ok(!/hash"/i.test(await (await call('/api/admin/accounts', { cookie: owner })).text()));
 
-  const mona = { id: 1, login: 'Mona', name: 'Mona Lisa' };
-  assert.equal(await signIn('github', { id: 9, login: 'stranger' }), PANEL + '/login?oauth=denied');
-  assert.equal(await signIn('github', mona, { state: 'forged' }), PANEL + '/login?oauth=failed');
-  assert.equal(await signIn('github', mona, { cookie: 'mf_oauth=google.a.b.%2Fhidden-panel' }), 404);
-  tokenStatus = 400;
-  assert.equal(await signIn('github', mona), PANEL + '/login?oauth=failed');
-  tokenStatus = 200;
-  assert.equal(await signIn('google', { sub: 'g1', email: 'ed@example.com', email_verified: false }), PANEL + '/login?oauth=failed');
-  // The same name at another provider is another person.
-  assert.equal(await signIn('google', { sub: 'g2', email: 'mona@example.com', email_verified: true }), PANEL + '/login?oauth=denied');
+  // Before a password is chosen nothing signs in, the owner's password included.
+  for (const guess of ['', 'undefined', PASSWORD]) assert.equal((await signIn('mona', guess)).status, 401);
+  // Looking at the link does not use it up; a wrong or short attempt does not either.
+  assert.deepEqual(await ok(await open({ code })), { username: 'mona' });
+  for (const bad of [undefined, '', monaId, monaId + '.', monaId + '.' + '0'.repeat(64), 'none.' + token, { a: 1 }]) assert.equal((await open({ code: bad, password: 'mona-password' })).status, 410);
+  for (const bad of ['short', 'x'.repeat(201), 12345678, null]) assert.equal((await open({ code, password: bad })).status, 400);
+  // Two people at once: exactly one gets in. After that the link is dead.
+  const race = await Promise.all([open({ code, password: 'mona-password' }), open({ code, password: 'mona-password' })]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 410]);
+  const first = await race.find((r) => r.status === 200).json();
+  assert.equal(first.adminPath, PANEL);
+  assert.equal((await open({ code })).status, 410);
+  assert.equal((await open({ code, password: 'other-password' })).status, 410);
 
-  const viewer = await signIn('github', mona);
-  const editor = await signIn('google', { sub: 'g1', email: 'ed@example.com', email_verified: true, name: 'Ed' });
-  const admin = await signIn('github', { id: 3, login: 'manager' });
-  // The account now belongs to that GitHub user id: a renamed owner keeps it, a new holder of the name does not get it.
-  assert.equal(await signIn('github', { id: 77, login: 'mona' }), PANEL + '/login?oauth=denied');
-  assert.match(await signIn('github', { ...mona, login: 'mona-new' }), /^auth=/);
-  assert.equal((await accounts()).find((a) => a.provider === 'github').login, 'mona-new');
-  assert.ok((await (await call(PANEL, { cookie: viewer })).text()).includes('"me":{"role":"viewer","name":"Mona Lisa","provider":"github"}'));
+  // Signing in: any capitals in the name, never with the owner's password or the other way round.
+  assert.equal((await signIn('mona', PASSWORD)).status, 401);
+  assert.equal((await signIn('admin', 'mona-password')).status, 401);
+  assert.equal((await signIn('nobody', PASSWORD)).status, 401);
+  let viewer = 'auth=' + (await ok(await signIn('Mona', 'mona-password'))).token;
+  assert.ok((await (await call(PANEL, { cookie: viewer })).text()).includes('"me":{"role":"viewer","name":"mona"}'));
+  // Signing in with one's own account does not reset the limit on guessing the owner's password.
+  for (let i = 0; i < 5; i++) { await signIn('admin', 'guess' + i, '10.1.1.1'); if (i < 4) await ok(await signIn('mona', 'mona-password', '10.1.1.1')); }
+  assert.equal((await signIn('admin', PASSWORD, '10.1.1.1')).status, 429);
+
+  // A new link: needs the password, replaces the link before it, expires after an hour.
+  const renew = (json) => call(`/api/admin/accounts/${monaId}/link`, { cookie: owner, method: 'POST', json });
+  assert.equal((await renew({ password: 'wrong' })).status, 403);
+  assert.equal((await call('/api/admin/accounts/none/link', { cookie: owner, method: 'POST', json: { password: PASSWORD } })).status, 404);
+  const older = (await ok(await renew({ password: PASSWORD }))).code;
+  const newer = (await ok(await renew({ password: PASSWORD }))).code;
+  assert.equal((await open({ code: older })).status, 410);
+  const { linkExpiresAt } = (await accounts())[0];
+  assert.ok(Math.abs(linkExpiresAt - Date.now() - 3_600_000) < 20_000);
+  await db.prepare("UPDATE settings SET value = json_set(value, '$.link.expiresAt', ?) WHERE key = ?").bind(Date.now() - 1, 'admin-account:' + monaId).run();
+  assert.equal((await open({ code: newer, password: 'late-password' })).status, 410);
+  // The new password signs out the sessions opened with the old one.
+  const last = (await ok(await renew({ password: PASSWORD }))).code;
+  assert.equal((await call(PANEL, { cookie: viewer })).status, 200);
+  await new Promise((r) => setTimeout(r, 1100));
+  const changed = await ok(await open({ code: last, password: 'mona-password-2' }));
+  assert.equal((await call('/api/admin/settings', { cookie: viewer })).status, 401);
+  assert.equal((await signIn('mona', 'mona-password')).status, 401);
+  viewer = 'auth=' + changed.token;
+  assert.equal((await call('/api/admin/settings', { cookie: viewer })).status, 200);
+
+  const create = async (username, role) => 'auth=' + (await ok(await open({ code: (await ok(await add({ username, role }))).code, password: username + '-password' }))).token;
+  const editor = await create('eddy', 'editor');
+  const admin = await create('manager', 'admin');
 
   // Every route in the source, for every role. Public ones stay open; the rest need at least the role written here.
   const PUBLIC = new Set(['GET /settings', 'GET /version', 'GET /uptime', 'GET /services', 'GET /services/:id', 'GET /services/:id/hourly', 'GET /services/:id/checks',
     'GET /incidents', 'GET /incidents/history', 'GET /incidents/:id', 'GET /maintenance', 'GET /push/public-key', 'POST /push/visitors', 'DELETE /push/visitors',
-    'POST /auth/login', 'POST /auth/verify-2fa', 'GET /auth/verify', 'GET /auth/oauth/:provider', 'GET /auth/oauth/:provider/callback', 'ALL /heartbeat/:token']);
+    'POST /auth/login', 'POST /auth/verify-2fa', 'POST /auth/set-password', 'GET /auth/verify', 'ALL /heartbeat/:token']);
   const NEEDS = { viewer: ['GET /admin/settings', 'GET /admin/incidents', 'GET /admin/maintenance', 'GET /admin/ssl', 'GET /admin/export/csv'],
     editor: ['POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check', 'PUT /admin/monitoring/:id',
       'DELETE /admin/monitoring/:id/history/:scope', 'PUT /admin/service-order', 'PUT /admin/groups', 'PUT /admin/maintenance', 'POST /incidents', 'PUT /incidents/:id',
@@ -167,18 +162,17 @@ try {
   }
 
   // A role change and a removal work at once, on the sessions already open.
-  const id = (await accounts()).find((a) => a.login === 'mona-new').id;
+  const id = monaId;
+  const pending = (await ok(await renew({ password: PASSWORD }))).code;
   assert.equal((await call('/api/admin/accounts/' + id, { cookie: owner, method: 'PUT', json: { role: 'admin' } })).status, 403);
   await ok(await call('/api/admin/accounts/' + id, { cookie: owner, method: 'PUT', json: { password: PASSWORD, role: 'admin' } }));
   assert.equal((await call('/api/notifications', { cookie: viewer })).status, 200);
   await ok(await call('/api/admin/accounts/' + id, { cookie: owner, method: 'DELETE' }));
   assert.equal((await call('/api/notifications', { cookie: viewer })).status, 401);
   assert.equal((await call(PANEL, { cookie: viewer })).headers.get('location'), PANEL + '/login');
-  assert.equal(await signIn('github', mona), PANEL + '/login?oauth=denied');
+  assert.equal((await signIn('mona', 'mona-password-2')).status, 401);
+  assert.equal((await open({ code: pending, password: 'back-again' })).status, 410);
 
-  // Turning a provider off closes its sign-in; the owner's password still works.
-  await ok(await call('/api/admin/oauth/google', { cookie: owner, method: 'PUT', json: { clientId: '' } }));
-  assert.equal((await call('/api/auth/oauth/google?panel=' + PANEL)).status, 404);
   assert.equal((await call('/api/admin/backup', { cookie: owner })).status, 200);
   console.log('Account checks passed,', routes.length, 'routes');
 } finally {

@@ -11,9 +11,8 @@ const RULES: [methods: string, path: RegExp, role: Role][] = [
   ['GET', /^\/api\/(settings|version|uptime|services|incidents|incidents\/history|maintenance|live|push\/public-key|auth\/verify)$/, 'viewer'],
   ['GET', /^\/api\/services\/[\w-]+(\/(hourly|checks))?$/, 'viewer'],
   ['GET', /^\/api\/incidents\/[\w-]+$/, 'viewer'],
-  ['GET', /^\/api\/auth\/oauth\/\w+(\/callback)?$/, 'viewer'],
   ['GET', /^\/api\/admin\/(settings|incidents|maintenance|ssl|export\/csv)$/, 'viewer'],
-  ['POST', /^\/api\/auth\/(login|verify-2fa)$/, 'viewer'],
+  ['POST', /^\/api\/auth\/(login|verify-2fa|set-password)$/, 'viewer'],
   ['POST DELETE', /^\/api\/push\/visitors$/, 'viewer'],
   ['GET POST PUT PATCH DELETE', /^\/api\/heartbeat\/[^/]+$/, 'viewer'],
 

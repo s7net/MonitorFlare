@@ -1,15 +1,13 @@
 export type Role = 'viewer' | 'editor' | 'admin' | 'owner';
 
 export interface Boot {
-  view: 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'notfound' | 'forbidden' | 'login' | 'admin';
+  view: 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'password' | 'notfound' | 'forbidden' | 'login' | 'admin';
   /** Only on the panel and its sign-in page. */
   adminPath: string;
   serviceId?: string;
   incidentId?: string;
-  /** The sign-in page's OAuth buttons. */
-  oauth?: ('github' | 'google')[];
   /** Who is signed in to the panel. */
-  me?: { role: Role; name: string; provider?: string };
+  me?: { role: Role; name: string };
   /** Build that served this page (missing on releases before it was added). */
   build?: string;
 }

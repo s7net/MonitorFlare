@@ -9,10 +9,11 @@ import { StatusPage } from './pages/StatusPage';
 import { ServicePage } from './pages/ServicePage';
 import { IncidentPage } from './pages/IncidentPage';
 import { ErrorPage } from './pages/ErrorPage';
+import { SetPasswordPage } from './pages/SetPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { AdminApp } from './admin/AdminApp';
 
-const VIEWS = { status: StatusPage, uptime: StatusPage, incidents: StatusPage, incident: IncidentPage, service: ServicePage, notfound: ErrorPage, forbidden: ErrorPage, login: LoginPage, admin: AdminApp };
+const VIEWS = { status: StatusPage, uptime: StatusPage, incidents: StatusPage, incident: IncidentPage, service: ServicePage, notfound: ErrorPage, forbidden: ErrorPage, password: SetPasswordPage, login: LoginPage, admin: AdminApp };
 const View = VIEWS[boot.view] ?? StatusPage;
 
 createRoot(document.getElementById('root')!).render(

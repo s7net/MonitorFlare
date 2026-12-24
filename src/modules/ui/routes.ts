@@ -1,7 +1,6 @@
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
 import { AuthService, type Session } from '../auth/service';
-import { enabledProviders } from '../auth/oauth';
 import { SettingsRepository } from '../settings/repository';
 import { UI_CSS, UI_JS, UI_VERSION } from './assets.generated';
 import { MonitoringRepository } from '../monitoring/repository';
@@ -10,7 +9,7 @@ import { badgeState, badgeSvg, incidentsRss } from './feeds';
 import type { Env } from '@/shared/types';
 import { BUILD_ID } from '@/version.generated';
 
-type View = 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'notfound' | 'forbidden' | 'login' | 'admin';
+type View = 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'password' | 'notfound' | 'forbidden' | 'login' | 'admin';
 
 // While Cloudflare rolls out an update, a new page can still get the previous build's script or styles, which
 // browsers then keep for a year. The page checks what it got, and once the right files answer it reloads, one time.
@@ -26,8 +25,10 @@ const HEAL = `addEventListener('load', async () => {
   }
 });`;
 
+const PRIVATE = new Set<View>(['admin', 'login', 'password']);
+
 // The UI is a React app (web/) embedded as strings; every page is the same shell with a boot payload.
-function shell(view: View, adminPath: string, title: string, id?: string, extra?: { me?: Session; oauth?: string[] }) {
+function shell(view: View, adminPath: string, title: string, id?: string, extra?: { me?: Session }) {
   // The panel's address is only told to someone who already opened it.
   const boot = JSON.stringify({ view, adminPath: view === 'admin' || view === 'login' ? adminPath : undefined, [view === 'incident' ? 'incidentId' : 'serviceId']: id, build: BUILD_ID, ...extra }).replace(/</g, '\\u003c');
   const html = `<!doctype html>
@@ -37,7 +38,7 @@ function shell(view: View, adminPath: string, title: string, id?: string, extra?
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>
 <link rel="icon" href="/favicon.ico" />
-<link rel="stylesheet" href="/_app/app.css?v=${UI_VERSION}" />${view !== 'admin' && view !== 'login' ? '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
+<link rel="stylesheet" href="/_app/app.css?v=${UI_VERSION}" />${!PRIVATE.has(view) ? '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
 <script>window.__MF__=${boot};${HEAL}</script>
 <script type="module" src="/_app/app.js?v=${UI_VERSION}"></script>
 </head>
@@ -48,7 +49,7 @@ function shell(view: View, adminPath: string, title: string, id?: string, extra?
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-cache, no-store, must-revalidate, max-age=0',
-      ...(view === 'admin' || view === 'login' ? { 'X-Robots-Tag': 'noindex', 'X-Frame-Options': 'DENY' } : {}),
+      ...(PRIVATE.has(view) ? { 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex', 'X-Frame-Options': 'DENY' } : {}),
     },
   });
 }
@@ -157,10 +158,12 @@ export const uiRoutes = new Elysia({ aot: false })
       const authService = new AuthService(env);
       authService.adminUsername = settings.adminUsername || 'admin';
       const me = await authService.session(headers.cookie).catch(() => null);
-      if (cleanPath === loginPath) return me ? redirect(adminPath) : shell('login', adminPath, 'Sign in', undefined, { oauth: await enabledProviders(env.DB).catch(() => []) });
+      if (cleanPath === loginPath) return me ? redirect(adminPath) : shell('login', adminPath, 'Sign in');
       return me ? shell('admin', adminPath, title, undefined, { me }) : redirect(loginPath);
     }
 
+    // The code is after the #, which browsers do not send, so it stays out of logs.
+    if (cleanPath === '/set-password') return shell('password', '', 'Set password');
     if (cleanPath === '/uptime') return shell('uptime', adminPath, title);
     if (cleanPath === '/incidents') return shell('incidents', adminPath, title);
     const incidentMatch = cleanPath.match(/^\/incidents\/([0-9a-f-]{36})$/i);

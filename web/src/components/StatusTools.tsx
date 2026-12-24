@@ -1,3 +1,4 @@
+import { Loader } from '@cloudflare/kumo';
 import { useEffect, useRef, useState } from 'react';
 import { BellIcon, BellRingingIcon, CaretDownIcon, RssIcon } from '@phosphor-icons/react';
 import { api, poll } from '../api';
@@ -305,12 +306,17 @@ export function DayBars({ rows, slots = 96, empty, className }: { rows: Bucket[]
 
 /** The sign-in page's picture: the real last 24 hours, one row of tall bars per service, brighter towards now. */
 export function UptimeWall() {
-  const [history, setHistory] = useState<History | undefined>(() => cachedHistory(1));
+  const [history, setHistory] = useState<History>();
   const [services, setServices] = useState<Service[]>([]);
+  // Drawn once both have arrived: the number of rows and the line below decide how tall the bars are.
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    api<History>('/api/uptime?days=1').then(setHistory).catch(() => {});
-    api<Service[]>('/api/services?summary=1').then(setServices).catch(() => {});
+    void Promise.allSettled([
+      api<History>('/api/uptime?days=1').then(setHistory),
+      api<Service[]>('/api/services?summary=1').then(setServices),
+    ]).then(() => setReady(true));
   }, []);
+  if (!ready) return <div className="grid h-full place-items-center text-white/60"><Loader /></div>;
   const known = history?.rows ?? [];
   const total = known.reduce((n, r) => n + r.total, 0);
   const healthy = known.reduce((n, r) => n + r.healthy, 0);

@@ -535,6 +535,7 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
   const [moving, setMoving] = useState(false);
   const [services, setServices] = useState<Service[] | null>(null);
   const [history, setHistory] = useState<History>();
+  const [historyDone, setHistoryDone] = useState(false);
   const [ssl, setSsl] = useState<Record<string, SslStatus>>({});
   const [editing, setEditing] = useState<Service | null>(null);
   const [open, setOpen] = useState(false);
@@ -558,7 +559,7 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
   }, [load]);
   // Clearing a history or resuming a service changes its bars too, so they follow the list.
   useEffect(() => {
-    api<History>('/api/uptime?days=1').then(setHistory).catch(() => {});
+    api<History>('/api/uptime?days=1').then(setHistory).catch(() => {}).finally(() => setHistoryDone(true));
   }, [services]);
 
   // Drag a row by its handle. While dragging, the list is shown as it will be after the drop.
@@ -679,14 +680,14 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
           </div>
         }
       />
-      {services && services.length > 0 && (
+      {historyDone && services && services.length > 0 && (
         <div className="mb-12 grid gap-5">
           <div className="h-80 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 sm:p-7"><UptimeWall /></div>
           <RequestBudget services={services} settings={settings} save={save} />
         </div>
       )}
 
-      {services === null ? (
+      {services === null || !historyDone ? (
         <div className="flex justify-center py-20"><Loader /></div>
       ) : services.length === 0 ? (
         <Empty

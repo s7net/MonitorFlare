@@ -16,7 +16,7 @@ import type { Env } from '@/shared/types';
 // Secrets that never go to the browser, and fields with their own verified routes
 // (password: /admin/password, 2FA: /admin/2fa/*). Backup/restore still carries them.
 const HIDDEN = ['adminPasswordHash', 'totpSecret'] as const;
-const PROTECTED = ['adminPasswordHash', 'totpSecret', 'totpEnabled'] as const;
+const PROTECTED = ['adminUsername', 'adminPasswordHash', 'totpSecret', 'totpEnabled'] as const;
 
 function withoutSecrets<T extends object>(settings: T, env: Env) {
   const copy: any = { ...settings };

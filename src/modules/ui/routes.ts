@@ -160,7 +160,10 @@ export const uiRoutes = new Elysia({ aot: false })
       const me = await authService.session(headers.cookie).catch(() => null);
       if (cleanPath === loginPath) return me ? redirect(adminPath) : shell('login', adminPath, 'Sign in');
       // The owner has no account row; the first migration ran on the day of the installation.
-      if (me?.role === 'owner') me.since = await env.DB.prepare("SELECT replace(min(applied_at), ' ', 'T') || 'Z' AS at FROM d1_migrations").first<string>('at').catch(() => null) ?? undefined;
+      if (me?.role === 'owner') {
+        me.name = authService.adminUsername;
+        me.since = await env.DB.prepare("SELECT replace(min(applied_at), ' ', 'T') || 'Z' AS at FROM d1_migrations").first<string>('at').catch(() => null) ?? undefined;
+      }
       return me ? shell('admin', adminPath, title, undefined, { me }) : redirect(loginPath);
     }
 

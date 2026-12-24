@@ -71,7 +71,7 @@ export function SetPasswordPage() {
               value={password} onChange={(e) => { setPassword(e.target.value); setGenerated(''); }} />
             <div className="-mt-2 grid gap-3">
               <Button type="button" variant="secondary" icon={<DiceFiveIcon />} className="w-full justify-center" onClick={generate}>
-                {generated ? t('Generate another password') : t('Generate a 16-character password')}
+                {generated ? t('Generate another password') : t('Generate a random password')}
               </Button>
               {generated && (
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-kumo-line bg-kumo-fill/50 py-1.5 ps-3 pe-1.5">

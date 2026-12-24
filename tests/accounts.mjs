@@ -182,6 +182,19 @@ try {
   assert.equal((await open({ code: pending, password: 'Back-Again-45!' })).status, 410);
 
   assert.equal((await call('/api/admin/backup', { cookie: owner })).status, 200);
+
+  // The owner's own username: needs the password, a valid and free name, and only its own route changes it.
+  const rename = (json, cookie = owner) => call('/api/admin/username', { cookie, method: 'POST', json });
+  assert.equal((await rename({ username: 'boss', password: 'wrong' })).status, 403);
+  for (const username of ['a b', 'ab', '', undefined, 'eddy', 'Manager']) assert.equal((await rename({ username, password: PASSWORD })).status, 400, String(username));
+  await save(owner, { adminUsername: 'sneaky' });
+  assert.equal((await signIn('admin', PASSWORD)).status, 200);
+  assert.equal((await ok(await rename({ username: ' Boss ', password: PASSWORD }))).username, 'boss');
+  assert.equal((await signIn('admin', PASSWORD)).status, 401);
+  for (const name of ['boss', 'Boss ']) assert.equal((await signIn(name, PASSWORD)).status, 200);
+  assert.ok((await (await call(PANEL, { cookie: owner })).text()).includes('"me":{"role":"owner","name":"boss"'));
+  assert.equal((await add({ username: 'boss', role: 'viewer' })).status, 400);
+  await ok(await add({ username: 'admin', role: 'viewer' }));
   console.log('Account checks passed,', routes.length, 'routes');
 } finally {
   await mf.dispose();

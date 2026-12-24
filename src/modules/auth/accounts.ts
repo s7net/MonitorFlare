@@ -45,11 +45,20 @@ export async function removeOAuthLeftovers(db: D1Database): Promise<void> {
   await db.prepare("DELETE FROM settings WHERE key = 'oauth-clients' OR (key GLOB 'admin-account:*' AND json_extract(value, '$.provider') IS NOT NULL)").run();
 }
 
+const USERNAME = /^[a-z\d][a-z\d._-]{2,31}$/;
+export const USERNAME_HELP = 'Use 3 to 32 English letters, digits, dots, dashes or underscores for the username.';
+
+/** The name as it is stored, or undefined when it is not allowed. */
+export function cleanUsername(value: unknown): string | undefined {
+  const username = String(value ?? '').trim().toLowerCase();
+  return USERNAME.test(username) ? username : undefined;
+}
+
 /** Returns the new account's id, or an error message. */
 export async function addAccount(db: D1Database, owner: string, input: { username?: unknown; role?: unknown }): Promise<{ id: string } | { error: string }> {
-  const username = String(input.username ?? '').trim().toLowerCase();
+  const username = cleanUsername(input.username);
   if (!isAccountRole(input.role)) return { error: 'Choose an access level.' };
-  if (!/^[a-z\d][a-z\d._-]{2,31}$/.test(username)) return { error: 'Use 3 to 32 English letters, digits, dots, dashes or underscores for the username.' };
+  if (!username) return { error: USERNAME_HELP };
   if (username === owner.toLowerCase() || await findAccount(db, username)) return { error: 'This username is already taken.' };
   const account: Account = { id: crypto.randomUUID(), username, role: input.role, createdAt: new Date().toISOString() };
   await db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').bind(PREFIX + account.id, JSON.stringify(account)).run();

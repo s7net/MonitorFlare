@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { renderSVG } from 'uqr';
 import { Badge, Banner, Button, ClipboardText, Input, LayerDialog, Text } from '@cloudflare/kumo';
 import { ShieldCheckIcon } from '@phosphor-icons/react';
-import { api, errorMessage, setAuthCookie } from '../api';
+import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { Passkeys } from './Passkeys';
 import type { SettingsProps } from './AdminApp';
-import { CurrentPassword, PageHeader, Section, useToast } from './ui';
+import { CurrentPassword, NOT_A_LOGIN, PageHeader, Section, useToast } from './ui';
 import { t } from '../i18n';
 
 interface Setup {
@@ -25,6 +25,45 @@ function CodeInput({ value, onChange }: { value: string; onChange: (v: string) =
       onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
       placeholder="123456"
     />
+  );
+}
+
+function UsernameSection({ reload }: { reload: () => Promise<void> }) {
+  const toast = useToast();
+  const [username, setUsername] = useState(boot.me?.name ?? '');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api<{ username: string }>('/api/admin/username', { method: 'POST', json: { username, password } });
+      if (boot.me) boot.me.name = res.username;
+      setUsername(res.username);
+      setPassword('');
+      toast.success(t('Username changed'), t('Use the new one the next time you sign in.'));
+      await reload();
+    } catch (err) {
+      setError(t(errorMessage(err)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit}>
+      <Section title={t('Username')} description={t('The name you sign in with as the owner.')}
+        footer={<Button type="submit" variant="primary" loading={busy} disabled={!password || !username.trim() || username.trim().toLowerCase() === boot.me?.name}>{t('Change username')}</Button>}>
+        {error && <Banner variant="error" size="sm" description={error} />}
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <Input required dir="ltr" label={t('New username')} {...NOT_A_LOGIN} autoCapitalize="none" spellCheck={false} maxLength={32} value={username} onChange={(e) => setUsername(e.target.value)} />
+          <CurrentPassword label={t('Current password')} value={password} onChange={setPassword} />
+        </div>
+      </Section>
+    </form>
   );
 }
 
@@ -136,6 +175,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
     <>
       <PageHeader title={t('Security')} description={t('Protect the admin panel.')} />
       <div className="grid gap-8">
+      <UsernameSection reload={reload} />
       <PasswordSection />
       <Passkeys totp={enabled} />
       <Section

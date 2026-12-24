@@ -8,7 +8,7 @@ import { TOTP } from '@/shared/totp';
 import type { Env } from '@/shared/types';
 
 import { beginLogin, beginRegistration, finishRegistration, listPasskeys, removePasskey, verifySecondStep } from './passkeys';
-import { addAccount, createLink, findAccount, isAccountRole, listAccounts, openLink, recordLogin, removeAccount, removeOAuthLeftovers, setAccountRole, setPassword } from './accounts';
+import { USERNAME_HELP, addAccount, cleanUsername, createLink, findAccount, isAccountRole, listAccounts, openLink, recordLogin, removeAccount, removeOAuthLeftovers, setAccountRole, setPassword } from './accounts';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 import { ResponseHelper } from '@/shared/response';
 import { isStrongPassword } from '@/shared/password-rules';
@@ -39,12 +39,13 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     }
 
     const data = (body || {}) as { username?: string; password?: string };
-    const username = data.username || '';
+    const username = String(data.username || '').trim();
     const password = data.password || '';
 
     const expectedUsername = authService.adminUsername;
     // The owner's name always means the owner. Anything else is an account, or nobody.
-    const account = username && username !== expectedUsername ? await findAccount(env.DB, username) : undefined;
+    const isOwner = username.toLowerCase() === expectedUsername.toLowerCase();
+    const account = username && !isOwner ? await findAccount(env.DB, username) : undefined;
     // One password check whatever the name is, so the answer's timing does not tell which usernames exist.
     const passwordOk = account?.passwordHash ? await matchesHash(password, account.passwordHash) : await authService.verifyPassword(password);
     if (account?.passwordHash && passwordOk) {
@@ -54,7 +55,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
       return { success: true, token: await authService.createAccountToken(account.id) };
     }
 
-    if (username === expectedUsername && passwordOk) {
+    if (isOwner && passwordOk) {
       const settings = await settingsRepository.readSettings();
       // The password is only known here, so this is where an old hash is replaced. A hash set as a
       // Worker secret stays the owner's; a failed write must not block signing in.
@@ -62,13 +63,13 @@ export const authRoutes = new Elysia({ prefix: '/api' })
         await settingsRepository.updateSettings({ adminPasswordHash: await hashPassword(password) })
           .catch((err) => console.error('[Auth] Could not upgrade the password hash:', err));
       }
-      const secondStep = await beginLogin(env.DB, new URL(request.url), username, settings);
+      const secondStep = await beginLogin(env.DB, new URL(request.url), expectedUsername, settings);
       if (secondStep) {
         await returnAttempt(env.DB, ip);
         return secondStep;
       }
       await clearAttempts(env.DB, ip);
-      const token = await authService.createToken(username);
+      const token = await authService.createToken(expectedUsername);
       return { success: true, token };
     }
 
@@ -173,6 +174,18 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     const { password, id } = (body || {}) as { password: string; id: string };
     if (!password || !(await authService.verifyPassword(password))) return ResponseHelper.error('Current password is incorrect.', 403);
     return removePasskey(env.DB, id);
+  })
+
+  // The owner's username. Needs the password; sessions stay signed in, because they do not depend on the name.
+  .post('/admin/username', async ({ env, headers, body, authService, settingsRepository }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const { password, username: wanted } = (body || {}) as { password?: string; username?: string };
+    if (!password || !(await authService.verifyPassword(password))) return ResponseHelper.error('Current password is incorrect.', 403);
+    const username = cleanUsername(wanted);
+    if (!username) return ResponseHelper.error(USERNAME_HELP, 400);
+    if (await findAccount(env.DB, username)) return ResponseHelper.error('This username is already taken.', 400);
+    await settingsRepository.updateSettings({ adminUsername: username });
+    return { success: true, username };
   })
 
   // Admin: change password. Needs the current one; signs out other sessions and returns a new token.

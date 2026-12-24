@@ -62,7 +62,7 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
                     </div>
                   )}
                   {replacing && (
-                    <div className="ltr-field">
+                    <div className="ltr-field words-hint">
                       <SensitiveInput {...NOT_A_PASSWORD} label={savedToken ? t('New API token') : t('API token')} value={cfApiToken}
                         required={!savedToken} placeholder={t('Paste the Cloudflare API token here')}
                         onChange={(e) => setToken(e.target.value)} />
@@ -73,7 +73,7 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
             </FormRow>
             <FormRow title={t('Where it is installed')} hint={t('Only fill these in if an update cannot find your Worker.')}>
               <div className="grid items-start gap-4 sm:grid-cols-2">
-                <Input label={t('Account ID')} required={false} dir="ltr" value={cfAccountId} onChange={(e) => setAccount(e.target.value)} placeholder={t('Detected automatically')} />
+                <Input className="words-hint" label={t('Account ID')} required={false} dir="ltr" value={cfAccountId} onChange={(e) => setAccount(e.target.value)} placeholder={t('Detected automatically')} />
                 <Input label={t('Worker name')} required={false} dir="ltr" value={cfWorkerName} onChange={(e) => setWorker(e.target.value)} placeholder="my-status-worker" description={t('Use the actual Worker script name, even on a custom domain.')} />
               </div>
             </FormRow>

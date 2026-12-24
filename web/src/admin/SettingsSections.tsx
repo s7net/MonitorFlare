@@ -128,12 +128,12 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
         >
           <div className="grid gap-1.5">
             <Text bold size="sm">{t('Overall status badge')}</Text>
-            <ClipboardText text={`${publicUrl}/badge.svg`} />
+            <div dir="ltr" className="min-w-0"><ClipboardText text={`${publicUrl}/badge.svg`} /></div>
             <img src="/badge.svg" alt="Status badge preview" className="h-5 self-start" />
           </div>
           <div className="grid gap-1.5">
             <Text bold size="sm">{t('Markdown')}</Text>
-            <ClipboardText text={`[![Status](${publicUrl}/badge.svg)](${publicUrl}/)`} />
+            <div dir="ltr" className="min-w-0"><ClipboardText text={`[![Status](${publicUrl}/badge.svg)](${publicUrl}/)`} /></div>
           </div>
           <Text variant="secondary" size="sm">
             {isFa ? <>هر سرویس نشان مخصوص خودش را هم دارد؛ آن را از صفحه ویرایش سرویس کپی کنید. برای تغییر برچسب{' '}
@@ -142,7 +142,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
           </Text>
           <div className="grid gap-1.5">
             <Text bold size="sm">{t('Incidents RSS feed')}</Text>
-            <ClipboardText text={`${publicUrl}/incidents.rss`} />
+            <div dir="ltr" className="min-w-0"><ClipboardText text={`${publicUrl}/incidents.rss`} /></div>
           </div>
         </Section>
 
@@ -153,6 +153,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
             footer={<Button type="submit" variant="primary" loading={busy === 'code'}>{t('Save custom code')}</Button>}
           >
             <InputArea
+              dir="ltr"
               label={t('Custom CSS')}
               required={false}
               autoResize
@@ -164,6 +165,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
               placeholder="header { border-color: #f38020; }"
             />
             <InputArea
+              dir="ltr"
               label={t('Custom JavaScript')}
               required={false}
               autoResize
@@ -222,19 +224,19 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
           title={t('Messages')}
           description={
             <>
-              Placeholders:{' '}
+              {t('Replaced with the real values when the alert is sent:')}{' '}
               {PLACEHOLDERS.map((p, i) => (
                 <span key={p}>
-                  {i > 0 && ', '}
-                  <span className="font-mono text-[0.9em]">{`{{${p}}}`}</span>
+                  {i > 0 && ' '}
+                  <bdi dir="ltr" className="font-mono text-[0.9em]">{`{{${p}}}`}</bdi>
                 </span>
               ))}
             </>
           }
           footer={<Button type="submit" variant="primary" loading={busy}>{t('Save alert settings')}</Button>}
         >
-          <InputArea label={t('Service down')} required={false} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={downTemplate} onChange={(e) => setDown(e.target.value)} />
-          <InputArea label={t('Service recovered')} required={false} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={recoveryTemplate} onChange={(e) => setRecovery(e.target.value)} />
+          <InputArea label={t('Service down')} required={false} dir="auto" placeholder={t('Empty: the ready-made text is sent.')} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={downTemplate} onChange={(e) => setDown(e.target.value)} />
+          <InputArea label={t('Service recovered')} required={false} dir="auto" placeholder={t('Empty: the ready-made text is sent.')} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={recoveryTemplate} onChange={(e) => setRecovery(e.target.value)} />
           <Text variant="secondary" size="sm">{t('Left empty or unchanged, Telegram gets a ready-made card. Your own text is sent as you wrote it, with Markdown.')}</Text>
         </Section>
       </form>

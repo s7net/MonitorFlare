@@ -187,7 +187,6 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
       <div className="grid gap-8">
       <UsernameSection reload={reload} />
       <PanelPathSection />
-      <PasswordSection />
       <Passkeys totp={enabled} />
       <Section
         title={t('Authenticator app')}
@@ -227,7 +226,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
               )}
               <div className="grid gap-1.5">
                 <Text bold size="sm">{t('Or enter this key manually')}</Text>
-                {setup && <ClipboardText text={setup.secret} />}
+                {setup && <div dir="ltr" className="min-w-0"><ClipboardText text={setup.secret} /></div>}
               </div>
               <CodeInput label={t('6-digit code')} value={code} onChange={setCode} />
             </form>

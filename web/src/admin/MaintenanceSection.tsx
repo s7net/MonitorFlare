@@ -98,6 +98,7 @@ function WindowDialog({
             {error && <Banner variant="error" size="sm" description={error} />}
             <Input label={t('Title')} required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('Database upgrade')} />
             <InputArea
+              dir="auto"
               label={t('Message')}
               required={false}
               autoResize

@@ -388,4 +388,6 @@ export const FA_ADMIN: Record<string, string> = {
   'Details': 'جزئیات',
   'To send your own words instead, write them in Alert templates.': 'اگر متن خودتان را می‌خواهید، آن را در «قالب هشدارها» بنویسید.',
   'Left empty or unchanged, Telegram gets a ready-made card. Your own text is sent as you wrote it, with Markdown.': 'اگر خالی بماند یا دست نخورد، تلگرام کارت آماده می‌گیرد. متن خودتان همان‌طور که نوشته‌اید و با Markdown فرستاده می‌شود.',
+  'Empty: the ready-made text is sent.': 'اگر خالی بماند، متن آماده فرستاده می‌شود.',
+  'Replaced with the real values when the alert is sent:': 'موقع ارسال با مقدار واقعی جایگزین می‌شوند:',
 };

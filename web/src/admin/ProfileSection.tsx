@@ -12,7 +12,7 @@ import { t } from '../i18n';
 const LEVELS: Role[] = ['viewer', 'editor', 'admin', 'owner'];
 
 function Avatar({ className }: { className: string }) {
-  return <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-medium uppercase ${className}`}>{boot.me!.name[0]}</span>;
+  return <span aria-hidden className={`grid shrink-0 place-items-center font-medium uppercase ${className}`}>{boot.me!.name[0]}</span>;
 }
 
 const ITEM = 'flex h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-sm text-kumo-default no-underline transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-kumo-brand';
@@ -26,14 +26,14 @@ export function AccountMenu({ active, onSignOut }: { active: boolean; onSignOut:
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Popover.Trigger aria-label={`${t('Account')}: ${me.name}`}
-        className={`flex h-10 min-w-0 cursor-pointer items-center gap-2.5 rounded-full border border-kumo-line bg-transparent ps-1 pe-3 text-kumo-default transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand max-sm:pe-1 ${active || open ? 'bg-kumo-fill' : ''}`}>
-        <Avatar className="size-8 bg-kumo-contrast text-sm text-kumo-inverse" />
+        className={`flex h-10 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border border-kumo-line bg-transparent ps-1 pe-3 text-kumo-default transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand max-sm:pe-1 ${active || open ? 'bg-kumo-fill' : ''}`}>
+        <Avatar className="size-8 rounded-md bg-kumo-contrast text-sm text-kumo-inverse" />
         <bdi className="max-w-36 truncate text-sm font-medium max-sm:hidden">{me.name}</bdi>
         <CaretDownIcon size={12} aria-hidden className={`shrink-0 text-kumo-subtle transition-transform max-sm:hidden ${open ? 'rotate-180' : ''}`} />
       </Popover.Trigger>
       <Popover.Content align="end" className="w-64 p-0">
         <div className="flex items-center gap-3 border-b border-kumo-line p-4">
-          <Avatar className="size-10 bg-kumo-contrast text-kumo-inverse" />
+          <Avatar className="size-10 rounded-lg bg-kumo-contrast text-kumo-inverse" />
           <span className="grid min-w-0 gap-0.5">
             <Popover.Title className="truncate text-sm font-medium"><bdi>{me.name}</bdi></Popover.Title>
             <span className="text-[13px] text-kumo-subtle">{roleName(me.role)}</span>
@@ -61,7 +61,7 @@ export function ProfileSection() {
       <PageHeader title={t('Profile')} description={t('The account you are signed in with.')} />
       <div className="grid gap-7 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 text-white sm:p-7">
         <div className="flex items-center gap-4">
-          <Avatar className="size-16 bg-white text-2xl text-[#0a0a0a]" />
+          <Avatar className="size-16 rounded-xl bg-white text-2xl text-[#0a0a0a]" />
           <div className="grid min-w-0 gap-1">
             <p className="truncate text-2xl font-medium"><bdi>{me.name}</bdi></p>
             <p className="text-sm text-white/60">{roleName(me.role)}</p>

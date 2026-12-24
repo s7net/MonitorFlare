@@ -278,7 +278,7 @@ function ServiceForm({
                 {/* contain: a long address must not widen the page. */}
                 <div className="grid min-w-0 content-start gap-1.5 [contain:inline-size]">
                   <Text bold size="sm">{t('Ping URL')}</Text>
-                  {heartbeatUrl ? <ClipboardText text={heartbeatUrl} />
+                  {heartbeatUrl ? <div dir="ltr" className="min-w-0"><ClipboardText text={heartbeatUrl} /></div>
                     : <Text variant="secondary" size="sm">{t('Shown here after you save the service.')}</Text>}
                 </div>
               </>
@@ -430,7 +430,7 @@ function ServiceForm({
               <span className="text-xs text-kumo-subtle">{t('Status badge')}</span>
               <img src={`/badge/${service.id}.svg`} alt="" className="h-5 w-fit" />
               <div className="min-w-0 [contain:inline-size]" dir="ltr">
-                <ClipboardText text={`[![${service.name}](${baseUrl}/badge/${service.id}.svg)](${baseUrl}/monitoring/${service.id})`} />
+                <div dir="ltr" className="min-w-0"><ClipboardText text={`[![${service.name}](${baseUrl}/badge/${service.id}.svg)](${baseUrl}/monitoring/${service.id})`} /></div>
               </div>
             </div>
           )}

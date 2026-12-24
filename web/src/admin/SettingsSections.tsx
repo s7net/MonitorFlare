@@ -7,8 +7,11 @@ import { PageHeader, Section } from './ui';
 import { t, tItems, isFa } from '../i18n';
 import { UploadSimpleIcon } from '@phosphor-icons/react';
 
+/** The field shows a fixed https://, so a pasted address loses its own. */
+const bareDomain = (value: string) => value.trimStart().replace(/^https?:\/\//i, '');
+
 export function AppearanceSection({ settings, save }: SettingsProps) {
-  const [domain, setDomain] = useState(settings.baseUrl || location.origin);
+  const [domain, setDomain] = useState(bareDomain(settings.baseUrl || location.origin));
   const publicUrl = settings.baseUrl || location.origin;
   const [brandName, setBrandName] = useState(settings.brandName || '');
   const [brandNameFa, setBrandNameFa] = useState(settings.brandNameFa || '');
@@ -58,10 +61,17 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
           <Section title={t('Public domain')}
             description={t('Connect the domain to your Worker in Cloudflare first. This address is used for alerts, heartbeat URLs, badges and RSS.')}
             footer={<Button type="submit" variant="primary" loading={busy === 'domain'}>{t('Save domain')}</Button>}>
-            <Input label={t('Status page domain')} required value={domain} onChange={e => setDomain(e.target.value)}
-              placeholder="status.example.com" description={t('Enter a domain or HTTPS URL without a path. Changing this does not rename your Worker.')} />
+            <div className="grid gap-2">
+              <label htmlFor="public-domain" className="text-sm font-medium">{t('Status page domain')}</label>
+              <div dir="ltr" className="flex h-9 overflow-hidden rounded-lg border border-kumo-line bg-kumo-control focus-within:outline-2 focus-within:outline-kumo-focus">
+                <span className="flex items-center border-e border-kumo-line bg-kumo-fill px-3 text-sm text-kumo-subtle select-none">https://</span>
+                <input id="public-domain" required dir="ltr" autoCapitalize="none" spellCheck={false} aria-describedby="public-domain-help" placeholder="status.example.com"
+                  className="min-w-0 flex-1 border-0 bg-transparent px-3 text-sm text-kumo-default outline-none" value={domain} onChange={(e) => setDomain(bareDomain(e.target.value))} />
+              </div>
+              <p id="public-domain-help" className="text-sm text-kumo-subtle">{t('Enter only the domain, without a path. Changing this does not rename your Worker.')}</p>
+            </div>
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" size="sm" onClick={() => setDomain(location.origin)}>{t('Use current domain')}</Button>
+              <Button type="button" size="sm" onClick={() => setDomain(bareDomain(location.origin))}>{t('Use current domain')}</Button>
               {can('owner') && <a href="#updates" className="text-sm underline">{t('Worker name and update settings')}</a>}
             </div>
           </Section>

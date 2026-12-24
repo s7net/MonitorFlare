@@ -9,7 +9,7 @@ import { confirmDelete, t } from '../i18n';
 interface Account { id: string; username: string; role: Role; lastLoginAt?: string; hasPassword: boolean; linkExpiresAt?: number }
 interface Data { owner: string; accounts: Account[] }
 
-const ROLES: { id: Role; name: string; can: string }[] = [
+export const ROLES: { id: Role; name: string; can: string }[] = [
   { id: 'viewer', name: 'Viewer', can: 'Sees services, groups, announcements and maintenance. Changes nothing.' },
   { id: 'editor', name: 'Editor', can: 'Also adds and changes services, groups, announcements and maintenance.' },
   { id: 'admin', name: 'Manager', can: 'Also changes notifications, alert templates and branding.' },

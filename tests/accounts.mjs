@@ -76,7 +76,11 @@ try {
   assert.equal((await signIn('admin', 'mona-password')).status, 401);
   assert.equal((await signIn('nobody', PASSWORD)).status, 401);
   let viewer = 'auth=' + (await ok(await signIn('Mona', 'mona-password'))).token;
-  assert.ok((await (await call(PANEL, { cookie: viewer })).text()).includes('"me":{"role":"viewer","name":"mona"}'));
+  assert.match(await (await call(PANEL, { cookie: viewer })).text(), /"me":\{"role":"viewer","name":"mona","since":"\d{4}-[^"]+Z"\}/);
+  // The owner's date is the first migration's; without that table the panel still opens.
+  assert.match(await (await call(PANEL, { cookie: owner })).text(), /"me":\{"role":"owner","name":"admin"\}/);
+  await db.batch([db.prepare('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY, name TEXT, applied_at TIMESTAMP)'), db.prepare("INSERT INTO d1_migrations VALUES (1, 'a', '2026-02-03 04:05:06'), (2, 'b', '2026-05-01 00:00:00')")]);
+  assert.match(await (await call(PANEL, { cookie: owner })).text(), /"name":"admin","since":"2026-02-03T04:05:06Z"\}/);
   // Signing in with one's own account does not reset the limit on guessing the owner's password.
   for (let i = 0; i < 5; i++) { await signIn('admin', 'guess' + i, '10.1.1.1'); if (i < 4) await ok(await signIn('mona', 'mona-password', '10.1.1.1')); }
   assert.equal((await signIn('admin', PASSWORD, '10.1.1.1')).status, 429);

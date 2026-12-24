@@ -7,7 +7,7 @@ export interface Boot {
   serviceId?: string;
   incidentId?: string;
   /** Who is signed in to the panel. */
-  me?: { role: Role; name: string };
+  me?: { role: Role; name: string; since?: string };
   /** Build that served this page (missing on releases before it was added). */
   build?: string;
 }

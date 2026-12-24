@@ -94,6 +94,7 @@ export function TesterSection() {
           <Input
             label={engine === 'tcp' ? t('Host and port') : isPing ? t('Host') : 'URL'}
             required
+            dir="ltr"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder={engine === 'tcp' ? 'example.com:443' : isPing ? 'example.com' : 'https://api.example.com/health'}

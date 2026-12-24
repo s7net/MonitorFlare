@@ -13,6 +13,7 @@ import {
   ShieldCheckIcon,
   SignOutIcon,
   TextAaIcon,
+  UserIcon,
   UsersThreeIcon,
   WrenchIcon,
 } from '@phosphor-icons/react';
@@ -30,6 +31,7 @@ import { MaintenanceSection } from './MaintenanceSection';
 import { AppearanceSection, TemplatesSection } from './SettingsSections';
 import { SecuritySection } from './SecuritySection';
 import { AccountsSection, roleName } from './AccountsSection';
+import { ProfileSection } from './ProfileSection';
 import { BackupSection } from './BackupSection';
 import { UpdatesSection } from './UpdatesSection';
 import { useUpdate } from './UpdateBar';
@@ -65,6 +67,8 @@ const ALL_SECTIONS: SectionDef[] = [
   { id: 'accounts', min: 'owner', label: 'Admins', icon: UsersThreeIcon, group: 'Settings', render: () => <AccountsSection /> },
   { id: 'backup', min: 'owner', label: t('Backup and restore'), icon: DatabaseIcon, group: 'Settings', render: (p) => <BackupSection {...p} /> },
   { id: 'updates', min: 'owner', label: 'Updates', icon: CloudArrowDownIcon, group: 'Settings', render: (p) => <UpdatesSection {...p} /> },
+  // Opened from the header, not listed in the sidebar.
+  { id: 'profile', label: 'Profile', icon: UserIcon, group: 'Account', render: () => <ProfileSection /> },
 ];
 const SECTIONS = ALL_SECTIONS.filter((s) => can(s.min ?? 'viewer'));
 /** Shown for a section above the signed-in account's level. */
@@ -168,7 +172,7 @@ export function AdminApp() {
   if (settings) rememberBrand(settings);
   const brand = settings ?? cachedBrand();
   const current = SECTIONS.find((s) => s.id === active) ?? FORBIDDEN;
-  const groups = [...new Set(SECTIONS.map((s) => s.group))];
+  const groups = [...new Set(SECTIONS.map((s) => s.group))].filter((g) => g !== 'Account');
 
   return (
     <Sidebar.Provider collapsible="icon" peekable={false} side={isFa ? "right" : "left"} className="mf-admin h-svh bg-kumo-base"
@@ -221,13 +225,17 @@ export function AdminApp() {
           <div className="flex items-center gap-1">
             <LangToggle />
             <ThemeToggle />
-            <span aria-hidden className="mx-1.5 h-4 w-px bg-kumo-line" />
-            {boot.me && boot.me.role !== 'owner' && (
-              <span className="me-1.5 grid min-w-0 text-end leading-tight max-md:hidden">
-                <bdi className="max-w-40 truncate text-sm font-medium">{boot.me.name}</bdi>
-                <span className="text-xs text-kumo-subtle">{roleName(boot.me.role)}</span>
-              </span>
+            {boot.me && (
+              <a href="#profile" aria-label={`${t('Profile')}: ${boot.me.name}`} title={t('Profile')} aria-current={active === 'profile' ? 'page' : undefined}
+                className="flex h-9 min-w-0 items-center gap-2 rounded-lg px-2 text-kumo-default no-underline transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand aria-[current=page]:bg-kumo-fill">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-kumo-contrast text-xs font-medium text-kumo-inverse uppercase">{boot.me.name[0]}</span>
+                <span className="grid min-w-0 leading-tight max-md:hidden">
+                  <bdi className="max-w-40 truncate text-sm font-medium">{boot.me.name}</bdi>
+                  <span className="text-xs text-kumo-subtle">{roleName(boot.me.role)}</span>
+                </span>
+              </a>
             )}
+            <span aria-hidden className="mx-1.5 h-4 w-px bg-kumo-line" />
             <button type="button" onClick={logout} aria-label={t('Sign out')} title={t('Sign out')}
               className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-kumo-line px-3 text-sm font-medium transition-colors hover:border-kumo-danger/40 hover:bg-kumo-danger/10 hover:text-kumo-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand max-sm:w-9 max-sm:justify-center max-sm:px-0">
               <span className="max-sm:hidden">{t('Sign out')}</span>

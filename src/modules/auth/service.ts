@@ -3,7 +3,7 @@ import { matchesHash } from './password';
 import { getAccount } from './accounts';
 
 export type Role = 'viewer' | 'editor' | 'admin' | 'owner';
-export interface Session { role: Role; name: string }
+export interface Session { role: Role; name: string; since?: string }
 
 export class AuthService {
   public adminPasswordHash?: string;
@@ -118,7 +118,7 @@ export class AuthService {
     const token = await this.readToken(cookieHeader?.match(/(?:^|;\s*)auth=([^;]+)/)?.[1]);
     if (token?.acc) {
       const account = this.db && await getAccount(this.db, token.acc);
-      return account && (token.iat ?? 0) >= (account.passwordSetAt ?? Infinity) ? { role: account.role, name: account.username } : null;
+      return account && (token.iat ?? 0) >= (account.passwordSetAt ?? Infinity) ? { role: account.role, name: account.username, since: account.createdAt } : null;
     }
     return token?.sub ? { role: 'owner', name: token.sub } : null;
   }

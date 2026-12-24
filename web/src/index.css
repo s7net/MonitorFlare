@@ -175,4 +175,6 @@ input[dir="ltr"], textarea[dir="ltr"] { font-family: ui-sans-serif, system-ui, -
 
 /* Tokens are typed left to right; the label stays in the page direction. */
 .ltr-field input { direction: ltr; text-align: left; }
+/* Addresses read left to right in Persian too. */
+input[type="url"] { direction: ltr; text-align: left; }
 [dir="rtl"] .ltr-field input:placeholder-shown { direction: rtl; text-align: right; }

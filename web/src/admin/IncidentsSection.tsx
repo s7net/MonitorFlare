@@ -1,16 +1,33 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
-import { Banner, Button, Empty, Input, InputArea, Loader, Switch, Text } from '@cloudflare/kumo';
+import { Button, Empty, Input, Loader, Switch, Text } from '@cloudflare/kumo';
 import { ArchiveIcon, ArrowRightIcon, CaretDownIcon, CheckIcon, MegaphoneIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, XIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Incident, IncidentStage, IncidentUpdate, Service } from '../types';
 import { AffectedList, STAGES, StageBadge } from '../components/Incidents';
 import { Pager, formatTime, usePage } from '../components/common';
 import { num } from '../format';
-import { ConfirmButton, FormRow, PageHeader, useToast } from './ui';
+import { RichText } from '../components/RichText';
+import { plainText } from '../../../src/shared/rich-text';
+import { RichEditor } from './RichEditor';
+import { ConfirmButton, FormFooter, FormHeader, FormRow, PageHeader, useToast } from './ui';
 import { t, confirmDelete, isFa } from '../i18n';
 
 const SEVERITY = { info: 'Info', warning: 'Warning', critical: 'Critical outage' };
 const SEVERITY_DOT = { info: 'bg-kumo-info', warning: 'bg-[#eab308]', critical: 'bg-kumo-danger' };
+// A first draft for each status, to be finished by hand.
+const READY: Record<IncidentStage, string> = {
+  outage: 'The service is not available right now. We are working on it and will post the next update here.',
+  disrupted: 'Part of the service is not working. We are working on it and will post the next update here.',
+  degraded: 'The service is up, but slower than usual. We are looking for the cause.',
+  investigating: 'We have reports of a problem and are investigating.',
+  identified: 'We found the cause and are preparing a fix.',
+  fixing: 'We are applying the fix. You may see short interruptions until it is done.',
+  partial: 'Part of the service is working again. We are still working on the rest.',
+  monitoring: 'The fix is in place. We are watching the service to be sure it stays stable.',
+  maintenance: 'Maintenance is under way. The service may be unavailable for short periods.',
+  resolved: 'The problem is solved and the service works normally. Thank you for your patience.',
+};
+
 /** All statuses as cards, each with its own color. */
 function StageCards({ value, onChange }: { value: IncidentStage; onChange: (stage: IncidentStage) => void }) {
   return (
@@ -41,34 +58,10 @@ function Preview({ cells, stage, title, message, time, children }: {
       <div className="grid min-w-0 gap-3">
         {title !== undefined && <p dir="auto" className={`text-xl font-medium break-words ${title ? '' : 'text-white/40'}`}>{title || t('Scheduled maintenance')}</p>}
         <p className={`flex items-center gap-2.5 font-medium ${title === undefined ? 'text-xl' : 'text-sm'}`}><span aria-hidden className={`size-2.5 shrink-0 rounded-full ${STAGES[stage].dot}`} />{t(STAGES[stage].label)}</p>
-        <p dir="auto" className={`max-h-80 overflow-y-auto text-sm leading-7 break-words whitespace-pre-wrap ${message ? 'text-white/85' : 'text-white/40'}`}>{message || t('Your text shows here as you write.')}</p>
+        {message ? <RichText text={message} className="max-h-80 overflow-y-auto text-sm leading-7 text-white/85" />
+          : <p className="text-sm leading-7 text-white/40">{t('Your text shows here as you write.')}</p>}
         {children}
         <p className="text-xs text-white/60">{time}</p>
-      </div>
-    </div>
-  );
-}
-
-function FormHeader({ title, subtitle, disabled, onClose }: { title: string; subtitle?: string; disabled: boolean; onClose: () => void }) {
-  return (
-    <div className="grid justify-items-start gap-4">
-      <Button type="button" icon={<ArrowRightIcon className="ltr:-scale-x-100" />} disabled={disabled} onClick={onClose}>{t('Back to announcements')}</Button>
-      <div className="grid min-w-0 gap-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p dir="auto" className="text-sm break-words text-kumo-subtle">{subtitle}</p>}
-      </div>
-    </div>
-  );
-}
-
-/** Always in reach, however long the form gets. */
-function FormFooter({ error, saving, disabled, label, onClose }: { error: string; saving: boolean; disabled: boolean; label: string; onClose: () => void }) {
-  return (
-    <div className="sticky bottom-0 z-10 -mx-4 -mb-8 grid gap-3 border-t border-kumo-line bg-kumo-base/90 px-4 py-3 backdrop-blur-md md:-mx-8 md:-mb-10 md:px-8">
-      {error && <Banner variant="error" size="sm" description={t(error)} />}
-      <div className="flex justify-end gap-2">
-        <Button type="button" disabled={saving} onClick={onClose}>{t('Cancel')}</Button>
-        <Button type="submit" variant="primary" loading={saving} disabled={disabled}>{label}</Button>
       </div>
     </div>
   );
@@ -175,7 +168,7 @@ function IncidentForm({ incident, onClose, onSaved }: { incident: Incident | nul
 
   return (
     <form ref={top} onSubmit={submit} className="grid gap-6">
-      <FormHeader title={incident ? t('Edit announcement') : t('New announcement')} disabled={saving} onClose={onClose}
+      <FormHeader back={t('Back to announcements')} title={incident ? t('Edit announcement') : t('New announcement')} disabled={saving} onClose={onClose}
         subtitle={incident ? t('To change its status or text, use Post update in the list.') : t('It appears on the status page as soon as you publish it.')} />
 
       {!incident && <StageCards value={stage} onChange={setStage} />}
@@ -184,7 +177,7 @@ function IncidentForm({ incident, onClose, onSaved }: { incident: Incident | nul
         <div className="min-w-0 divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
           <FormRow title={incident ? t('Title') : t('Title and text')} hint={t('Visitors read this on the status page.')}>
             <Input label={t('Title')} required autoFocus={!incident} dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('Scheduled maintenance')} />
-            {!incident && <InputArea label={t('First update')} required autoResize minRows={5} maxRows={16} value={message} onChange={(e) => setMessage(e.target.value)} />}
+            {!incident && <RichEditor label={t('First update')} initial="" ready={t(READY[stage])} onChange={setMessage} />}
           </FormRow>
           <FormRow title={t('Severity')} hint={t('For your own records. Visitors do not see it.')}>
             <div role="radiogroup" aria-label={t('Severity')} className="grid gap-2 sm:grid-cols-3">
@@ -226,7 +219,10 @@ function UpdateForm({ incident, onClose, onSaved }: { incident: Incident; onClos
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  useLayoutEffect(() => { top.current?.closest('.overflow-y-auto')?.scrollTo(0, 0); }, [editing]);
+  useLayoutEffect(() => { top.current?.closest('.overflow-y-auto')?.scrollTo(0, 0); }, []);
+  // Choosing an update moves the page only if the editor is out of sight, and gently.
+  const editor = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (editing) editor.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [editing]);
 
   const pick = (u: IncidentUpdate | null) => {
     setEditing(u);
@@ -256,17 +252,18 @@ function UpdateForm({ incident, onClose, onSaved }: { incident: Incident; onClos
 
   return (
     <form ref={top} onSubmit={submit} className="grid gap-6">
-      <FormHeader title={t(editing ? 'Edit update' : 'Post update')} subtitle={incident.title} disabled={saving} onClose={onClose} />
+      <FormHeader back={t('Back to announcements')} title={t(editing ? 'Edit update' : 'Post update')} subtitle={incident.title} disabled={saving} onClose={onClose} />
 
       <StageCards value={stage} onChange={setStage} />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
           <FormRow title={t('What changed')} hint={t('Visitors read this on the status page.')}>
-            <InputArea aria-label={t('What changed')} required autoResize minRows={6} maxRows={16} value={message} onChange={(e) => setMessage(e.target.value)} />
+            <div ref={editor} className="scroll-mt-24 scroll-mb-24">
+              <RichEditor key={editing?.id ?? 'new'} label={t('What changed')} initial={editing?.message ?? ''} ready={t(READY[stage])} autoFocus={!!editing} onChange={setMessage} />
+            </div>
           </FormRow>
           <FormRow title={t('Timeline')} hint={t('Choose an earlier update to correct it.')}>
-            {editing && <Button type="button" size="sm" className="w-fit" icon={<PlusIcon />} onClick={() => pick(null)}>{t('Post a new update instead')}</Button>}
             <ol className="-mx-3 grid gap-1">
               {[...incident.updates].reverse().map((u) => (
                 <li key={u.id}>
@@ -276,7 +273,7 @@ function UpdateForm({ incident, onClose, onSaved }: { incident: Incident; onClos
                     <span className="grid min-w-0 gap-1">
                       <span className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{t(STAGES[u.status].label)}
                         <span className="text-xs font-normal text-kumo-subtle">{formatTime(u.createdAt)}</span></span>
-                      <span dir="auto" className="line-clamp-2 text-[13px] leading-6 break-words text-kumo-subtle">{u.message}</span>
+                      <span dir="auto" className="line-clamp-2 text-[13px] leading-6 break-words text-kumo-subtle">{plainText(u.message)}</span>
                     </span>
                     <PencilSimpleIcon size={16} aria-label={t('Edit')} className="mt-0.5 text-kumo-subtle group-hover:text-kumo-default" />
                   </button>
@@ -289,7 +286,8 @@ function UpdateForm({ incident, onClose, onSaved }: { incident: Incident; onClos
         <Preview cells={cells} stage={stage} message={message.trim()} time={editing ? formatTime(editing.createdAt) : t('Now')} />
       </div>
 
-      <FormFooter error={error} saving={saving} disabled={!message.trim()} label={t(editing ? 'Save changes' : 'Post update')} onClose={onClose} />
+      <FormFooter error={error} saving={saving} disabled={!message.trim()} label={t(editing ? 'Save changes' : 'Post update')} onClose={onClose}
+        extra={editing && <Button type="button" variant="ghost" className="me-auto" icon={<PlusIcon />} disabled={saving} onClick={() => pick(null)}>{t('Post a new update instead')}</Button>} />
     </form>
   );
 }
@@ -381,7 +379,7 @@ export function IncidentsSection() {
                         {i.isActive && <span className="inline-flex items-center gap-1 text-xs text-kumo-subtle"><PushPinIcon size={12} />{t('Pinned')}</span>}
                       </div>
                       <AffectedList affected={i.affected} limit={6} />
-                      {latest && <Text variant="secondary" size="sm" truncate><span dir="auto">{latest.message}</span></Text>}
+                      {latest && <Text variant="secondary" size="sm" truncate><span dir="auto">{plainText(latest.message)}</span></Text>}
                       <p className="text-xs text-kumo-subtle">
                         {num(i.updates.length)} {t(i.updates.length === 1 ? 'update' : 'updates')} · {t('last')} {formatTime(latest?.createdAt ?? i.startAt)}
                         {i.endAt ? ` · ${t('resolved')} ` + formatTime(i.endAt) : ''}

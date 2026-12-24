@@ -1,6 +1,8 @@
 import { CaretRightIcon } from '@phosphor-icons/react';
 import type { Incident, IncidentStage, IncidentUpdate } from '../types';
 import { formatTime, timeAgo } from './common';
+import { RichText } from './RichText';
+import { plainText } from '../../../src/shared/rich-text';
 import { t } from '../i18n';
 import { num } from '../format';
 
@@ -52,7 +54,7 @@ export function IncidentCard({ incident }: { incident: Incident }) {
         <span className={`shrink-0 text-xs font-medium ${stage.text}`}>{t(stage.label)}</span>
         <CaretRightIcon size={14} className="ms-auto shrink-0 text-kumo-subtle transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
       </div>
-      {latest && <p dir="auto" className="line-clamp-2 whitespace-pre-wrap ps-[18px] text-sm leading-6 text-kumo-subtle">{latest.message}</p>}
+      {latest && <p dir="auto" className="line-clamp-2 whitespace-pre-wrap ps-[18px] text-sm leading-6 text-kumo-subtle">{plainText(latest.message)}</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 ps-[18px]">
         <AffectedList affected={incident.affected} limit={4} />
         <span className="text-xs text-kumo-subtle">
@@ -86,7 +88,7 @@ export function Timeline({ updates }: { updates: IncidentUpdate[] }) {
               {t(STAGES[u.status].label)}
               {i === 0 && <span className="rounded-md bg-kumo-fill px-1.5 py-0.5 text-xs font-medium text-kumo-default">{t('Latest')}</span>}
             </p>
-            <p dir="auto" className={`whitespace-pre-wrap leading-7 ${i === 0 ? 'text-base text-kumo-default' : 'text-sm text-kumo-subtle'}`}>{u.message}</p>
+            <RichText text={u.message} className={`leading-7 ${i === 0 ? 'text-base text-kumo-default' : 'text-sm text-kumo-subtle'}`} />
             {posted(u)}
           </div>
         </li>

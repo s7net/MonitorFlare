@@ -3,6 +3,7 @@ import { createDatabase } from '@/shared/database';
 import { IncidentsRepository } from './repository';
 import { IncidentUpdates, STAGES, type Stage } from './updates';
 import { AuthService } from '../auth/service';
+import { plainText } from '@/shared/rich-text';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
 import { brandOf, iconOf, notifyVisitors } from '../notifications/providers/webpush';
@@ -15,6 +16,7 @@ const STAGE_FA: Record<Stage, string> = {
 
 /** Tells subscribed visitors about an announcement; a failed push never fails the admin's request. */
 async function pushAnnouncement(env: Env, incidentId: string, title: string, stage: Stage, message: string) {
+  message = plainText(message);
   try {
     const settings = await new SettingsRepository(createDatabase(env.DB)).getAllSettings();
     const baseUrl = settings.baseUrl || '';

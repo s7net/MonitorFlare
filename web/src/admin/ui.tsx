@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState, type DependencyList, type ReactNode, type RefObject } from 'react';
+import { ArrowRightIcon } from '@phosphor-icons/react';
 import { t } from '../i18n';
 import { boot } from '../api';
-import { Input, Button, LayerCard, LayerDialog, Text, useKumoToastManager, Tooltip } from '@cloudflare/kumo';
+import { Banner, Input, Button, LayerCard, LayerDialog, Text, useKumoToastManager, Tooltip } from '@cloudflare/kumo';
 
 /** Stable across renders: useKumoToastManager() returns a new object each render, which would retrigger effects. */
 export function useToast() {
@@ -89,6 +90,33 @@ export function FormRow({ title, hint, children }: { title: string; hint?: React
         {hint && <p className="text-[13px] text-kumo-subtle">{hint}</p>}
       </div>
       <div className="grid min-w-0 content-start gap-4">{children}</div>
+    </div>
+  );
+}
+
+/** The top of a form that takes the page's place. */
+export function FormHeader({ back, title, subtitle, disabled, onClose }: { back: string; title: string; subtitle?: string; disabled: boolean; onClose: () => void }) {
+  return (
+    <div className="grid justify-items-start gap-4">
+      <Button type="button" icon={<ArrowRightIcon className="ltr:-scale-x-100" />} disabled={disabled} onClick={onClose}>{back}</Button>
+      <div className="grid min-w-0 gap-1.5">
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {subtitle && <p dir="auto" className="text-sm break-words text-kumo-subtle">{subtitle}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Its buttons, always in reach however long the form gets. */
+export function FormFooter({ error, saving, disabled, label, extra, onClose }: { error: string; saving: boolean; disabled?: boolean; label: string; extra?: ReactNode; onClose: () => void }) {
+  return (
+    <div className="sticky bottom-0 z-10 -mx-4 -mb-8 grid gap-3 border-t border-kumo-line bg-kumo-base/90 px-4 py-3 backdrop-blur-md md:-mx-8 md:-mb-10 md:px-8">
+      {error && <Banner variant="error" size="sm" description={t(error)} />}
+      <div className="flex flex-wrap justify-end gap-2">
+        {extra}
+        <Button type="button" disabled={saving} onClick={onClose}>{t('Cancel')}</Button>
+        <Button type="submit" variant="primary" loading={saving} disabled={disabled}>{label}</Button>
+      </div>
     </div>
   );
 }

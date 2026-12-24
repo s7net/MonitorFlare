@@ -1,3 +1,4 @@
+import { plainText } from '@/shared/rich-text';
 import type { Incident, Service } from '@/shared/types';
 
 const escapeXml = (s: string) =>
@@ -48,7 +49,7 @@ export function incidentsRss(brand: string, origin: string, incidents: Incident[
       const status = i.isActive ? 'Ongoing' : 'Resolved';
       return `<item>
 <title>${escapeXml(`[${status}] ${i.title}`)}</title>
-<description>${escapeXml(i.message)}</description>
+<description>${escapeXml(plainText(i.message))}</description>
 <link>${escapeXml(origin)}/incidents/${escapeXml(i.id)}</link>
 <guid isPermaLink="false">${escapeXml(i.id)}</guid>
 <pubDate>${date}</pubDate>

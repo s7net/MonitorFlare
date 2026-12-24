@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Banner, Button, Empty, Input, LayerCard, LayerDialog, Loader, SensitiveInput, Select, Switch, Table, Text } from '@cloudflare/kumo';
-import { BellIcon, BrowserIcon, PaperPlaneTiltIcon, PlusIcon } from '@phosphor-icons/react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Button, Empty, Input, Loader, SensitiveInput, Switch, Text } from '@cloudflare/kumo';
+import { BellIcon, BrowserIcon, DiscordLogoIcon, PaperPlaneTiltIcon, PlusIcon, SlackLogoIcon, TelegramLogoIcon, WebhooksLogoIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Notification } from '../types';
-import { ConfirmButton, PageHeader, useToast, NOT_A_PASSWORD } from './ui';
-import { t, tItems, isFa } from '../i18n';
+import { ConfirmButton, FormFooter, FormHeader, FormRow, PageHeader, useToast, NOT_A_PASSWORD } from './ui';
+import { num } from '../format';
+import { t, isFa } from '../i18n';
 
 type Kind = Notification['type'];
 
@@ -15,9 +16,6 @@ export const KINDS: Record<Kind, string> = {
   webhook: t('Custom JSON webhook'),
   webpush: t('Browser push'),
 };
-// Browser push is added from the browser itself, not from the dialog.
-const { webpush: _push, ...DIALOG_KINDS } = KINDS;
-
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const browserLabel = () => {
   const ua = navigator.userAgent;
@@ -29,30 +27,50 @@ const browserLabel = () => {
 export const summary = (n: Notification) =>
   n.type === 'telegram' ? `Chat ${n.config.chatId || '—'}` : n.type === 'webpush' ? n.config.label || t('Browser') : n.config.webhookUrl ? new URL(n.config.webhookUrl, location.origin).host : '—';
 
-function NotificationDialog({
-  open,
-  notification,
-  onClose,
-  onSaved,
-}: {
-  open: boolean;
-  notification: Notification | null;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
+// How to get the address, in the words the other side uses.
+const CARDS: { type: Kind; icon: ReactNode; title: string; hint: string; help: string; placeholder?: string }[] = [
+  { type: 'telegram', icon: <TelegramLogoIcon size={20} />, title: t('Telegram'), hint: t('Bot message'), help: t('Make a bot with @BotFather and add it to your group or channel.') },
+  { type: 'slack', icon: <SlackLogoIcon size={20} />, title: 'Slack', hint: 'Incoming webhook', help: t('In Slack, add Incoming Webhooks to a channel and copy its address.'), placeholder: 'https://hooks.slack.com/services/…' },
+  { type: 'discord', icon: <DiscordLogoIcon size={20} />, title: 'Discord', hint: 'Webhook', help: t('In the channel settings open Integrations, then Webhooks, and copy the address.'), placeholder: 'https://discord.com/api/webhooks/…' },
+  { type: 'webhook', icon: <WebhooksLogoIcon size={20} />, title: t('Your own server'), hint: 'JSON', help: t('Your server gets a POST request with JSON for each alert.'), placeholder: 'https://api.example.com/alerts' },
+];
+const ICONS: Record<Kind, ReactNode> = { ...Object.fromEntries(CARDS.map((c) => [c.type, c.icon])), webpush: <BrowserIcon size={20} /> } as Record<Kind, ReactNode>;
+
+/** What arrives there when a service goes down. */
+function Sample({ type }: { type: Kind }) {
+  return (
+    <div className="grid gap-5 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 text-white [color-scheme:dark] xl:sticky xl:top-20">
+      <p className="flex items-center gap-2.5 text-sm text-white/60">{ICONS[type]}{t('A sample alert')}</p>
+      {type === 'webhook' ? (
+        <pre dir="ltr" className="overflow-x-auto text-left text-xs leading-6 text-white/80">{`{
+  "event": "service.down",
+  "service": { "name": "API" },
+  "checkResult": {
+    "status": "unhealthy",
+    "statusCode": 503,
+    "responseTime": 842
+  }
+}`}</pre>
+      ) : (
+        <div className="grid gap-2 border-s-2 border-[#ff4d4f] ps-4">
+          <p className="font-medium">{t('Payments API')}</p>
+          <p className="text-sm text-[#ff8a8c]">{t('Unhealthy')} <bdi dir="ltr">· 503 · 842 ms</bdi></p>
+        </div>
+      )}
+      <p className="text-[13px] leading-6 text-white/60">{type === 'telegram' ? t('Its words come from Alert templates.') : t('A second one follows when the service is back.')}</p>
+    </div>
+  );
+}
+
+function NotificationForm({ notification, onClose, onSaved }: { notification: Notification | null; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
-  const [type, setType] = useState<Kind>('telegram');
-  const [config, setConfig] = useState<Record<string, string>>({});
+  const top = useRef<HTMLFormElement>(null);
+  const [type, setType] = useState<Kind>(notification?.type ?? 'telegram');
+  const [config, setConfig] = useState<Record<string, string>>(notification?.config ?? {});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (open) {
-      setType(notification?.type ?? 'telegram');
-      setConfig(notification?.config ?? {});
-      setError('');
-    }
-  }, [open, notification]);
+  const card = CARDS.find((c) => c.type === type)!;
+  useLayoutEffect(() => { top.current?.closest('.overflow-y-auto')?.scrollTo(0, 0); }, []);
 
   const field = (key: string) => ({
     value: config[key] ?? '',
@@ -76,71 +94,64 @@ function NotificationDialog({
       onClose();
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
       setSaving(false);
     }
   };
 
   return (
-    <LayerDialog.Root open={open} onOpenChange={(o) => !o && !saving && onClose()}>
-      <LayerDialog.Content>
-        <LayerDialog.Title>{notification ? t('Edit integration') : t('Add integration')}</LayerDialog.Title>
-        <LayerDialog.Description>{t('Where down and recovery alerts are sent.')}</LayerDialog.Description>
-        <LayerDialog.Body>
-          <form id="notification-form" onSubmit={submit} className="grid gap-4">
-            {error && <Banner variant="error" size="sm" description={error} />}
-            <Select label={t('Type')} value={type} onValueChange={(v) => setType((v as Kind) ?? 'telegram')} items={tItems(DIALOG_KINDS)} disabled={!!notification} />
-            {type === 'telegram' && (
-              <>
-                <SensitiveInput {...NOT_A_PASSWORD}
-                  label={config.botTokenEnd ? t('New bot token') : t('Bot token')}
-                  required={!config.botTokenEnd}
-                  placeholder="123456789:ABCdef…"
+    <form ref={top} onSubmit={submit} className="grid gap-6">
+      <FormHeader back={t('Back to notifications')} title={notification ? t('Edit integration') : t('Add integration')} subtitle={t('Where down and recovery alerts are sent.')} disabled={saving} onClose={onClose} />
+
+      {!notification && (
+        <fieldset className="min-w-0">
+          <legend className="mb-3 text-sm font-medium">{t('Where to')}</legend>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {CARDS.map((c) => (
+              <label key={c.type} className="grid cursor-pointer content-start gap-3 rounded-xl border border-kumo-line bg-kumo-base p-4 text-kumo-subtle transition-colors hover:bg-kumo-fill/50 has-checked:border-kumo-contrast has-checked:bg-kumo-contrast has-checked:text-kumo-inverse has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-kumo-brand">
+                <input type="radio" name="kind" className="sr-only" checked={type === c.type} onChange={() => { setType(c.type); setConfig({}); setError(''); }} />
+                {c.icon}
+                <span className="grid gap-0.5">
+                  <span className={`text-sm font-medium ${type === c.type ? '' : 'text-kumo-default'}`}>{c.title}</span>
+                  <span className="text-xs opacity-75">{c.hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
+          <FormRow title={t('Connection')} hint={card.help}>
+            {type === 'telegram' ? <>
+              <div className="ltr-field">
+                <SensitiveInput {...NOT_A_PASSWORD} label={config.botTokenEnd ? t('New bot token') : t('Bot token')} required={!config.botTokenEnd} placeholder="123456789:ABCdef…"
                   description={config.botTokenEnd ? <>{t('Leave empty to keep the saved token')} <bdi className="font-mono">…{config.botTokenEnd}</bdi></> : undefined}
-                  {...field('botToken')}
-                />
-                <Input label={t('Alert chat ID')} required placeholder="-100123456789" {...field('chatId')} />
-                <Input
-                  label={t('Backup chat ID')}
-                  required={false}
-                  placeholder="-100987654321"
-                  description={t('Manual and scheduled backups are sent here.')}
-                  {...field('backupChatId')}
-                />
-              </>
+                  {...field('botToken')} />
+              </div>
+              <Input label={t('Alert chat ID')} required dir="ltr" placeholder="-100123456789" {...field('chatId')} />
+            </> : (
+              <Input key={type} label={t('Webhook URL')} type="url" required placeholder={card.placeholder} {...field('webhookUrl')} />
             )}
-            {type !== 'telegram' && (
-              <Input
-                label={t('Webhook URL')}
-                type="url"
-                required
-                placeholder={
-                  type === 'slack'
-                    ? 'https://hooks.slack.com/services/…'
-                    : type === 'discord'
-                      ? 'https://discord.com/api/webhooks/…'
-                      : 'https://api.example.com/alerts'
-                }
-                {...field('webhookUrl')}
-              />
-            )}
-            {type === 'webhook' && (
-              <SensitiveInput {...NOT_A_PASSWORD}
-                label={t('Secret header')}
-                required={false}
-                description={<>Sent as <span className="font-mono text-[0.9em]">{t('X-MonitorFlare-Secret')}</span>.</>}
-                {...field('secretHeader')}
-              />
-            )}
-          </form>
-        </LayerDialog.Body>
-        <LayerDialog.Actions dismissLabel={t('Cancel')}>
-          <LayerDialog.Action type="submit" form="notification-form" loading={saving}>
-            {notification ? t('Save changes') : t('Add integration')}
-          </LayerDialog.Action>
-        </LayerDialog.Actions>
-      </LayerDialog.Content>
-    </LayerDialog.Root>
+          </FormRow>
+          {type === 'telegram' && (
+            <FormRow title={t('Backups')} hint={t('Manual and scheduled backups are sent here.')}>
+              <Input label={t('Backup chat ID')} required={false} dir="ltr" placeholder="-100987654321" {...field('backupChatId')} />
+            </FormRow>
+          )}
+          {type === 'webhook' && (
+            <FormRow title={t('Secret')} hint={t('Lets your server know the request is really from here.')}>
+              <div className="ltr-field">
+                <SensitiveInput {...NOT_A_PASSWORD} label={t('Secret header')} required={false} description={<bdi dir="ltr" className="font-mono text-[0.9em]">X-MonitorFlare-Secret</bdi>} {...field('secretHeader')} />
+              </div>
+            </FormRow>
+          )}
+        </div>
+        <Sample type={type} />
+      </div>
+
+      <FormFooter error={error} saving={saving} label={notification ? t('Save changes') : t('Add integration')} onClose={onClose} />
+    </form>
   );
 }
 
@@ -164,7 +175,7 @@ export function NotificationsSection() {
     load();
   }, [load]);
 
-  const openDialog = (n: Notification | null) => {
+  const openForm = (n: Notification | null) => {
     setEditing(n);
     setOpen(true);
   };
@@ -236,6 +247,10 @@ export function NotificationsSection() {
     }
   };
 
+  if (open) return <NotificationForm notification={editing} onClose={() => setOpen(false)} onSaved={load} />;
+
+  const live = items?.filter((n) => n.enabled).length ?? 0;
+
   return (
     <>
       <PageHeader
@@ -243,7 +258,7 @@ export function NotificationsSection() {
         description={t('Telegram, Slack, Discord, webhook and browser push destinations for alerts.')}
         action={<div className="flex flex-wrap gap-2">
           {pushSupported() && <Button icon={<BrowserIcon />} loading={subscribing} onClick={subscribe}>{t('Alerts in this browser')}</Button>}
-          <Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Add integration')}</Button>
+          <Button variant="primary" icon={<PlusIcon />} onClick={() => openForm(null)}>{t('Add integration')}</Button>
         </div>}
       />
       {pushLost && (
@@ -262,48 +277,45 @@ export function NotificationsSection() {
           icon={<BellIcon size={48} />}
           title={t('No integrations yet')}
           description={t('Add one to get alerted when a service goes down.')}
-          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Add integration')}</Button>}
+          contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openForm(null)}>{t('Add integration')}</Button>}
         />
       ) : (
-        <LayerCard className="p-0">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>{t('Integration')}</Table.Head>
-                <Table.Head>{t('Destination')}</Table.Head>
-                <Table.Head>{t('Enabled')}</Table.Head>
-                <Table.Head><span className="sr-only">{t('Actions')}</span></Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {items.map((n) => (
-                <Table.Row key={n.id}>
-                  <Table.Cell><Text bold>{KINDS[n.type] ?? n.type}</Text></Table.Cell>
-                  <Table.Cell><Text variant="mono-secondary">{summary(n)}</Text></Table.Cell>
-                  <Table.Cell>
-                    <Switch size="sm" aria-label={`Enable ${KINDS[n.type]}`} checked={n.enabled} onCheckedChange={(v) => toggle(n, Boolean(v))} />
-                  </Table.Cell>
-                  <Table.Cell>
-                    <div className="flex justify-end gap-2">
-                      <Button size="sm" icon={<PaperPlaneTiltIcon />} loading={testing === n.id} onClick={() => test(n)}>{t('Send test')}</Button>
-                      {n.type !== 'webpush' && <Button size="sm" onClick={() => openDialog(n)}>{t('Edit')}</Button>}
-                      <ConfirmButton
-                        title={t('Delete integration?')}
-                        description={t('Alerts stop going to this destination.')}
-                        confirmLabel={t('Delete integration')}
-                        onConfirm={() => remove(n)}
-                      >
-                        {t('Delete')}
-                      </ConfirmButton>
-                    </div>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-        </LayerCard>
+        <div className="grid gap-6">
+          {/* One cell for each destination: green gets alerts, a test makes it beat. */}
+          <div className="grid gap-6 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 text-white sm:p-7">
+            <div className="grid gap-1.5">
+              <p className="text-2xl font-medium">{live ? (isFa ? `هشدارها به ${num(live)} جا می‌رود` : `Alerts go to ${live} ${live === 1 ? 'place' : 'places'}`) : t('No alert goes anywhere')}</p>
+              <p className="text-sm text-white/60">{live ? t('When a service goes down and when it is back.') : t('Turn one on, or nobody hears about an outage.')}</p>
+            </div>
+            <div aria-hidden dir="ltr" className="flex h-16 gap-[3px] sm:gap-1">
+              {items.map((n) => <span key={n.id} className={`flex-1 rounded-[2px] transition-colors duration-500 ${n.enabled ? 'bg-[#0a9c63]' : 'bg-white/25'} ${testing === n.id ? 'animate-pulse' : ''}`} />)}
+              {Array.from({ length: Math.max(0, 30 - items.length) }, (_, i) => <span key={i} className="flex-1 rounded-[2px] bg-white/8" />)}
+            </div>
+          </div>
+
+          <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+            {items.map((n) => (
+              <li key={n.id} className="grid min-w-0 content-between gap-5 rounded-xl border border-kumo-line bg-kumo-base p-5">
+                <div className="flex items-start gap-3">
+                  <span className={`grid size-10 shrink-0 place-items-center rounded-lg transition-colors ${n.enabled ? 'bg-kumo-contrast text-kumo-inverse' : 'bg-kumo-fill text-kumo-subtle'}`}>{ICONS[n.type]}</span>
+                  <div className="grid min-w-0 flex-1 gap-0.5">
+                    <p className="font-medium">{KINDS[n.type] ?? n.type}</p>
+                    <p className="truncate text-[13px] text-kumo-subtle"><bdi dir="ltr">{summary(n)}</bdi></p>
+                  </div>
+                  <Switch size="sm" aria-label={`${t('Enabled')}: ${KINDS[n.type]}`} checked={n.enabled} onCheckedChange={(v) => toggle(n, Boolean(v))} />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" icon={<PaperPlaneTiltIcon />} loading={testing === n.id} onClick={() => test(n)}>{t('Send test')}</Button>
+                  {n.type !== 'webpush' && <Button size="sm" variant="ghost" onClick={() => openForm(n)}>{t('Edit')}</Button>}
+                  <span className="ms-auto">
+                    <ConfirmButton title={t('Delete integration?')} description={t('Alerts stop going to this destination.')} confirmLabel={t('Delete integration')} onConfirm={() => remove(n)}>{t('Delete')}</ConfirmButton>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      <NotificationDialog open={open} notification={editing} onClose={() => setOpen(false)} onSaved={load} />
     </>
   );
 }

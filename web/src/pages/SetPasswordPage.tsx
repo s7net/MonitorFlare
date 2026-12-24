@@ -51,7 +51,9 @@ export function SetPasswordPage() {
         {username && (
           <div className="grid gap-5">
             {error && <Banner variant="error" size="sm" icon={<WarningCircleIcon weight="fill" />} description={error} />}
-            <Input label={t('Username')} size="lg" dir="ltr" autoComplete="username" readOnly value={username} />
+            {/* Read-only, not disabled: password managers skip disabled fields. */}
+            <Input label={t('Username')} size="lg" dir="ltr" autoComplete="username" readOnly tabIndex={-1} value={username}
+              className="pointer-events-none cursor-not-allowed select-none bg-kumo-fill! text-kumo-subtle!" />
             <Input label={t('New password')} size="lg" dir="ltr" type="password" autoComplete="new-password" autoFocus minLength={8} maxLength={200}
               value={password} onChange={(e) => setPassword(e.target.value)} description={t('At least 8 characters.')} />
             <Input label={t('Repeat the password')} size="lg" dir="ltr" type="password" autoComplete="new-password"

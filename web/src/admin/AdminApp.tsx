@@ -180,14 +180,14 @@ export function AdminApp() {
       open={sidebarOpen} onOpenChange={(open: boolean) => { setSidebarOpen(open); localStorage.setItem('mf-sidebar', open ? 'open' : 'closed'); }}>
       <Sidebar>
         <Sidebar.Header>
-          <div className="mf-sidebar-brand flex w-full min-w-0 items-center gap-2 px-2 py-1.5" title={brand?.brandName ?? ''}>
+          <a href="/" aria-label={t('View status page')} title={t('View status page')} className="mf-sidebar-brand flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-kumo-default no-underline">
             {!brand ? <span className="size-5 shrink-0" /> : brand.brandLogoUrl ? (
               <img src={brand.brandLogoUrl} alt="" className="size-6 shrink-0 rounded-md object-contain" />
             ) : (
               <PulseIcon size={20} className="shrink-0 text-kumo-default" style={brand.brandColor && brand.brandColor.toLowerCase() !== '#6366f1' ? { color: brand.brandColor } : undefined} />
             )}
             <span className="truncate text-[15px] font-semibold">{brand?.brandName ?? ''}</span>
-          </div>
+          </a>
         </Sidebar.Header>
         <Sidebar.Content>
           {groups.map((group) => (

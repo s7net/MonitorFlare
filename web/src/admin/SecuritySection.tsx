@@ -98,22 +98,19 @@ export function PasswordSection() {
   };
 
   return (
-    <form onSubmit={submit}>
-      <Section
-        title={t('Password')}
-        description={t('Changing it signs out every other session.')}
-        footer={
-          <Button type="submit" variant="primary" loading={busy} disabled={!current || !next}>
-            {t('Change password')}
-          </Button>
-        }
-      >
-        {error && <Banner variant="error" size="sm" description={error} />}
-        <div className="grid max-w-md gap-5">
-          <CurrentPassword label={t('Current password')} value={current} onChange={setCurrent} />
-          <NewPassword key={saved} username={boot.me?.name ?? ''} onChange={setNext} />
+    <form onSubmit={submit} className="rounded-xl border border-kumo-line bg-kumo-base px-5 py-8 sm:py-10">
+      <div className="mx-auto grid max-w-sm gap-6">
+        <div className="grid gap-1 text-center">
+          <h2 className="text-lg font-semibold">{t('Change password')}</h2>
+          <p className="text-sm text-kumo-subtle">{t('Changing it signs out every other session.')}</p>
         </div>
-      </Section>
+        {error && <Banner variant="error" size="sm" description={error} />}
+        <CurrentPassword label={t('Current password')} value={current} onChange={setCurrent} />
+        <NewPassword key={saved} username={boot.me?.name ?? ''} onChange={setNext} />
+        <Button type="submit" variant="primary" className="w-full justify-center" loading={busy} disabled={!current || !next}>
+          {t('Change password')}
+        </Button>
+      </div>
     </form>
   );
 }

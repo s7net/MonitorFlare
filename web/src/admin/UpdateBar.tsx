@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Loader, Text } from '@cloudflare/kumo';
-import { ArrowsClockwiseIcon, CheckCircleIcon, CloudArrowDownIcon, WarningCircleIcon } from '@phosphor-icons/react';
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage } from '../api';
+import { timeAgo } from '../components/common';
 import { isFa, t } from '../i18n';
 import { num } from '../format';
 
@@ -101,73 +101,60 @@ export function useUpdate(active: boolean) {
   return { state, check, update };
 }
 
+const CELLS = 30;
+
+/** The running version on the panel's black wall. An update fills the cells, a third per step. */
 export function UpdateStatus({ controller, canUpdate }: { controller: ReturnType<typeof useUpdate>; canUpdate: boolean }) {
   const { state, check, update } = controller;
+  const info = 'info' in state ? state.info : null;
+  const fresh = state.kind === 'ready' && !state.info.upToDate;
+  const busy = state.kind === 'checking' || state.kind === 'updating';
+  const title = state.kind === 'checking' ? t('Checking for updates…')
+    : state.kind === 'error' ? t('Could not check for updates')
+    : state.kind === 'failed' ? t('The update failed')
+    : state.kind === 'updating' ? STEPS[state.step - 1] + (state.step < 3 ? '…' : '')
+    : fresh ? t('A new version is available') : t('You\'re on the latest version');
+
+  const cell = (i: number) => {
+    if (state.kind === 'updating') return i < (state.step / 3) * CELLS ? 'bg-[#0a9c63]' : 'bg-white/15';
+    if (!info) return 'bg-white/25';
+    if (i < CELLS - 5) return 'bg-[#0a9c63]';
+    return state.kind === 'failed' ? 'bg-[#ff4d4f]' : fresh ? 'bg-[#f0b100]' : 'bg-[#0a9c63]';
+  };
+  const button = 'flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
   return (
-    <div className="grid gap-3" role="status" aria-live="polite">
-      {state.kind === 'updating' && (
-        <div className="h-1 bg-kumo-fill">
-          <div className="h-full bg-kumo-brand transition-[width] duration-500" style={{ width: `${(state.step / 3) * 100}%` }} />
+    <section className="grid gap-7 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 text-white sm:p-7" aria-busy={busy}>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <div role="status" className="grid min-w-0 gap-1">
+          <h2 className="text-2xl font-medium">{title}</h2>
+          <p className="text-sm break-words text-white/60">
+            {state.kind === 'error' || state.kind === 'failed' ? <bdi>{t(state.message)}</bdi>
+              : state.kind === 'updating' ? (isFa ? `مرحله ${num(state.step)} از ۳` : `Step ${state.step} of 3`)
+              : fresh ? (canUpdate ? t('Takes about a minute. Monitoring continues.') : t('Save a Cloudflare API token below to enable updates.'))
+              : info?.builtAt ? `${t('Released')} ${timeAgo(info.builtAt)}` : ' '}
+          </p>
         </div>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {state.kind === 'checking' && (
-            <>
-              <Loader size="sm" />
-              <Text variant="secondary" size="sm">{t('Checking for updates…')}</Text>
-            </>
-          )}
-          {state.kind === 'error' && (
-            <>
-              <WarningCircleIcon size={16} className="shrink-0 text-kumo-warning" />
-              <Text variant="secondary" size="sm">Could not check for updates: {state.message}</Text>
-            </>
-          )}
-          {state.kind === 'ready' && state.info.upToDate && (
-            <>
-              <CheckCircleIcon size={16} weight="fill" className="shrink-0 text-kumo-success" />
-              <Text size="sm">{t('You\'re on the latest version')}</Text>
-              <Text variant="secondary" size="xs"><span className="font-mono">{state.info.current}</span></Text>
-            </>
-          )}
-          {state.kind === 'ready' && !state.info.upToDate && (
-            <>
-              <CloudArrowDownIcon size={16} weight="fill" className="shrink-0 text-kumo-brand" />
-              <Text size="sm">{t('A new version is available')}</Text>
-            </>
-          )}
-          {state.kind === 'updating' && (
-            <>
-              {state.step < 3 ? <Loader size="sm" /> : <CheckCircleIcon size={16} weight="fill" className="shrink-0 text-kumo-success" />}
-              <Text size="sm">
-                {isFa ? `مرحله ${num(state.step)} از ۳: ` : `Step ${state.step} of 3: `}{STEPS[state.step - 1]}
-                {state.step < 3 ? '…' : ''}
-              </Text>
-            </>
-          )}
-          {state.kind === 'failed' && (
-            <>
-              <WarningCircleIcon size={16} weight="fill" className="shrink-0 text-kumo-danger" />
-              <Text variant="error" size="sm">Update failed: {state.message}</Text>
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {(state.kind === 'ready' || state.kind === 'error') && (
-            <Button size="sm" variant="ghost" icon={<ArrowsClockwiseIcon />} onClick={() => check(true)}>
-              {t('Check again')}
-            </Button>
-          )}
-          {state.kind === 'ready' && !state.info.upToDate && canUpdate && (
-            <Button size="sm" variant="primary" onClick={() => update(state.info)}>{t('Update now')}</Button>
-          )}
-          {state.kind === 'failed' && (
-            <Button size="sm" onClick={() => check(true)}>{t('Try again')}</Button>
-          )}
-        </div>
+        {!busy && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={`${button} border border-white/20 bg-transparent text-white hover:bg-white/10`} onClick={() => check(true)}>
+              <ArrowsClockwiseIcon size={16} />{state.kind === 'failed' ? t('Try again') : t('Check again')}
+            </button>
+            {fresh && canUpdate && <button type="button" className={`${button} border-0 bg-white text-[#0a0a0a] hover:opacity-90`} onClick={() => update(state.info)}>{t('Update now')}</button>}
+          </div>
+        )}
       </div>
-    </div>
+      <div aria-hidden className={`flex h-14 gap-1 ${busy ? 'animate-pulse motion-reduce:animate-none' : ''}`}>
+        {Array.from({ length: CELLS }, (_, i) => <span key={i} style={{ transitionDelay: `${i * 12}ms` }} className={`flex-1 rounded-[2px] transition-colors duration-500 ${cell(i)}`} />)}
+      </div>
+      <dl className="flex flex-wrap gap-x-10 gap-y-3 text-sm">
+        {[[t('Installed version'), info?.current ?? boot.build], [t('Latest release'), info?.latest]].map(([label, build]) => (
+          <div key={label} className="grid gap-0.5">
+            <dt className="text-[13px] text-white/60">{label}</dt>
+            <dd><bdi dir="ltr">{build?.replace('mf-build-', '') || '—'}</bdi></dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

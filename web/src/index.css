@@ -44,11 +44,14 @@ button.mf-control { cursor: pointer; }
   }
   .mf-bar:hover { transform: scaleY(1.12); filter: brightness(1.08); }
   main > * { animation: mf-fade .5s cubic-bezier(.22,1,.36,1) both; }
+  /* Forms with a password must never start invisible: Bitwarden skips fields it first sees while they fade in. */
+  .mf-admin main > * { animation-name: mf-rise; }
   main > *:nth-child(2) { animation-delay: 60ms; }
   main > *:nth-child(3) { animation-delay: 120ms; }
   main > *:nth-child(4) { animation-delay: 180ms; }
 }
 @keyframes mf-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes mf-rise { from { transform: translateY(6px); } to { transform: none; } }
 @keyframes mf-grow { from { opacity: 0; transform: scaleY(.3); } to { opacity: 1; transform: none; } }
 
 [data-sidebar="sidebar"][data-state="collapsed"] .mf-sidebar-brand {

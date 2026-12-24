@@ -6,27 +6,13 @@ import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { Passkeys } from './Passkeys';
 import type { SettingsProps } from './AdminApp';
 import { CurrentPassword, NOT_A_LOGIN, PageHeader, Section, useToast } from './ui';
+import { CodeInput } from '../components/CodeInput';
 import { NewPassword } from '../components/NewPassword';
 import { t } from '../i18n';
 
 interface Setup {
   secret: string;
   otpAuthUrl: string;
-}
-
-function CodeInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <Input
-      label={t('6-digit code')}
-      inputMode="numeric"
-      autoComplete="one-time-code"
-      maxLength={6}
-      required
-      value={value}
-      onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
-      placeholder="123456"
-    />
-  );
 }
 
 function UsernameSection({ reload }: { reload: () => Promise<void> }) {
@@ -200,7 +186,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
                 <Text bold size="sm">{t('Or enter this key manually')}</Text>
                 {setup && <ClipboardText text={setup.secret} />}
               </div>
-              <CodeInput value={code} onChange={setCode} />
+              <CodeInput label={t('6-digit code')} value={code} onChange={setCode} />
             </form>
           </LayerDialog.Body>
           <LayerDialog.Actions dismissLabel={t('Cancel')}>
@@ -222,7 +208,7 @@ export function SecuritySection({ settings, reload }: SettingsProps) {
               onSubmit={submit('/api/admin/2fa/disable', { code }, t('Authenticator app is off'), () => setDisableOpen(false))}
             >
               {error && <Banner variant="error" size="sm" description={error} />}
-              <CodeInput value={code} onChange={setCode} />
+              <CodeInput label={t('6-digit code')} value={code} onChange={setCode} />
             </form>
           </LayerDialog.Body>
           <LayerDialog.Actions dismissLabel={t('Cancel')}>

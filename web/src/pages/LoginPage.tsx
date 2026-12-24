@@ -4,6 +4,7 @@ import { ArrowLeftIcon, ArrowRightIcon, FingerprintIcon, PulseIcon, WarningCircl
 import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { LangToggle, ThemeToggle, cachedBrand, type Brand } from '../components/common';
+import { CodeInput } from '../components/CodeInput';
 import { UptimeWall } from '../components/StatusTools';
 import { isFa, t } from '../i18n';
 
@@ -55,6 +56,9 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Password managers look at a page again when its address changes, and then fill the code.
+  useEffect(() => { history.replaceState(null, '', location.pathname + location.search + (step ? '#2fa' : '')); }, [step]);
+
   function reset() {
     setStep(null);
     setCode('');
@@ -68,6 +72,8 @@ export function LoginPage() {
     setBusy(true);
     setError('');
     let sent = false;
+    // From the form itself: a browser can fill the fields without React hearing of it.
+    const login = e && !step ? Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement)) : undefined;
     try {
       if (step) {
         const response = !e && step.options ? await startAuthentication({ optionsJSON: step.options }) : undefined;
@@ -78,7 +84,7 @@ export function LoginPage() {
         setSession(res.token);
       } else {
         const res = await api<Step | { token: string }>('/api/auth/login', {
-          method: 'POST', json: { username, password },
+          method: 'POST', json: login,
         });
         if ('token' in res) setSession(res.token);
         else { setPassword(''); setStep(res); }
@@ -93,7 +99,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout>
-      <form onSubmit={submit} className="grid w-full max-w-sm gap-8">
+      <form method="post" onSubmit={submit} className="grid w-full max-w-sm gap-8">
         <div className="grid gap-2">
           {step && (
             <button type="button" disabled={busy} onClick={reset}
@@ -119,21 +125,14 @@ export function LoginPage() {
             <div className="flex items-center gap-3 text-sm text-kumo-subtle before:h-px before:flex-1 before:bg-kumo-line after:h-px after:flex-1 after:bg-kumo-line">{t('or')}</div>
           )}
           {step ? step.totp && (
-            <Input
-              label={t('Authentication code')}
-              size="lg"
-              dir="ltr"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              autoFocus
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-            />
+            <CodeInput label={t('Authentication code')} size="lg" autoFocus value={code} onChange={setCode} />
           ) : (
             <>
-              <Input label={t('Username')} size="lg" dir="ltr" autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />
+              <Input id="username" name="username" required autoCapitalize="none" spellCheck={false} label={t('Username')} size="lg" dir="ltr" autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />
               <Input
+                id="password"
+                name="password"
+                required
                 label={t('Password')}
                 size="lg"
                 dir="ltr"
@@ -144,7 +143,7 @@ export function LoginPage() {
               />
             </>
           )}
-          {(!step || step.totp) && <Button type="submit" size="lg" className="mt-1 w-full justify-center" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={step ? code.length !== 6 : !username || !password}>
+          {(!step || step.totp) && <Button type="submit" size="lg" className="mt-1 w-full justify-center" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={!!step && code.length !== 6}>
             {step ? t('Verify code') : t('Sign in')}
           </Button>}
         </div>

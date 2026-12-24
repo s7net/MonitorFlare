@@ -3,7 +3,7 @@ import { CheckCircleIcon } from '@phosphor-icons/react';
 import { Button, Input, SensitiveInput, Switch } from '@cloudflare/kumo';
 import type { SettingsProps } from './AdminApp';
 import { UpdateStatus } from './UpdateBar';
-import { FormRow, PageHeader } from './ui';
+import { FormRow, PageHeader, NOT_A_PASSWORD } from './ui';
 import { t } from '../i18n';
 
 export function UpdatesSection({ settings, save, update }: SettingsProps) {
@@ -63,7 +63,7 @@ export function UpdatesSection({ settings, save, update }: SettingsProps) {
                   )}
                   {replacing && (
                     <div className="ltr-field">
-                      <SensitiveInput label={savedToken ? t('New API token') : t('API token')} value={cfApiToken}
+                      <SensitiveInput {...NOT_A_PASSWORD} label={savedToken ? t('New API token') : t('API token')} value={cfApiToken}
                         required={!savedToken} placeholder={t('Paste the Cloudflare API token here')}
                         onChange={(e) => setToken(e.target.value)} />
                     </div>

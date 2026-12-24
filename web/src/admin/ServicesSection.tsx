@@ -21,7 +21,7 @@ import { timeAgo } from '../components/common';
 import { DayBars, DOT, Identity, STATUS_TEXT, UptimeWall, groupState, spoiler, type History } from '../components/StatusTools';
 import { KINDS, summary as destination } from './NotificationsSection';
 import { LogoPicker } from './LogoPicker';
-import { ConfirmButton, FormRow, PageHeader, useGlide, toInt, useToast } from './ui';
+import { ConfirmButton, FormRow, PageHeader, useGlide, toInt, useToast, NOT_A_PASSWORD } from './ui';
 import type { CheckResult } from './TesterSection';
 import { t, tItems, confirmDelete, isFa } from '../i18n';
 import { num, percent } from '../format';
@@ -480,7 +480,7 @@ function GlobalpingToken({ settings, save }: { settings: Settings; save: SaveSet
     <div className="grid gap-2">
       <div className="flex items-end gap-2">
         <div className="ltr-field min-w-0 flex-1">
-          <SensitiveInput label={t('Globalping token')} required={false} autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
+          <SensitiveInput {...NOT_A_PASSWORD} label={t('Globalping token')} required={false} value={token} onChange={(e) => setToken(e.target.value)} />
         </div>
         <Button type="button" loading={busy} disabled={!token.trim()} onClick={() => submit(token.trim())}>{t('Save token')}</Button>
       </div>

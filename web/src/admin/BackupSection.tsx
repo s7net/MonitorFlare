@@ -4,7 +4,7 @@ import { DownloadSimpleIcon, PaperPlaneTiltIcon, UploadSimpleIcon } from '@phosp
 import { api, errorMessage } from '../api';
 import { formatTime } from '../components/common';
 import type { SettingsProps } from './AdminApp';
-import { ConfirmButton, PageHeader, Section, useToast } from './ui';
+import { ConfirmButton, PageHeader, Section, useToast, NOT_A_PASSWORD } from './ui';
 import { t, tItems } from '../i18n';
 
 const INTERVALS = {
@@ -102,7 +102,7 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
               <div className="grid items-start gap-4 md:grid-cols-3">
                 <Select label={t('Frequency')} value={interval} onValueChange={(v) => setIntervalDays((v as string) ?? '1')} items={tItems(INTERVALS)} />
                 <div className="grid justify-items-start gap-2">
-                  <SensitiveInput
+                  <SensitiveInput {...NOT_A_PASSWORD}
                     label={savedToken ? t('New bot token') : t('Bot token')}
                     required={false}
                     value={botToken}

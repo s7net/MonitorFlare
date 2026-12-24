@@ -41,7 +41,7 @@ export function SetPasswordPage() {
 
   return (
     <AuthLayout>
-      <form onSubmit={submit} className="grid w-full max-w-sm gap-8">
+      <form method="post" onSubmit={submit} className="grid w-full max-w-sm gap-8">
         <div className="grid gap-2">
           <h1 className="text-3xl">{closed ? t('This link does not work') : t('Choose your password')}</h1>
           <p className="text-sm text-kumo-subtle">{closed || t('You will sign in to the panel with this username and password. The link works only once.')}</p>
@@ -51,7 +51,7 @@ export function SetPasswordPage() {
           <div className="grid gap-5">
             {error && <Banner variant="error" size="sm" icon={<WarningCircleIcon weight="fill" />} description={error} />}
             {/* Read-only, not disabled: password managers skip disabled fields. */}
-            <Input label={t('Username')} size="lg" dir="ltr" autoComplete="username" readOnly tabIndex={-1} value={username}
+            <Input id="username" name="username" label={t('Username')} size="lg" dir="ltr" autoComplete="username" readOnly tabIndex={-1} value={username}
               className="pointer-events-none cursor-not-allowed select-none bg-kumo-fill! text-kumo-subtle!" />
             <NewPassword username={username} size="lg" autoFocus onChange={setPassword} />
             <Button type="submit" size="lg" variant="primary" className="mt-1 w-full justify-center" loading={busy} disabled={!password}>

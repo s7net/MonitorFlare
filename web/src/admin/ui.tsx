@@ -169,6 +169,9 @@ export const toInt = (value: string, fallback: number) => {
  */
 export const NOT_A_LOGIN = { type: 'search', autoComplete: 'off', 'data-bwignore': 'true', 'data-1p-ignore': 'true', 'data-lpignore': 'true' };
 
+/** For tokens and keys: without this a password manager puts the panel's own password in them. */
+export const NOT_A_PASSWORD = { autoComplete: 'new-password', 'data-bwignore': 'true', 'data-1p-ignore': 'true', 'data-lpignore': 'true' };
+
 /**
  * The signed-in person's own password. A plain password field on purpose: Kumo's SensitiveInput turns into a text field
  * and then a read-only one, which password managers cannot fill. The hidden username tells them which login to offer.

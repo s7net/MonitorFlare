@@ -4,6 +4,9 @@ import { CheckCircleIcon, CircleIcon, CopyIcon, DiceFiveIcon } from '@phosphor-i
 import { t } from '../i18n';
 import { generatePassword, isStrongPassword, passwordRules } from '../../../src/shared/password-rules';
 
+// The same rules in the form Safari and 1Password read when they make a password.
+const RULES = { passwordrules: 'minlength: 16; required: lower; required: upper; required: digit; required: [-!#$%&*+=?@_];' };
+
 /** Choosing a password: both fields, the generator and the rules. Reports the password once it can be saved, and '' until then. */
 export function NewPassword({ username, onChange, size, autoFocus }: {
   username: string; onChange: (password: string) => void; size?: 'lg'; autoFocus?: boolean;
@@ -30,7 +33,7 @@ export function NewPassword({ username, onChange, size, autoFocus }: {
 
   return (
     <div className="grid gap-5">
-      <Input label={t('New password')} size={size} dir="ltr" type="password" autoComplete="new-password" autoFocus={autoFocus} maxLength={200} aria-describedby="password-rules"
+      <Input id="new-password" name="new-password" {...RULES} label={t('New password')} size={size} dir="ltr" type="password" autoComplete="new-password" autoFocus={autoFocus} maxLength={200} aria-describedby="password-rules"
         value={password} onChange={(e) => { update(e.target.value, again); setGenerated(''); }} />
       <div className="-mt-2 grid gap-3">
         <Button type="button" variant="secondary" icon={<DiceFiveIcon />} className="w-full justify-center" onClick={generate}>
@@ -54,7 +57,7 @@ export function NewPassword({ username, onChange, size, autoFocus }: {
           ))}
         </ul>
       </div>
-      <Input label={t('Repeat the password')} size={size} dir="ltr" type="password" autoComplete="new-password"
+      <Input id="confirm-password" name="confirm-password" label={t('Repeat the password')} size={size} dir="ltr" type="password" autoComplete="new-password"
         value={again} onChange={(e) => update(password, e.target.value)} error={mismatch ? t('The passwords do not match.') : undefined} />
     </div>
   );

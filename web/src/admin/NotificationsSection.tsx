@@ -3,7 +3,7 @@ import { Banner, Button, Empty, Input, LayerCard, LayerDialog, Loader, Sensitive
 import { BellIcon, BrowserIcon, PaperPlaneTiltIcon, PlusIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Notification } from '../types';
-import { ConfirmButton, PageHeader, useToast } from './ui';
+import { ConfirmButton, PageHeader, useToast, NOT_A_PASSWORD } from './ui';
 import { t, tItems, isFa } from '../i18n';
 
 type Kind = Notification['type'];
@@ -92,7 +92,7 @@ function NotificationDialog({
             <Select label={t('Type')} value={type} onValueChange={(v) => setType((v as Kind) ?? 'telegram')} items={tItems(DIALOG_KINDS)} disabled={!!notification} />
             {type === 'telegram' && (
               <>
-                <SensitiveInput
+                <SensitiveInput {...NOT_A_PASSWORD}
                   label={config.botTokenEnd ? t('New bot token') : t('Bot token')}
                   required={!config.botTokenEnd}
                   placeholder="123456789:ABCdef…"
@@ -125,7 +125,7 @@ function NotificationDialog({
               />
             )}
             {type === 'webhook' && (
-              <SensitiveInput
+              <SensitiveInput {...NOT_A_PASSWORD}
                 label={t('Secret header')}
                 required={false}
                 description={<>Sent as <span className="font-mono text-[0.9em]">{t('X-MonitorFlare-Secret')}</span>.</>}

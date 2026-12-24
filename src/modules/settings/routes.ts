@@ -170,7 +170,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
     if (members.size !== order.length || new Set(order).size !== order.length || !order.every(id => members.has(id))) {
       return ResponseHelper.error('Group membership changed. Reload and try again.', 409);
     }
-    const settings = await settingsRepo.getAllSettings();
+    const settings = await settingsRepo.readSettings();
     const live = new Set(services.map(s => s.id));
     const other = (settings.serviceOrder ?? []).filter(id => live.has(id) && !members.has(id));
     if (incoming) await monitoringRepo.updateService(incoming.id, { groupName: group || undefined });
@@ -180,7 +180,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
 
   .put('/admin/groups', async ({ headers, body, settingsRepo, authService, env }) => {
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
-    const settings = await settingsRepo.getAllSettings();
+    const settings = await settingsRepo.readSettings();
     const existing = await env.DB.prepare("SELECT DISTINCT group_name FROM services WHERE group_name IS NOT NULL AND group_name != ''").all<{ group_name: string }>();
     const groups = new Set([...(settings.serviceGroups ?? []), ...existing.results.map(r => r.group_name)]);
     const { order } = (body ?? {}) as { order?: unknown };

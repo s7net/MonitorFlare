@@ -35,6 +35,7 @@ function shell(view: View, adminPath: string, title: string, id?: string) {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${title}</title>
+<link rel="icon" href="/favicon.ico" />
 <link rel="stylesheet" href="/_app/app.css?v=${UI_VERSION}" />${view !== 'admin' && view !== 'login' ? '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
 <script>window.__MF__=${boot};${HEAL}</script>
 <script type="module" src="/_app/app.js?v=${UI_VERSION}"></script>
@@ -72,6 +73,20 @@ const asset = (body: string, type: string, version: unknown) =>
   new Response(body, { headers: { 'Content-Type': type, 'X-MF-UI': UI_VERSION,
     'Cache-Control': version === UI_VERSION ? 'public, max-age=31536000, immutable' : 'no-store' } });
 
+const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0a0a0a"/><path d="M6 17h4l4-9 5 16 3.5-7H26" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/** The one icon of every page: the favicon from the settings, else the logo, else the built-in mark. */
+function favicon(icon: string): Response {
+  const headers = { 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' };
+  if (/^https?:\/\//i.test(icon)) return new Response(null, { status: 302, headers: { ...headers, Location: icon } });
+  // Raster images only: an SVG served from this address could run scripts here.
+  const [, type, data] = icon.match(/^data:(image\/(?:png|jpeg|webp|gif|x-icon));base64,([a-z0-9+/=]+)$/i) ?? [];
+  try {
+    if (data) return new Response(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), { headers: { ...headers, 'Content-Type': type } });
+  } catch { /* not valid base64 */ }
+  return new Response(FAVICON, { headers: { ...headers, 'Content-Type': 'image/svg+xml' } });
+}
+
 const svgResponse = (svg: string) =>
   new Response(svg, { headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=60' } });
 
@@ -80,6 +95,10 @@ const redirect = (location: string) => new Response(null, { status: 302, headers
 export const uiRoutes = new Elysia({ aot: false })
   .get('/_app/app.js', ({ query }) => asset(`window.__MF_UI__='${UI_VERSION}';${UI_JS}`, 'text/javascript; charset=utf-8', query.v))
   .get('/_app/app.css', ({ query }) => asset(`${UI_CSS}\n:root{--mf-ui:'${UI_VERSION}'}`, 'text/css; charset=utf-8', query.v))
+  .get('/favicon.ico', async ({ store }) => {
+    const s = await new SettingsRepository(createDatabase((store as unknown as Env).DB)).getAllSettings();
+    return favicon((s.faviconUrl || s.brandLogoUrl || '').trim());
+  })
   // Shows browser push alerts; served from the root so its scope covers the whole site.
   .get('/push-sw.js', () => new Response(PUSH_SW, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } }))
 

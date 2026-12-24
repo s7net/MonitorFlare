@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Banner,
   Button,
@@ -6,11 +6,9 @@ import {
   ClipboardText,
   Empty,
   Input,
-  LayerCard,
   LayerDialog,
   Loader,
   Select,
-  Table,
   Text,
   Tooltip,
 } from '@cloudflare/kumo';
@@ -19,8 +17,9 @@ import { groupTree } from '../../../src/shared/groups';
 import { CHECK_BUDGET, checkCost, planRounds } from '../../../src/shared/budget';
 import { api, errorMessage } from '../api';
 import type { CheckType, Service, Settings, SslStatus } from '../types';
-import { StatusBadge, timeAgo } from '../components/common';
-import { ConfirmButton, PageHeader, toInt, useToast } from './ui';
+import { timeAgo } from '../components/common';
+import { DayBars, DOT, Identity, STATUS_TEXT, UptimeWall, groupState, type History } from '../components/StatusTools';
+import { ConfirmButton, PageHeader, useGlide, toInt, useToast } from './ui';
 import { TestResult, type CheckResult } from './TesterSection';
 import { t, tItems, confirmDelete, isFa } from '../i18n';
 import { num, percent } from '../format';
@@ -470,7 +469,7 @@ function RequestBudget({ services, settings, save }: { services: Service[]; sett
   const used = Math.max(...rounds.map((r) => r.reduce((n, s) => n + checkCost(s.checkType), 0)));
   const every = (settings.checkInterval || 1) * rounds.length;
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-kumo-line px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="grid min-w-0 gap-1">
         <span className="text-sm font-medium">
           {isFa ? `هر اجرا حداکثر ${num(used)} از ${num(budget)} درخواست` : `Up to ${used} of ${budget} requests per run`}
@@ -483,19 +482,59 @@ function RequestBudget({ services, settings, save }: { services: Service[]; sett
               : `Services take turns in ${rounds.length} rounds to stay under the limit; each one is checked every ${every} minutes.`}
         </span>
       </div>
-      <Select aria-label={t('Cloudflare plan')} className="w-44" value={plan}
-        items={{ free: t('Workers Free plan'), paid: t('Workers Paid plan') }}
-        onValueChange={(v) => void save({ workersPlan: v === 'paid' ? 'paid' : 'free' }, t('Cloudflare plan saved'))} />
+      <div className="flex flex-wrap gap-2">
+        <Select aria-label={t('Check every')} className="w-44" value={String(settings.checkInterval || 1)}
+          items={Object.fromEntries([1, 2, 3, 5, 10].map((m) => [String(m), checkEvery(m)]))}
+          onValueChange={(v) => void save({ checkInterval: Number(v) }, t('Check interval saved'))} />
+        <Select aria-label={t('Cloudflare plan')} className="w-44" value={plan}
+          items={{ free: t('Workers Free plan'), paid: t('Workers Paid plan') }}
+          onValueChange={(v) => void save({ workersPlan: v === 'paid' ? 'paid' : 'free' }, t('Cloudflare plan saved'))} />
+      </div>
     </div>
   );
 }
 
 const checkEvery = (m: number) => isFa ? (m === 1 ? 'چک هر دقیقه' : `چک هر ${num(m)} دقیقه`) : (m === 1 ? 'Check every minute' : `Check every ${m} minutes`);
 
+function GroupTitle({ name, list }: { name: string; list: Service[] }) {
+  const [label, tone] = groupState(list);
+  return (
+    <div className="flex items-baseline justify-between gap-3 px-1">
+      <h2 className="flex min-w-0 items-baseline gap-2">
+        <span className="break-words text-lg font-medium">{name}</span>
+        <span className="text-sm font-normal text-kumo-subtle">{num(list.length)}</span>
+      </h2>
+      {tone && <span className={`shrink-0 text-sm ${tone}`}>{label}</span>}
+    </div>
+  );
+}
+
+/** The quiet line under a service's name: its state, check type and last check, or what is wrong with it. */
+function ServiceState({ s }: { s: Service }) {
+  const [label, tone] = s.paused ? ['Paused', ''] : STATUS_TEXT[s.lastStatus ?? 'pending'] ?? STATUS_TEXT.pending;
+  const fails = s.consecutiveFails ?? 0, limit = s.maxRetries ?? 1;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-kumo-subtle [&>*+*]:before:me-2 [&>*+*]:before:content-['·']">
+      {s.downSince
+        ? <span className="text-kumo-danger"><bdi>{isFa ? `قطع از ${timeAgo(s.downSince)}` : `Down since ${timeAgo(s.downSince)}`}</bdi></span>
+        : <span className={tone}><bdi>{t(label)}</bdi></span>}
+      {!s.downSince && !s.paused && fails > 0 && (
+        <span className="text-kumo-danger"><bdi>
+          {isFa ? `${num(fails)} خطای پیاپی${limit > 1 ? `، هشدار پس از ${num(limit)}` : ''}`
+            : `${fails} failed in a row${limit > 1 ? `, alerts after ${limit}` : ''}`}
+        </bdi></span>
+      )}
+      <span><bdi>{t(ENGINE_SHORT[s.checkType] ?? s.checkType)}</bdi></span>
+      <span title={t('Last check')}><bdi>{timeAgo(s.lastCheckedAt)}</bdi></span>
+    </div>
+  );
+}
+
 export function ServicesSection({ settings, save, reload }: { settings: Settings; save: (patch: Partial<Settings>, message?: string) => Promise<boolean>; reload: () => Promise<void> }) {
   const toast = useToast();
   const [moving, setMoving] = useState(false);
   const [services, setServices] = useState<Service[] | null>(null);
+  const [history, setHistory] = useState<History>();
   const [ssl, setSsl] = useState<Record<string, SslStatus>>({});
   const [editing, setEditing] = useState<Service | null>(null);
   const [open, setOpen] = useState(false);
@@ -517,30 +556,17 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
   useEffect(() => {
     load();
   }, [load]);
+  // Clearing a history or resuming a service changes its bars too, so they follow the list.
+  useEffect(() => {
+    api<History>('/api/uptime?days=1').then(setHistory).catch(() => {});
+  }, [services]);
 
   // Drag a row by its handle. While dragging, the list is shown as it will be after the drop.
   const [drag, setDrag] = useState<{ id: string; group: string } | null>(null);
   const [target, setTarget] = useState<{ group: string; index: number } | null>(null);
 
-  // Rows glide to their new place when the order changes (FLIP): remember each row's offset, then animate from the old one.
   const listRef = useRef<HTMLDivElement>(null);
-  const rowTops = useRef(new Map<string, number>());
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const base = list.getBoundingClientRect().top;
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const next = new Map<string, number>();
-    list.querySelectorAll<HTMLElement>('tr[data-row]').forEach(el => {
-      const top = el.getBoundingClientRect().top - base;
-      const before = rowTops.current.get(el.dataset.row!);
-      next.set(el.dataset.row!, top);
-      if (!still && before !== undefined && Math.abs(before - top) > 1) {
-        el.animate([{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' });
-      }
-    });
-    rowTops.current = next;
-  }, [services, drag, target]);
+  useGlide(listRef, [services, drag, target]);
 
   const groups = new Map<string, Service[]>();
   const dragged = drag && target ? services?.find(s => s.id === drag.id) : undefined;
@@ -644,9 +670,6 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
         description={t('HTTP, TCP, ping and heartbeat monitors.')}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Select aria-label={t('Check every')} className="w-44" value={String(settings.checkInterval || 1)}
-              items={Object.fromEntries([1, 2, 3, 5, 10].map((m) => [String(m), checkEvery(m)]))}
-              onValueChange={(v) => void save({ checkInterval: Number(v) }, t('Check interval saved'))} />
             <Button icon={<DownloadSimpleIcon />} onClick={() => (location.href = '/api/admin/export/csv')}>
               {t('Export SLA report')}
             </Button>
@@ -656,7 +679,12 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
           </div>
         }
       />
-      {services && services.length > 0 && <RequestBudget services={services} settings={settings} save={save} />}
+      {services && services.length > 0 && (
+        <div className="mb-12 grid gap-5">
+          <div className="h-80 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 sm:p-7"><UptimeWall /></div>
+          <RequestBudget services={services} settings={settings} save={save} />
+        </div>
+      )}
 
       {services === null ? (
         <div className="flex justify-center py-20"><Loader /></div>
@@ -668,129 +696,95 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
           contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('Add service')}</Button>}
         />
       ) : (
-        <div ref={listRef} className="grid min-w-0 grid-cols-1 gap-8">
+        <div ref={listRef} className="grid min-w-0 grid-cols-1 gap-10">
           {[...tables].map(([root, blocks]) => (
-            <section key={root} className="grid min-w-0 grid-cols-1 gap-3">
-              <h2 className="break-words font-medium">
-                {root || t('Ungrouped')} <span className="text-sm font-normal text-kumo-subtle">{num(blocks.reduce((n, b) => n + b.rows.length, 0))}</span>
-              </h2>
-              <LayerCard className="overflow-x-auto p-0" dir="ltr">
-                {/* Fixed widths so the columns line up across every group's table. */}
-                <Table className="w-full min-w-[880px] table-fixed">
-                  <colgroup>
-                    <col />
-                    <col className="w-28" />
-                    <col className="w-28" />
-                    <col className="w-28" />
-                    <col className="w-36" />
-                    <col className="w-80" />
-                  </colgroup>
-                  <Table.Header>
-                    <Table.Row>
-                      <Table.Head>{t('Service')}</Table.Head>
-                      <Table.Head>{t('Engine')}</Table.Head>
-                      <Table.Head>{t('Uptime')}</Table.Head>
-                      <Table.Head className="whitespace-nowrap">{t('Last check')}</Table.Head>
-                      <Table.Head>{t('Status')}</Table.Head>
-                      <Table.Head><span className="sr-only">{t('Actions')}</span></Table.Head>
-                    </Table.Row>
-                  </Table.Header>
-                  <Table.Body>
-                    {blocks.map(({ group, rows }) => (
-                      <Fragment key={group}>
-                        {group !== root && (
-                          <Table.Row>
-                            <Table.Cell colSpan={6} className="bg-kumo-fill">
-                              <span className="font-medium">{paths.get(group)?.slice(1).join(' / ')}</span>
-                              <span className="text-xs font-normal text-kumo-subtle"> {num(rows.length)}</span>
-                            </Table.Cell>
-                          </Table.Row>
-                        )}
-                        {rows.map((s, index) => (
-                          <Table.Row key={s.id} data-row={s.id} draggable={drag?.id === s.id}
-                            className={drag?.id === s.id ? 'bg-kumo-fill [&>td]:opacity-50' : ''}
-                            onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id); }}
-                            onDragEnd={endDrag}
-                            onDragOver={(e) => {
-                              if (!drag) return;
-                              e.preventDefault();
-                              if (s.id === drag.id) return;
-                              const r = e.currentTarget.getBoundingClientRect();
-                              const at = rows.filter(x => x.id !== drag.id).indexOf(s) + (e.clientY > r.top + r.height / 2 ? 1 : 0);
-                              if (target?.group !== group || target.index !== at) setTarget({ group, index: at });
-                            }}
-                            onDrop={(e) => { e.preventDefault(); drop(); }}>
-                            <Table.Cell>
-                              <div className="grid min-w-0 gap-0.5">
-                                <div className="flex min-w-0 items-center gap-2">
-                                  <span role="button" tabIndex={-1} aria-label={`${t('Drag to reorder')} ${s.name}`} title={t('Drag to reorder')}
-                                    className={`-ms-1 grid size-7 shrink-0 place-items-center rounded-md text-kumo-subtle hover:bg-kumo-fill ${moving ? 'cursor-wait' : 'cursor-grab active:cursor-grabbing'}`}
-                                    onPointerDown={() => !moving && setDrag({ id: s.id, group })}
-                                    onPointerUp={() => setDrag(d => d?.id === s.id && !target ? null : d)}>
-                                    <DotsSixVerticalIcon size={20} weight="bold" />
-                                  </span>
-                                  <Text bold truncate>{s.name}</Text>
-                                </div>
-                              </div>
-                            </Table.Cell>
-                            <Table.Cell>
-                              <Text size="sm">{t(ENGINE_SHORT[s.checkType] ?? s.checkType)}</Text>
-                              {s.downSince ? (
-                                <Text variant="error" size="xs">{isFa ? `قطع از ${timeAgo(s.downSince)}` : `Down since ${timeAgo(s.downSince)}`}</Text>
-                              ) : (s.consecutiveFails ?? 0) > 0 && (
-                                <Text variant="error" size="xs">
-                                  {isFa ? `${num(s.consecutiveFails ?? 0)} خطای پیاپی${(s.maxRetries ?? 1) > 1 ? ` · هشدار پس از ${num(s.maxRetries ?? 1)}` : ''}`
-                                    : `${s.consecutiveFails} failed in a row${(s.maxRetries ?? 1) > 1 ? ` · alerts after ${s.maxRetries}` : ''}`}
-                                </Text>
-                              )}
-                            </Table.Cell>
-                            <Table.Cell>{percent(s.uptime ?? 0)}</Table.Cell>
-                            <Table.Cell>{timeAgo(s.lastCheckedAt)}</Table.Cell>
-                            <Table.Cell>{s.paused ? <Text size="sm">{t('Paused')}</Text> : <StatusBadge status={s.lastStatus} />}</Table.Cell>
-                            <Table.Cell>
-                              <div className="flex justify-end gap-0.5">
-                                <Tooltip content={s.paused ? t('Resume monitoring') : t('Pause monitoring')} render={<Button variant="ghost" shape="square" icon={s.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}
-                                  aria-label={`${s.paused ? t('Resume') : t('Pause')} ${s.name}`}
-                                  disabled={toggling} onClick={() => toggleMonitoring(s)} />} />
-                                <Tooltip content={t('Clone service')} render={<Button variant="ghost" shape="square" icon={<CopyIcon size={20} />}
-                                  aria-label={`${t('Clone service')} ${s.name}`} onClick={() => openDialog(null, s)} />} />
-                                <Tooltip content={t('Edit')} render={<Button variant="ghost" shape="square" icon={<PencilSimpleIcon size={20} />}
-                                  aria-label={`${t('Edit')} ${s.name}`} onClick={() => openDialog(s)} />} />
-                                <ConfirmButton variant="ghost" size="base" icon={<BroomIcon size={20} />}
-                                  label={t('Remove monitoring limit errors')}
-                                  title={isFa ? `خطاهای محدودیت پایش ${s.name} حذف شود؟` : `Remove monitoring limit errors for ${s.name}?`}
-                                  description={t('Only Globalping API rate limits and Worker subrequest limit errors will be deleted. Responses from the target are kept. This cannot be undone.')}
-                                  confirmLabel={t('Remove quota errors')} onConfirm={() => clearHistory(s, 'quota')}>
-                                  {t('Remove monitoring limit errors')}
-                                </ConfirmButton>
-                                <ConfirmButton variant="ghost" size="base" icon={<EraserIcon size={20} />}
-                                  label={t('Clear all history')}
-                                  title={isFa ? `کل تاریخچه ${s.name} پاک شود؟` : `Clear all history for ${s.name}?`}
-                                  description={t('Permanently delete all check results and uptime statistics for this service. Monitoring settings are kept.')}
-                                  confirmLabel={t('Delete all checks')} onConfirm={() => clearHistory(s, 'all')}>
-                                  {t('Clear all history')}
-                                </ConfirmButton>
-                                <ConfirmButton
-                                  variant="ghost"
-                                  size="base"
-                                  icon={<TrashIcon size={20} />}
-                                  label={t('Delete')}
-                                  title={confirmDelete(s.name)}
-                                  description={t('Monitoring stops and the service leaves the status page. This cannot be undone.')}
-                                  confirmLabel={t('Delete service')}
-                                  onConfirm={() => remove(s)}
-                                >
-                                  {t('Delete')}
-                                </ConfirmButton>
-                              </div>
-                            </Table.Cell>
-                          </Table.Row>
-                        ))}
-                      </Fragment>
+            /* Service names are usually English, so the list runs left to right in Persian too. */
+            <section key={root} dir="ltr" className="grid min-w-0 grid-cols-1 gap-3">
+              <GroupTitle name={root || t('Ungrouped')} list={blocks.flatMap((b) => b.rows)} />
+              <div className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
+                {blocks.map(({ group, rows }) => (
+                  <div key={group} className="divide-y divide-kumo-line">
+                    {group !== root && (
+                      <div className="flex items-center gap-2 bg-kumo-fill/40 px-5 py-2 text-sm">
+                        <span className="truncate font-medium">{paths.get(group)?.slice(1).join(' / ')}</span>
+                        <span className="text-kumo-subtle">{num(rows.length)}</span>
+                      </div>
+                    )}
+                    {rows.map((s) => (
+                      <div key={s.id} data-row={s.id} draggable={drag?.id === s.id}
+                        className={`mf-row grid items-center gap-x-6 gap-y-3 py-4 pe-3 ps-2 sm:ps-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)_auto] ${drag?.id === s.id ? 'bg-kumo-fill opacity-50' : ''}`}
+                        onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id); }}
+                        onDragEnd={endDrag}
+                        onDragOver={(e) => {
+                          if (!drag) return;
+                          e.preventDefault();
+                          if (s.id === drag.id) return;
+                          const r = e.currentTarget.getBoundingClientRect();
+                          const at = rows.filter(x => x.id !== drag.id).indexOf(s) + (e.clientY > r.top + r.height / 2 ? 1 : 0);
+                          if (target?.group !== group || target.index !== at) setTarget({ group, index: at });
+                        }}
+                        onDrop={(e) => { e.preventDefault(); drop(); }}>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span role="button" tabIndex={-1} aria-label={`${t('Drag to reorder')} ${s.name}`} title={t('Drag to reorder')}
+                            className={`grid size-7 shrink-0 place-items-center rounded-md text-kumo-subtle hover:bg-kumo-fill ${moving ? 'cursor-wait' : 'cursor-grab active:cursor-grabbing'}`}
+                            onPointerDown={() => !moving && setDrag({ id: s.id, group })}
+                            onPointerUp={() => setDrag(d => d?.id === s.id && !target ? null : d)}>
+                            <DotsSixVerticalIcon size={20} weight="bold" />
+                          </span>
+                          <div className="grid min-w-0 gap-1">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span aria-hidden className={`size-2 shrink-0 rounded-full ${(!s.paused && DOT[s.lastStatus ?? 'pending']) || DOT.pending}`} />
+                              <Identity service={s} settings={settings} />
+                              <span className="truncate text-base font-medium">{s.name}</span>
+                            </div>
+                            <ServiceState s={s} />
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4 ps-9 lg:ps-0">
+                          <DayBars rows={history?.rows.filter((r) => r.service === s.id) ?? []} slots={history?.slots}
+                            empty="bg-kumo-line" className="h-8 min-w-0 flex-1 gap-[2px]" />
+                          <span className="w-16 shrink-0 text-end text-sm font-medium tabular-nums" title={t('Uptime, last 24 hours')}>{!history || history.rows.some((r) => r.service === s.id) ? percent(s.uptime ?? 0) : '—'}</span>
+                        </div>
+                        <div className="flex gap-0.5 ps-8 lg:justify-end lg:ps-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle">
+                          <Tooltip content={s.paused ? t('Resume monitoring') : t('Pause monitoring')} render={<Button variant="ghost" shape="square" icon={s.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}
+                            aria-label={`${s.paused ? t('Resume') : t('Pause')} ${s.name}`}
+                            disabled={toggling} onClick={() => toggleMonitoring(s)} />} />
+                          <Tooltip content={t('Clone service')} render={<Button variant="ghost" shape="square" icon={<CopyIcon size={20} />}
+                            aria-label={`${t('Clone service')} ${s.name}`} onClick={() => openDialog(null, s)} />} />
+                          <Tooltip content={t('Edit')} render={<Button variant="ghost" shape="square" icon={<PencilSimpleIcon size={20} />}
+                            aria-label={`${t('Edit')} ${s.name}`} onClick={() => openDialog(s)} />} />
+                          <ConfirmButton variant="ghost" size="base" icon={<BroomIcon size={20} />}
+                            label={t('Remove monitoring limit errors')}
+                            title={isFa ? `خطاهای محدودیت پایش ${s.name} حذف شود؟` : `Remove monitoring limit errors for ${s.name}?`}
+                            description={t('Only Globalping API rate limits and Worker subrequest limit errors will be deleted. Responses from the target are kept. This cannot be undone.')}
+                            confirmLabel={t('Remove quota errors')} onConfirm={() => clearHistory(s, 'quota')}>
+                            {t('Remove monitoring limit errors')}
+                          </ConfirmButton>
+                          <ConfirmButton variant="ghost" size="base" icon={<EraserIcon size={20} />}
+                            label={t('Clear all history')}
+                            title={isFa ? `کل تاریخچه ${s.name} پاک شود؟` : `Clear all history for ${s.name}?`}
+                            description={t('Permanently delete all check results and uptime statistics for this service. Monitoring settings are kept.')}
+                            confirmLabel={t('Delete all checks')} onConfirm={() => clearHistory(s, 'all')}>
+                            {t('Clear all history')}
+                          </ConfirmButton>
+                          <ConfirmButton
+                            variant="ghost"
+                            size="base"
+                            icon={<TrashIcon size={20} />}
+                            label={t('Delete')}
+                            title={confirmDelete(s.name)}
+                            description={t('Monitoring stops and the service leaves the status page. This cannot be undone.')}
+                            confirmLabel={t('Delete service')}
+                            onConfirm={() => remove(s)}
+                          >
+                            {t('Delete')}
+                          </ConfirmButton>
+                        </div>
+                      </div>
                     ))}
-                  </Table.Body>
-                </Table>
-              </LayerCard>
+                  </div>
+                ))}
+              </div>
             </section>
           ))}
         </div>

@@ -131,13 +131,9 @@ export function AdminApp() {
   }, [settings, active]);
 
   useEffect(() => {
-    const icon = settings?.faviconUrl || settings?.brandLogoUrl;
-    if (!icon) return;
-    const link = document.createElement('link');
-    link.rel = 'icon';
-    link.href = icon;
-    document.head.appendChild(link);
-    return () => link.remove();
+    // The server sets the icon of every page; this only shows a new one right after it is saved.
+    const link = document.querySelector<HTMLLinkElement>('link[rel=icon]');
+    if (link && settings) link.href = settings.faviconUrl || settings.brandLogoUrl || '/favicon.ico';
   }, [settings?.faviconUrl, settings?.brandLogoUrl]);
 
   const save = useCallback(
@@ -216,9 +212,12 @@ export function AdminApp() {
           <div className="flex items-center gap-1">
             <LangToggle />
             <ThemeToggle />
-            <Button variant="ghost" size="sm" icon={<SignOutIcon />} onClick={logout} aria-label={t('Sign out')}>
+            <span aria-hidden className="mx-1.5 h-4 w-px bg-kumo-line" />
+            <button type="button" onClick={logout} aria-label={t('Sign out')} title={t('Sign out')}
+              className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-kumo-line px-3 text-sm font-medium transition-colors hover:border-kumo-danger/40 hover:bg-kumo-danger/10 hover:text-kumo-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand max-sm:w-9 max-sm:justify-center max-sm:px-0">
               <span className="max-sm:hidden">{t('Sign out')}</span>
-            </Button>
+              <SignOutIcon size={18} className="shrink-0 rtl:-scale-x-100" />
+            </button>
           </div>
         </header>
         {/* List pages grow with the window (e.g. when the sidebar collapses); forms keep a readable width. */}

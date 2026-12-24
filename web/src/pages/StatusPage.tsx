@@ -37,13 +37,6 @@ export function usePublicSettings() {
     if (/^#[0-9a-f]{6}$/i.test(settings.brandColor) && settings.brandColor.toLowerCase() !== '#6366f1') {
       document.documentElement.style.setProperty('--mf-brand', settings.brandColor);
     }
-    const icon = settings.faviconUrl || settings.brandLogoUrl;
-    if (icon) {
-      const link = document.createElement('link');
-      link.rel = 'icon';
-      link.href = icon;
-      document.head.appendChild(link);
-    }
     if (settings.customCss) {
       const style = document.createElement('style');
       style.textContent = settings.customCss;

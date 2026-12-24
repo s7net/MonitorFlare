@@ -7,7 +7,7 @@ import { formatTime, timeAgo } from './common';
 import { t } from '../i18n';
 
 interface Bucket { service: string; slot: number; total: number; healthy: number }
-interface History { from: number; width: number; slots: number; rows: Bucket[] }
+export interface History { from: number; width: number; slots: number; rows: Bucket[] }
 
 /** The last bars seen, so a refresh draws them at once instead of empty bars filling in. */
 function cachedHistory(days: number): History | undefined {
@@ -161,14 +161,14 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
   </div>;
 }
 
-const DOT: Record<string, string> = {
+export const DOT: Record<string, string> = {
   healthy: 'bg-[#0a9c63]',
   unhealthy: 'bg-[#e5000e]',
   maintenance: 'bg-kumo-info',
   pending: 'bg-kumo-line',
 };
 
-const STATUS_TEXT: Record<string, [string, string]> = {
+export const STATUS_TEXT: Record<string, [string, string]> = {
   healthy: ['Operational', ''],
   unhealthy: ['Down', 'text-kumo-danger'],
   maintenance: ['Maintenance', 'text-kumo-info'],
@@ -189,7 +189,7 @@ function barColor(b?: Bucket) {
 }
 
 
-function groupState(list: Service[]): [string, string] {
+export function groupState(list: Service[]): [string, string] {
   const down = list.filter(s => s.lastStatus === 'unhealthy').length;
   if (down) return [down === list.length ? t('Down') : phrases.down(down), 'text-[#e5000e]'];
   if (list.some(s => s.lastStatus === 'maintenance')) return [t('Maintenance'), 'text-kumo-info'];
@@ -286,6 +286,23 @@ export function OverallUptime({ services, children }: { services: Service[]; chi
 
 const WALL_BARS = 48;
 
+/** One service's last 24 hours as a strip of bars, brighter towards now; bars with failures keep their full color. */
+export function DayBars({ rows, slots = 96, empty, className }: { rows: Bucket[]; slots?: number; empty: string; className: string }) {
+  const cells = new Map<number, Bucket>();
+  for (const r of rows) {
+    const x = Math.floor(r.slot * WALL_BARS / slots);
+    const c = cells.get(x);
+    cells.set(x, c ? { ...c, total: c.total + r.total, healthy: c.healthy + r.healthy } : r);
+  }
+  return <div aria-hidden dir="ltr" className={`flex ${className}`}>
+    {Array.from({ length: WALL_BARS }, (_, x) => {
+      const cell = cells.get(x);
+      return <span key={x} className={`min-w-0 flex-1 rounded-[2px] ${cell ? barColor(cell) : empty}`}
+        style={{ opacity: cell && cell.healthy < cell.total ? 1 : 0.12 + 0.88 * (x / (WALL_BARS - 1)) ** 2 }} />;
+    })}
+  </div>;
+}
+
 /** The sign-in page's picture: the real last 24 hours, one row of tall bars per service, brighter towards now. */
 export function UptimeWall() {
   const [history, setHistory] = useState<History | undefined>(() => cachedHistory(1));
@@ -297,24 +314,12 @@ export function UptimeWall() {
   const known = history?.rows ?? [];
   const total = known.reduce((n, r) => n + r.total, 0);
   const healthy = known.reduce((n, r) => n + r.healthy, 0);
-  const step = (history?.slots ?? 96) / WALL_BARS;
   const rows = [...new Set(known.map(r => r.service))].slice(0, 9);
-  const cells = new Map<string, Bucket>();
-  for (const r of known) {
-    const key = r.service + '|' + Math.floor(r.slot / step);
-    const c = cells.get(key);
-    cells.set(key, c ? { ...c, total: c.total + r.total, healthy: c.healthy + r.healthy } : r);
-  }
   const down = services.filter(s => s.lastStatus === 'unhealthy').length;
   return <div className="flex h-full flex-col gap-8 text-white">
     <div aria-hidden dir="ltr" className="flex min-h-0 flex-1 flex-col gap-2">
-      {(rows.length ? rows : ['', '', '', '', '', '']).map((id, y) => <div key={id || y} className="flex min-h-0 flex-1 gap-1">
-        {Array.from({ length: WALL_BARS }, (_, x) => {
-          const cell = cells.get(id + '|' + x);
-          return <span key={x} className={`min-w-0 flex-1 rounded-[2px] ${cell ? barColor(cell) : 'bg-white/10'}`}
-            style={{ opacity: cell && cell.healthy < cell.total ? 1 : 0.12 + 0.88 * (x / (WALL_BARS - 1)) ** 2 }} />;
-        })}
-      </div>)}
+      {(rows.length ? rows : ['', '', '', '', '', '']).map((id, y) => <DayBars key={id || y} rows={known.filter(r => r.service === id)} slots={history?.slots}
+        empty="bg-white/10" className="min-h-0 flex-1 gap-1" />)}
     </div>
     {services.length > 0 && <div className="flex items-end justify-between gap-6">
       <p className="flex items-center gap-3 text-xl font-medium">

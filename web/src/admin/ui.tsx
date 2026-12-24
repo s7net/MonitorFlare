@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type DependencyList, type ReactNode, type RefObject } from 'react';
 import { t } from '../i18n';
 import { Button, LayerCard, LayerDialog, Text, useKumoToastManager, Tooltip } from '@cloudflare/kumo';
 
@@ -15,6 +15,30 @@ export function useToast() {
     }),
     [],
   );
+}
+
+/**
+ * `[data-row]` elements glide to their new place when the order changes (FLIP): remember each one's
+ * offset, then animate from the old one. A nested row is measured inside its parent row, which moves it along.
+ */
+export function useGlide(listRef: RefObject<HTMLElement>, deps: DependencyList) {
+  const tops = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const next = new Map<string, number>();
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-row]')].map(el =>
+      ({ el, top: el.getBoundingClientRect().top - (el.parentElement?.closest('[data-row]') ?? list).getBoundingClientRect().top }));
+    for (const { el, top } of rows) {
+      const before = tops.current.get(el.dataset.row!);
+      next.set(el.dataset.row!, top);
+      if (!still && before !== undefined && Math.abs(before - top) > 1) {
+        el.animate([{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      }
+    }
+    tops.current = next;
+  }, deps);
 }
 
 export function PageHeader({ title, description, action }: { title: string; description?: ReactNode; action?: ReactNode }) {

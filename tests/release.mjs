@@ -508,6 +508,16 @@ try {
   assert.equal((await fetch('/incidents/' + incident.id)).status, 200);
   await json('/incidents/' + incident.id, { method: 'DELETE', headers });
   assert.equal((await fetch('/api/incidents/' + incident.id)).status, 404);
+  // Every page has the same icon: the built-in mark, an uploaded image, or an address. SVG data is never served.
+  for (const page of ['/', '/uptime', '/hidden-panel/login']) assert.ok((await (await fetch(page)).text()).includes('<link rel="icon" href="/favicon.ico" />'));
+  const icon = async (brandLogoUrl) => {
+    await db.prepare("INSERT OR REPLACE INTO settings VALUES ('brand_logo_url', ?)").bind(brandLogoUrl).run();
+    return fetch('/favicon.ico', { redirect: 'manual' });
+  };
+  assert.equal((await icon('data:image/png;base64,iVBORw==')).headers.get('content-type'), 'image/png');
+  assert.equal((await icon('https://example.com/logo.png')).headers.get('location'), 'https://example.com/logo.png');
+  assert.ok((await (await icon('data:image/svg+xml;base64,PHN2Zy8+')).text()).includes('viewBox="0 0 32 32"'));
+  await db.prepare("DELETE FROM settings WHERE key = 'brand_logo_url'").run();
   // Page files are cached for good only under their own build's version.
   const ui = (await (await fetch('/')).text()).match(/app\.css\?v=(\w+)/)[1];
   for (const file of ['app.js', 'app.css']) {

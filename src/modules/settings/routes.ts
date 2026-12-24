@@ -151,14 +151,14 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
   .put('/admin/settings', async ({ env, headers, body, settingsRepo, authService }) => {
     const session = await authService.session(headers.cookie);
     if (!session) return ResponseHelper.error('Unauthorized', 401);
-    if (!settingsAllowed(session.role, body)) return ResponseHelper.error('Your account does not have access to this.', 403);
+    if (!settingsAllowed(session, body)) return ResponseHelper.error('Your account does not have access to this.', 403);
 
     return saveSettings(settingsRepo, body, env);
   })
   .post('/admin/settings', async ({ env, headers, body, settingsRepo, authService }) => {
     const session = await authService.session(headers.cookie);
     if (!session) return ResponseHelper.error('Unauthorized', 401);
-    if (!settingsAllowed(session.role, body)) return ResponseHelper.error('Your account does not have access to this.', 403);
+    if (!settingsAllowed(session, body)) return ResponseHelper.error('Your account does not have access to this.', 403);
 
     return saveSettings(settingsRepo, body, env);
   })

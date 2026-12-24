@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, ClipboardText, Input, InputArea, Select, Switch, Text } from '@cloudflare/kumo';
-import { api, can } from '../api';
+import { api, isOwner } from '../api';
 import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { LogoPicker } from './LogoPicker';
@@ -86,12 +86,12 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" size="sm" onClick={() => setDomain(bareDomain(location.origin))}>{t('Use current domain')}</Button>
-              {can('owner') && <a href="#updates" className="text-sm underline">{t('Worker name and update settings')}</a>}
+              {isOwner && <a href="#updates" className="text-sm underline">{t('Worker name and update settings')}</a>}
             </div>
           </Section>
         </form>
 
-        {can('owner') && <PanelPathSection />}
+        {isOwner && <PanelPathSection />}
 
         <form onSubmit={submit('brand', { brandName: brandName.trim(), brandNameFa: brandNameFa.trim(), brandLogoUrl: brandLogoUrl.trim(), brandColor, faviconUrl: faviconUrl.trim() })}>
           <section className="overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
@@ -149,7 +149,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
           </div>
         </Section>
 
-        {can('owner') && <form onSubmit={submit('code', { customCss, customJs })}>
+        {isOwner && <form onSubmit={submit('code', { customCss, customJs })}>
           <Section
             title={t('Custom code')}
             description={t('Added to every status page view. Use it for extra styles or an analytics snippet.')}

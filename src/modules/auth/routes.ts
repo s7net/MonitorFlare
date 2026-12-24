@@ -8,7 +8,7 @@ import { TOTP } from '@/shared/totp';
 import type { Env } from '@/shared/types';
 
 import { beginLogin, beginRegistration, finishRegistration, listPasskeys, removePasskey, verifySecondStep } from './passkeys';
-import { OWNER, USERNAME_HELP, addAccount, changePassword, cleanUsername, createLink, findAccount, isAccountRole, isAvatar, listAccounts, listAvatars, openLink, recordLogin, removeAccount, removeOAuthLeftovers, saveAvatar, setAccountRole, setPassword } from './accounts';
+import { OWNER, USERNAME_HELP, addAccount, changePassword, cleanLevel, cleanUsername, createLink, findAccount, isAvatar, listAccounts, listAvatars, openLink, recordLogin, removeAccount, removeOAuthLeftovers, saveAvatar, setAccountRole, setPassword } from './accounts';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 import { ResponseHelper } from '@/shared/response';
 import { isStrongPassword } from '@/shared/password-rules';
@@ -115,7 +115,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
       ownerAvatar: avatars.get(OWNER),
       accounts: (await listAccounts(env.DB)).map((a) => ({
         avatar: avatars.get(a.id),
-        id: a.id, username: a.username, role: a.role, lastLoginAt: a.lastLoginAt, hasPassword: Boolean(a.passwordHash),
+        id: a.id, username: a.username, role: a.role, access: a.role === 'custom' ? a.access : undefined, lastLoginAt: a.lastLoginAt, hasPassword: Boolean(a.passwordHash),
         linkExpiresAt: a.link && a.link.expiresAt > Date.now() ? a.link.expiresAt : undefined,
       })),
     };
@@ -123,7 +123,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
 
   .post('/admin/accounts', async ({ headers, body, authService, env }) => {
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
-    const input = (body || {}) as { password?: string; username?: string; role?: string };
+    const input = (body || {}) as { password?: string; username?: string; role?: string; access?: unknown };
     if (!input.password || !(await authService.verifyPassword(input.password))) return ResponseHelper.error('Current password is incorrect.', 403);
     const added = await addAccount(env.DB, authService.adminUsername, input);
     if ('error' in added) return ResponseHelper.error(added.error, 400);
@@ -141,10 +141,11 @@ export const authRoutes = new Elysia({ prefix: '/api' })
 
   .put('/admin/accounts/:id', async ({ headers, params, body, authService, env }) => {
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
-    const { password, role } = (body || {}) as { password?: string; role?: string };
+    const { password, ...input } = (body || {}) as { password?: string; role?: string; access?: unknown };
     if (!password || !(await authService.verifyPassword(password))) return ResponseHelper.error('Current password is incorrect.', 403);
-    if (!isAccountRole(role)) return ResponseHelper.error('Choose an access level.', 400);
-    return await setAccountRole(env.DB, params.id, role) ? { success: true } : ResponseHelper.error('This account no longer exists.', 404);
+    const level = cleanLevel(input);
+    if ('error' in level) return ResponseHelper.error(level.error, 400);
+    return await setAccountRole(env.DB, params.id, level) ? { success: true } : ResponseHelper.error('This account no longer exists.', 404);
   })
 
   .delete('/admin/accounts/:id', async ({ headers, params, authService, env }) => {

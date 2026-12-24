@@ -1,4 +1,4 @@
-import type { Role } from './service';
+import { cleanAccess, type Access, type Role } from '@/shared/access';
 import { hashPassword } from './password';
 import { getSetting, setSetting } from '@/shared/kv';
 
@@ -8,14 +8,24 @@ const LINK_LIFETIME = 60 * 60_000;
 
 /** The owner signs in with the installation's own password; accounts get one of these. */
 export type AccountRole = Exclude<Role, 'owner'>;
-const ACCOUNT_ROLES: AccountRole[] = ['viewer', 'editor', 'admin'];
-export const isAccountRole = (v: unknown): v is AccountRole => ACCOUNT_ROLES.includes(v as AccountRole);
+const ACCOUNT_ROLES: AccountRole[] = ['viewer', 'editor', 'admin', 'custom'];
+
+/** The level as it is stored, or an error message. */
+export function cleanLevel(input: { role?: unknown; access?: unknown }): { role: AccountRole; access?: Access } | { error: string } {
+  const role = input.role as AccountRole;
+  if (!ACCOUNT_ROLES.includes(role)) return { error: 'Choose an access level.' };
+  if (role !== 'custom') return { role };
+  const access = cleanAccess(input.access);
+  return access ? { role, access } : { error: 'Open at least one section for this account.' };
+}
 
 export interface Account {
   id: string;
   /** Lower case. */
   username: string;
   role: AccountRole;
+  /** The level of each section, for 'custom'. */
+  access?: Access;
   /** Missing until the person opens their link and chooses a password. */
   passwordHash?: string;
   /** In seconds. Sessions from before it are refused, so a new password signs out the old ones. */
@@ -56,12 +66,13 @@ export function cleanUsername(value: unknown): string | undefined {
 }
 
 /** Returns the new account's id, or an error message. */
-export async function addAccount(db: D1Database, owner: string, input: { username?: unknown; role?: unknown }): Promise<{ id: string } | { error: string }> {
+export async function addAccount(db: D1Database, owner: string, input: { username?: unknown; role?: unknown; access?: unknown }): Promise<{ id: string } | { error: string }> {
   const username = cleanUsername(input.username);
-  if (!isAccountRole(input.role)) return { error: 'Choose an access level.' };
+  const level = cleanLevel(input);
+  if ('error' in level) return level;
   if (!username) return { error: USERNAME_HELP };
   if (username === owner.toLowerCase() || await findAccount(db, username)) return { error: 'This username is already taken.' };
-  const account: Account = { id: crypto.randomUUID(), username, role: input.role, createdAt: new Date().toISOString() };
+  const account: Account = { id: crypto.randomUUID(), username, ...level, createdAt: new Date().toISOString() };
   await db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').bind(PREFIX + account.id, JSON.stringify(account)).run();
   return { id: account.id };
 }
@@ -72,7 +83,7 @@ async function patch(db: D1Database, id: string, fields: object): Promise<boolea
   return result.meta.changes > 0;
 }
 
-export const setAccountRole = (db: D1Database, id: string, role: AccountRole) => patch(db, id, { role });
+export const setAccountRole = (db: D1Database, id: string, level: { role: AccountRole; access?: Access }) => patch(db, id, level);
 export const recordLogin = (db: D1Database, id: string) => patch(db, id, { lastLoginAt: new Date().toISOString() });
 
 export async function removeAccount(db: D1Database, id: string): Promise<void> {

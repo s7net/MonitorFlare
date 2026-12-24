@@ -15,7 +15,7 @@ import {
 import { ArrowLeftIcon, BroomIcon, CopyIcon, DotsSixVerticalIcon, EraserIcon, GlobeHemisphereEastIcon, GlobeIcon, HeartbeatIcon, PlugsConnectedIcon, TreeStructureIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from "@phosphor-icons/react";
 import { groupTree } from '../../../src/shared/groups';
 import { CHECK_BUDGET, checkCost, planRounds } from '../../../src/shared/budget';
-import { api, errorMessage, can } from '../api';
+import { api, errorMessage, canEdit } from '../api';
 import type { CheckType, Notification, Service, Settings, SslStatus } from '../types';
 import { timeAgo } from '../components/common';
 import { DayBars, DOT, Identity, STATUS_TEXT, UptimeWall, groupState, spoiler, type History } from '../components/StatusTools';
@@ -143,7 +143,7 @@ function ServiceForm({
   const [integrations, setIntegrations] = useState<Notification[]>([]);
   const [alertTo, setAlertTo] = useState<string[]>(settings.alertTargets?.[(service ?? source)?.id ?? ''] ?? []);
   useEffect(() => {
-    if (can('admin')) api<Notification[]>('/api/notifications').then(setIntegrations).catch(() => {});
+    if (canEdit('notifications')) api<Notification[]>('/api/notifications').then(setIntegrations).catch(() => {});
   }, []);
   const chosen = alertTo.filter((id) => integrations.some((n) => n.id === id));
   const top = useRef<HTMLFormElement>(null);
@@ -309,7 +309,7 @@ function ServiceForm({
                   <Input label={t('Regions')} required={false} dir="ltr" value={form.checkRegions}
                     onChange={(e) => set('checkRegions', e.target.value)} placeholder="EU, US, DE, Asia" />
                 )}
-                {isGlobalping && can('admin') && <GlobalpingToken settings={settings} save={save} />}
+                {isGlobalping && canEdit('appearance') && <GlobalpingToken settings={settings} save={save} />}
               </>
             )}
           </FormRow>
@@ -513,7 +513,7 @@ function GlobalpingNotice({ services, settings, save }: { services: Service[]; s
           {error ? globalpingReason(error) : t('From 22 February 2027 Globalping refuses addresses with a path without a token, and those services would stop being checked.')}
         </p>
       </div>
-      {can('admin') && <div className="max-w-xl"><GlobalpingToken settings={settings} save={save} /></div>}
+      {canEdit('appearance') && <div className="max-w-xl"><GlobalpingToken settings={settings} save={save} /></div>}
     </div>
   );
 }
@@ -813,8 +813,8 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
                         onDrop={(e) => { e.preventDefault(); drop(); }}>
                         <div className="flex min-w-0 items-center gap-2.5">
                           <span role="button" tabIndex={-1} aria-label={`${t('Drag to reorder')} ${s.name}`} title={t('Drag to reorder')}
-                            className={`${can('editor') ? 'grid' : 'hidden'} size-7 shrink-0 place-items-center rounded-md text-kumo-subtle hover:bg-kumo-fill ${moving ? 'cursor-wait' : 'cursor-grab active:cursor-grabbing'}`}
-                            onPointerDown={() => !moving && can('editor') && setDrag({ id: s.id, group })}
+                            className={`${canEdit('services') ? 'grid' : 'hidden'} size-7 shrink-0 place-items-center rounded-md text-kumo-subtle hover:bg-kumo-fill ${moving ? 'cursor-wait' : 'cursor-grab active:cursor-grabbing'}`}
+                            onPointerDown={() => !moving && canEdit('services') && setDrag({ id: s.id, group })}
                             onPointerUp={() => setDrag(d => d?.id === s.id && !target ? null : d)}>
                             <DotsSixVerticalIcon size={20} weight="bold" />
                           </span>
@@ -832,7 +832,7 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
                             empty="bg-kumo-line" className={`h-8 min-w-0 flex-1 gap-[2px] [&>span]:transition-colors [&>span]:duration-500 ${historyDone ? '' : 'animate-pulse motion-reduce:animate-none'}`} />
                           <span className={`w-16 shrink-0 text-end text-sm font-medium ${spoiler(!historyDone)}`} title={t('Uptime, last 24 hours')}>{!history || history.rows.some((r) => r.service === s.id) ? percent(s.uptime ?? 0) : '—'}</span>
                         </div>
-                        <div className={`${can('editor') ? 'flex' : 'hidden'} gap-0.5 ps-8 lg:justify-end lg:ps-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle`}>
+                        <div className={`${canEdit('services') ? 'flex' : 'hidden'} gap-0.5 ps-8 lg:justify-end lg:ps-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle`}>
                           <Tooltip content={s.paused ? t('Resume monitoring') : t('Pause monitoring')} render={<Button variant="ghost" shape="square" icon={s.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}
                             aria-label={`${s.paused ? t('Resume') : t('Pause')} ${s.name}`}
                             disabled={toggling} onClick={() => toggleMonitoring(s)} />} />

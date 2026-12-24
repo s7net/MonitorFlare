@@ -1,4 +1,4 @@
-export type Role = 'viewer' | 'editor' | 'admin' | 'owner';
+import { levelOf, type Access, type Area, type Role } from '../../src/shared/access';
 
 export interface Boot {
   view: 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'password' | 'notfound' | 'forbidden' | 'login' | 'admin';
@@ -7,16 +7,17 @@ export interface Boot {
   serviceId?: string;
   incidentId?: string;
   /** Who is signed in to the panel. */
-  me?: { role: Role; name: string; since?: string; avatar?: string };
+  me?: { role: Role; access?: Access; name: string; since?: string; avatar?: string };
   /** Build that served this page (missing on releases before it was added). */
   build?: string;
 }
 
 export const boot: Boot = (window as any).__MF__ ?? { view: 'status', adminPath: '/manage-x7k9' };
 
-const RANK: Record<Role, number> = { viewer: 1, editor: 2, admin: 3, owner: 4 };
-/** Only decides what the panel shows; the server checks every request itself. */
-export const can = (role: Role) => RANK[boot.me?.role ?? 'owner'] >= RANK[role];
+// These only decide what the panel shows; the server checks every request itself.
+export const isOwner = !boot.me || boot.me.role === 'owner';
+export const canSee = (area: Area) => isOwner || levelOf(boot.me, area) > 0;
+export const canEdit = (area: Area) => isOwner || levelOf(boot.me, area) === 2;
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) {

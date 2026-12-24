@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Banner, Button, Empty, Input, LayerDialog, Loader, Select, Tooltip } from '@cloudflare/kumo';
 import { DotsSixVerticalIcon, FolderPlusIcon, FoldersIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { groupTree } from '../../../src/shared/groups';
-import { api, can, errorMessage } from '../api';
+import { api, canEdit, errorMessage } from '../api';
 import type { Service } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { ConfirmButton, PageHeader, useGlide, useToast } from './ui';
@@ -132,7 +132,7 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
           const next = placed(drag, group, e.clientY > r.top + r.height / 2);
           if (next.join('\n') !== (order ?? saved).join('\n')) setOrder(next);
         }}>
-        <div className="mf-row grid items-center gap-x-6 gap-y-2 py-4 pe-3 ps-2 sm:ps-3 md:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="mf-row grid grid-cols-1 items-center gap-x-6 gap-y-2 py-4 pe-3 ps-2 sm:ps-3 md:grid-cols-[minmax(0,1fr)_auto]">
           <div className="flex min-w-0 items-start gap-2.5" style={{ paddingInlineStart: Math.min(5, depth) * 24 }}>
             <button type="button" disabled={busy} title={t('Drag to reorder')} aria-label={`${t('Drag to reorder, or press the up and down arrow keys')}: ${group}`}
               className="grid size-7 shrink-0 cursor-grab place-items-center rounded-md text-kumo-subtle hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-kumo-brand active:cursor-grabbing disabled:cursor-wait"
@@ -147,24 +147,25 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
               }}>
               <DotsSixVerticalIcon size={20} weight="bold" />
             </button>
-            <div className="grid min-w-0 gap-1.5">
+            <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 pt-0.5">
                 <bdi className={`break-words font-medium ${depth ? 'text-[15px]' : 'text-lg'}`}>{group}</bdi>
                 <bdi className={`text-[13px] ${tone || 'text-kumo-subtle'}`}>{everything(group).length ? label : t('Empty, hidden on the status page')}</bdi>
               </div>
               {own.length > 0 && (
-                <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-kumo-subtle">
+                // As many equal columns as fit, so a long list stays aligned on every screen.
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(8.5rem,100%),1fr))] gap-x-4 gap-y-1.5 text-[13px] text-kumo-subtle">
                   {own.map(s => (
                     <li key={s.id} className="flex min-w-0 items-center gap-1.5">
                       <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${(!s.paused && DOT[s.lastStatus ?? 'pending']) || DOT.pending}`} />
-                      <bdi className="truncate">{s.name}</bdi>
+                      <bdi className="truncate" title={s.name}>{s.name}</bdi>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
           </div>
-          <div className={`${can('editor') ? 'flex' : 'hidden'} gap-0.5 ps-8 md:ps-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle`}>
+          <div className={`${canEdit('groups') ? 'flex' : 'hidden'} gap-0.5 ps-8 md:ps-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle`}>
             <Tooltip content={t('Add subgroup')} render={<Button variant="ghost" shape="square" icon={<FolderPlusIcon size={20} />} disabled={busy}
               aria-label={`${t('Add subgroup')}: ${group}`} onClick={() => setEditing({ parent: group })} />} />
             <Tooltip content={t('Edit')} render={<Button variant="ghost" shape="square" icon={<PencilSimpleIcon size={20} />} disabled={busy}

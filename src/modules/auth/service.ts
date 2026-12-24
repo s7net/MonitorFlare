@@ -1,9 +1,16 @@
 import type { Env } from '@/shared/types';
 import { matchesHash } from './password';
 import { getAccount } from './accounts';
+import type { Access, Role } from '@/shared/access';
 
-export type Role = 'viewer' | 'editor' | 'admin' | 'owner';
-export interface Session { role: Role; name: string; since?: string; avatar?: string }
+export interface Session {
+  role: Role;
+  /** Only for 'custom'. */
+  access?: Access;
+  name: string;
+  since?: string;
+  avatar?: string;
+}
 
 export class AuthService {
   public adminPasswordHash?: string;
@@ -118,7 +125,8 @@ export class AuthService {
     const token = await this.readToken(cookieHeader?.match(/(?:^|;\s*)auth=([^;]+)/)?.[1]);
     if (token?.acc) {
       const account = this.db && await getAccount(this.db, token.acc);
-      return account && (token.iat ?? 0) >= (account.passwordSetAt ?? Infinity) ? { role: account.role, name: account.username, since: account.createdAt } : null;
+      return account && (token.iat ?? 0) >= (account.passwordSetAt ?? Infinity)
+        ? { role: account.role, name: account.username, since: account.createdAt, access: account.role === 'custom' ? account.access : undefined } : null;
     }
     return token?.sub ? { role: 'owner', name: token.sub } : null;
   }

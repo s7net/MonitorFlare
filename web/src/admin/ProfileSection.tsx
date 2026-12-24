@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Popover } from '@cloudflare/kumo';
 import { CameraIcon, CaretDownIcon, SignOutIcon, UserIcon } from '@phosphor-icons/react';
-import { api, boot, can, errorMessage, type Role } from '../api';
+import { api, boot, canSee, errorMessage, isOwner } from '../api';
 import { timeAgo } from '../components/common';
 import { locale } from '../format';
-import { ROLES, roleName } from './AccountsSection';
+import { AREA_TEXT, LEVEL_NAMES, ROLES, roleName } from './AccountsSection';
+import { AREAS, levelOf, type Role } from '../../../src/shared/access';
 import type { SettingsProps } from './AdminApp';
 import { PasswordSection, SignInSection, UsernameSection } from './SecuritySection';
 import { Avatar, PageHeader, useToast } from './ui';
@@ -119,9 +120,19 @@ export function ProfileSection({ settings, reload }: SettingsProps) {
           <div className="grid content-start gap-2">
             <dt className="text-[13px] text-white/60">{t('Access level')}</dt>
             <dd className="grid gap-3">
-              {/* One bar per level, filled up to this account's. */}
-              <span aria-hidden className="flex max-w-56 gap-1">{LEVELS.map((r, i) => <span key={r} className={`h-1.5 flex-1 rounded-full ${i <= level ? 'bg-[#0a9c63]' : 'bg-white/10'}`} />)}</span>
-              <span className="text-sm leading-6">{t(about)}</span>
+              {me.role === 'custom' ? (
+                <ul className="grid gap-1.5 text-sm">
+                  {AREAS.map((area) => (
+                    <li key={area} className={`flex justify-between gap-4 ${canSee(area) ? '' : 'text-white/40'}`}>
+                      <span>{t(AREA_TEXT[area].name)}</span><span className="text-white/60">{t(LEVEL_NAMES[levelOf(me, area)])}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <>
+                {/* One bar per level, filled up to this account's. */}
+                <span aria-hidden className="flex max-w-56 gap-1">{LEVELS.map((r, i) => <span key={r} className={`h-1.5 flex-1 rounded-full ${i <= level ? 'bg-[#0a9c63]' : 'bg-white/10'}`} />)}</span>
+                <span className="text-sm leading-6">{t(about)}</span>
+              </>}
             </dd>
           </div>
           <div className="grid content-start gap-2">
@@ -134,9 +145,9 @@ export function ProfileSection({ settings, reload }: SettingsProps) {
         </dl>
       </div>
       <div className="mt-6 grid gap-6">
-        {can('owner') && <UsernameSection reload={reload} />}
+        {isOwner && <UsernameSection reload={reload} />}
         <PasswordSection />
-        {can('owner') && <SignInSection settings={settings} reload={reload} />}
+        {isOwner && <SignInSection settings={settings} reload={reload} />}
       </div>
     </>
   );

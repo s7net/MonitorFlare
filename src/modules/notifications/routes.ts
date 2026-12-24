@@ -7,6 +7,7 @@ import { TelegramProvider } from './providers/telegram';
 import { SlackProvider } from './providers/slack';
 import { SettingsRepository } from '../settings/repository';
 import { AuthService } from '../auth/service';
+import { levelOf } from '@/shared/access';
 import type { Notification, Service, Env } from '@/shared/types';
 import { WebPushProvider, brandOf, iconOf, isPushEndpoint, vapidKeys, vapidSubject } from './providers/webpush';
 import { ensureStorage } from '@/shared/database/storage';
@@ -27,7 +28,7 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
     return { notificationService: service, notificationRepository: repository };
   })
 
-  // Every notification route is admin-only: configs hold bot tokens and webhook secrets.
+  // Visitors get none of these: configs hold bot tokens and webhook secrets.
   .onBeforeHandle(async ({ headers, store }) => {
     const isAdmin = await new AuthService(store as unknown as Env).verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
@@ -67,9 +68,12 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
-  .get('/notifications', async ({ notificationRepository }) => {
+  .get('/notifications', async ({ headers, store, notificationRepository }) => {
     try {
-      return (await notificationRepository.getAllNotifications()).map(withoutToken);
+      const list = await notificationRepository.getAllNotifications();
+      const mayChange = levelOf(await new AuthService(store as unknown as Env).session(headers.cookie), 'notifications') === 2;
+      // Webhook addresses and push keys let their holder send messages, so someone who only looks does not get them.
+      return list.map(mayChange ? withoutToken : (n) => ({ ...n, config: { chatId: n.config?.chatId, label: n.config?.label } }));
     } catch (error) {
       console.error('[Notifications] Get all error:', error);
       return ResponseHelper.error(

@@ -16,7 +16,8 @@ import {
   UsersThreeIcon,
   WrenchIcon,
 } from '@phosphor-icons/react';
-import { api, boot, can, errorMessage, type Role } from '../api';
+import { api, boot, canEdit, canSee, errorMessage, isOwner } from '../api';
+import type { Area } from '../../../src/shared/access';
 import type { Settings } from '../types';
 import { LangToggle, ThemeToggle, cachedBrand, rememberBrand } from '../components/common';
 import { BackLink, ErrorMessage } from '../pages/ErrorPage';
@@ -47,33 +48,35 @@ type SectionDef = {
   label: string;
   icon: ComponentType<{ className?: string }>;
   group: string;
-  /** The lowest role that sees it. */
-  min?: Role;
+  /** Whose access level decides about it. Without one it is open to everyone, or to the owner alone. */
+  area?: Area;
+  owner?: boolean;
   render: (p: SettingsProps) => JSX.Element;
 };
 
 const ALL_SECTIONS: SectionDef[] = [
-  { id: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: (p) => <ServicesSection settings={p.settings} save={p.save} reload={p.reload} /> },
-  { id: 'groups', label: 'Groups', icon: FoldersIcon, group: 'Monitoring', render: (p) => <GroupsSection {...p} /> },
-  { id: 'incidents', label: 'Announcements', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
-  { id: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
-  { id: 'tester', min: 'editor', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
-  { id: 'notifications', min: 'admin', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
-  { id: 'templates', min: 'admin', label: t('Alert templates'), icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
+  { id: 'services', area: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: (p) => <ServicesSection settings={p.settings} save={p.save} reload={p.reload} /> },
+  { id: 'groups', area: 'groups', label: 'Groups', icon: FoldersIcon, group: 'Monitoring', render: (p) => <GroupsSection {...p} /> },
+  { id: 'incidents', area: 'incidents', label: 'Announcements', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
+  { id: 'maintenance', area: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
+  { id: 'tester', area: 'services', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
+  { id: 'notifications', area: 'notifications', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
+  { id: 'templates', area: 'templates', label: t('Alert templates'), icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
   { id: 'profile', label: 'Profile', icon: UserIcon, group: 'Management', render: (p) => <ProfileSection {...p} /> },
-  { id: 'appearance', min: 'admin', label: 'Settings', icon: GearSixIcon, group: 'Management', render: (p) => <AppearanceSection {...p} /> },
-  { id: 'accounts', min: 'owner', label: 'Admins', icon: UsersThreeIcon, group: 'Management', render: () => <AccountsSection /> },
-  { id: 'backup', min: 'owner', label: t('Backup and restore'), icon: DatabaseIcon, group: 'Management', render: (p) => <BackupSection {...p} /> },
-  { id: 'updates', min: 'owner', label: 'Updates', icon: CloudArrowDownIcon, group: 'Management', render: (p) => <UpdatesSection {...p} /> },
+  { id: 'appearance', area: 'appearance', label: 'Settings', icon: GearSixIcon, group: 'Management', render: (p) => <AppearanceSection {...p} /> },
+  { id: 'accounts', owner: true, label: 'Admins', icon: UsersThreeIcon, group: 'Management', render: () => <AccountsSection /> },
+  { id: 'backup', owner: true, label: t('Backup and restore'), icon: DatabaseIcon, group: 'Management', render: (p) => <BackupSection {...p} /> },
+  { id: 'updates', owner: true, label: 'Updates', icon: CloudArrowDownIcon, group: 'Management', render: (p) => <UpdatesSection {...p} /> },
 ];
-const SECTIONS = ALL_SECTIONS.filter((s) => can(s.min ?? 'viewer'));
+// The tester only runs checks, so it needs more than looking.
+const SECTIONS = ALL_SECTIONS.filter((s) => (s.id === 'tester' ? canEdit('services') : s.area ? canSee(s.area) : isOwner || !s.owner));
 /** Shown for a section above the signed-in account's level. */
-const FORBIDDEN: SectionDef = { id: 'forbidden', label: 'No access', icon: ShieldCheckIcon, group: 'Management', render: () => <ErrorMessage code={403}><BackLink href="#services">{t('Back to services')}</BackLink></ErrorMessage> };
+const FORBIDDEN: SectionDef = { id: 'forbidden', label: 'No access', icon: ShieldCheckIcon, group: 'Management', render: () => <ErrorMessage code={403}><BackLink href={`#${SECTIONS[0].id}`}>{t('Back to the panel')}</BackLink></ErrorMessage> };
 
 // 'Monitoring' is also an announcement stage («زیر نظر»); the nav group means «پایش».
 const navGroup = (group: string) => (isFa && group === 'Monitoring' ? 'پایش' : t(group));
 const WIDE = new Set(['services', 'groups', 'incidents', 'maintenance', 'tester', 'notifications']);
-const sectionFromHash = () => ALL_SECTIONS.find((s) => `#${s.id}` === location.hash)?.id ?? 'services';
+const sectionFromHash = () => ALL_SECTIONS.find((s) => `#${s.id}` === location.hash)?.id ?? SECTIONS[0].id;
 
 let audio: AudioContext | undefined;
 // Browsers only allow sound after a click on the page, so the context is unlocked on the first one.
@@ -168,6 +171,7 @@ export function AdminApp() {
   if (settings) rememberBrand(settings);
   const brand = settings ?? cachedBrand();
   const current = SECTIONS.find((s) => s.id === active) ?? FORBIDDEN;
+  const readOnly = Boolean(current.area && !canEdit(current.area));
   const groups = [...new Set(SECTIONS.map((s) => s.group))];
 
   return (
@@ -228,11 +232,10 @@ export function AdminApp() {
         </header>
         {/* List pages grow with the window (e.g. when the sidebar collapses); forms keep a readable width. */}
         <main className={`mx-auto w-full flex-1 px-4 py-8 md:px-8 md:py-10 ${WIDE.has(current.id) ? 'max-w-[1536px]' : 'max-w-4xl'}`}>
-          {settings && !can('editor') && current !== FORBIDDEN && current.id !== 'profile' && <Banner className="mb-6" size="sm" description={t('You can look around, but your access level does not allow changes.')} />}
+          {settings && readOnly && <Banner className="mb-6" size="sm" description={t('You can look at this section, but your access level does not allow changes.')} />}
           {settings ? (
             // A disabled fieldset turns off every button and field inside it; the server refuses the change as well.
-            // One's own profile is everyone's to change.
-            <fieldset disabled={!can('editor') && current.id !== 'profile'} className="contents">{current.render({ settings, save, reload, update })}</fieldset>
+            <fieldset disabled={readOnly} className="contents">{current.render({ settings, save, reload, update })}</fieldset>
           ) : (
             <div className="flex justify-center py-20"><Loader /></div>
           )}

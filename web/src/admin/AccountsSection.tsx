@@ -1,37 +1,77 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Banner, Button, Input, Loader, Tooltip } from '@cloudflare/kumo';
 import { PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
-import { api, errorMessage, type Role } from '../api';
+import { api, errorMessage } from '../api';
+import { AREAS, PRESETS, type Access, type Area, type Level, type Role } from '../../../src/shared/access';
 import { timeAgo } from '../components/common';
 import { Avatar, ConfirmButton, CurrentPassword, NOT_A_LOGIN, PageHeader, Section, useToast } from './ui';
 import { confirmDelete, t } from '../i18n';
 
-interface Account { id: string; username: string; role: Role; avatar?: string; lastLoginAt?: string; hasPassword: boolean; linkExpiresAt?: number }
+interface Account { id: string; username: string; role: Role; access?: Access; avatar?: string; lastLoginAt?: string; hasPassword: boolean; linkExpiresAt?: number }
 interface Data { owner: string; ownerAvatar?: string; accounts: Account[] }
 
 export const ROLES: { id: Role; name: string; can: string }[] = [
   { id: 'viewer', name: 'Viewer', can: 'Sees services, groups, announcements and maintenance. Changes nothing.' },
   { id: 'editor', name: 'Editor', can: 'Also adds and changes services, groups, announcements and maintenance.' },
   { id: 'admin', name: 'Manager', can: 'Also changes notifications, alert templates and branding.' },
+  { id: 'custom', name: 'Custom', can: 'You choose what is open in each section.' },
 ];
+export const AREA_TEXT: Record<Area, { name: string; hint: string }> = {
+  services: { name: 'Services', hint: 'Services, their history, the check interval and test checks' },
+  groups: { name: 'Groups', hint: 'Names, order and parents of the groups' },
+  incidents: { name: 'Announcements', hint: 'Announcements and their updates' },
+  maintenance: { name: 'Maintenance', hint: 'Planned maintenance windows' },
+  notifications: { name: 'Notifications', hint: 'Telegram, Slack and the other places alerts go' },
+  templates: { name: 'Alert templates', hint: 'Alert texts, confirmation and reminders' },
+  appearance: { name: 'Settings', hint: 'Domain, name, logo, colors and the Globalping token' },
+};
+export const LEVEL_NAMES = ['No access', 'View only', 'Can edit'];
 export const roleName = (role: Role) => t(role === 'owner' ? 'Owner' : ROLES.find((r) => r.id === role)!.name);
 
-function RolePicker({ value, onChange }: { value: Role; onChange: (role: Role) => void }) {
+/** One row per section, each with its three levels side by side. */
+function AccessTable({ value, onChange }: { value: Access; onChange: (access: Access) => void }) {
   return (
-    <fieldset>
-      <legend className="mb-2 text-sm font-medium">{t('Access level')}</legend>
-      <div className="grid gap-2">
-        {ROLES.map((r) => (
-          <label key={r.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-kumo-line px-3.5 py-3 transition-colors hover:bg-kumo-fill/50 has-checked:border-kumo-brand has-checked:bg-kumo-fill/50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-kumo-brand">
-            <input type="radio" name="role" className="mt-1 accent-current" checked={value === r.id} onChange={() => onChange(r.id)} />
-            <span className="grid gap-0.5">
-              <span className="text-sm font-medium">{t(r.name)}</span>
-              <span className="text-[13px] text-kumo-subtle">{t(r.can)}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <div className="divide-y divide-kumo-line rounded-lg border border-kumo-line">
+      {AREAS.map((area) => (
+        <div key={area} role="radiogroup" aria-label={t(AREA_TEXT[area].name)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-3.5 py-3">
+          <div className="grid min-w-44 flex-1 gap-0.5">
+            <span className="text-sm font-medium">{t(AREA_TEXT[area].name)}</span>
+            <span className="text-[13px] text-kumo-subtle">{t(AREA_TEXT[area].hint)}</span>
+          </div>
+          <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-kumo-fill p-0.5 max-sm:w-full">
+            {LEVEL_NAMES.map((name, level) => (
+              <label key={name} className="relative cursor-pointer rounded-md px-3 py-1.5 text-center text-[13px] whitespace-nowrap text-kumo-subtle transition-colors hover:text-kumo-default has-checked:bg-kumo-contrast has-checked:font-medium has-checked:text-kumo-inverse has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-kumo-brand">
+                <input type="radio" name={`access-${area}`} className="sr-only" checked={value[area] === level} onChange={() => onChange({ ...value, [area]: level as Level })} />
+                {t(name)}
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RolePicker({ role, access, onChange }: { role: Role; access: Access; onChange: (role: Role, access: Access) => void }) {
+  return (
+    <div className="grid gap-4">
+      <fieldset>
+        <legend className="mb-2 text-sm font-medium">{t('Access level')}</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {ROLES.map((r) => (
+            <label key={r.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-kumo-line px-3.5 py-3 transition-colors hover:bg-kumo-fill/50 has-checked:border-kumo-brand has-checked:bg-kumo-fill/50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-kumo-brand">
+              {/* Custom starts from the level chosen before it, so only the differences are left to set. */}
+              <input type="radio" name="role" className="mt-1 accent-current" checked={role === r.id} onChange={() => onChange(r.id, PRESETS[r.id as keyof typeof PRESETS] ?? access)} />
+              <span className="grid gap-0.5">
+                <span className="text-sm font-medium">{t(r.name)}</span>
+                <span className="text-[13px] text-kumo-subtle">{t(r.can)}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {role === 'custom' && <AccessTable value={access} onChange={(next) => onChange(role, next)} />}
+    </div>
   );
 }
 
@@ -46,6 +86,10 @@ function AccountForm({ task, onClose, onChanged }: { task: Task; onClose: () => 
   const account = task.kind === 'add' ? undefined : task.account;
   const [username, setUsername] = useState(account?.username ?? '');
   const [role, setRole] = useState<Role>(account?.role ?? 'viewer');
+  const saved = account?.access ?? PRESETS[(account?.role ?? 'viewer') as keyof typeof PRESETS] ?? PRESETS.viewer;
+  const [access, setAccess] = useState<Access>(saved);
+  const unchanged = task.kind === 'role' && role === account?.role && AREAS.every((area) => access[area] === (saved[area] ?? 0));
+  const closed = task.kind !== 'link' && role === 'custom' && !AREAS.some((area) => access[area]);
   const [password, setPassword] = useState('');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
@@ -61,9 +105,9 @@ function AccountForm({ task, onClose, onChanged }: { task: Task; onClose: () => 
     setBusy(true);
     setError('');
     try {
-      const { code } = await (task.kind === 'add' ? api<{ code: string }>('/api/admin/accounts', { method: 'POST', json: { password, username, role } })
+      const { code } = await (task.kind === 'add' ? api<{ code: string }>('/api/admin/accounts', { method: 'POST', json: { password, username, role, access } })
         : task.kind === 'link' ? api<{ code: string }>(`/api/admin/accounts/${task.account.id}/link`, { method: 'POST', json: { password } })
-        : api<{ code?: string }>(`/api/admin/accounts/${task.account.id}`, { method: 'PUT', json: { password, role } }));
+        : api<{ code?: string }>(`/api/admin/accounts/${task.account.id}`, { method: 'PUT', json: { password, role, access } }));
       onChanged();
       if (code) return setLink(`${location.origin}/set-password#${code}`);
       toast.success(t('Access level changed'));
@@ -88,7 +132,7 @@ function AccountForm({ task, onClose, onChanged }: { task: Task; onClose: () => 
   const name = <bdi dir="ltr">{username.trim().toLowerCase()}</bdi>;
   const title = link ? t('Send this link') : task.kind === 'add' ? t('Add admin') : task.kind === 'link' ? linkName : t('Access level');
   return (
-    <div ref={heading} tabIndex={-1} className="max-w-2xl outline-none">
+    <div ref={heading} tabIndex={-1} className="max-w-3xl outline-none">
       {link ? (
         <Section title={title} description={<>{t('Send it to')} <strong className="font-medium text-kumo-default">{name}</strong>. {t('They choose their own password with it.')}</>}
           footer={<>
@@ -103,7 +147,7 @@ function AccountForm({ task, onClose, onChanged }: { task: Task; onClose: () => 
           <Section title={title} description={account && name}
             footer={<>
               <Button type="button" disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
-              <Button type="submit" variant="primary" loading={busy} disabled={!password || !username.trim() || (task.kind === 'role' && role === account?.role)}>
+              <Button type="submit" variant="primary" loading={busy} disabled={!password || !username.trim() || unchanged || closed}>
                 {task.kind === 'role' ? t('Save changes') : t('Create link')}
               </Button>
             </>}>
@@ -113,7 +157,8 @@ function AccountForm({ task, onClose, onChanged }: { task: Task; onClose: () => 
                 value={username} onChange={(e) => setUsername(e.target.value)} description={t('They choose the password themselves.')} />
             )}
             {task.kind === 'link' && account!.hasPassword && <p className="text-sm text-kumo-subtle">{t('Their current password keeps working until they choose a new one. Any earlier link stops working now.')}</p>}
-            {task.kind !== 'link' && <RolePicker value={role} onChange={setRole} />}
+            {task.kind !== 'link' && <RolePicker role={role} access={access} onChange={(r, a) => { setRole(r); setAccess(a); }} />}
+            {closed && <p role="status" className="text-[13px] text-kumo-subtle">{t('Open at least one section for this account.')}</p>}
             <CurrentPassword label={t('Your current password')} value={password} onChange={setPassword} />
           </Section>
         </form>

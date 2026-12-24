@@ -159,6 +159,51 @@ try {
       assert.equal(refused, rank.indexOf(role) < rank.indexOf(needed), `${role} ${route}: ${response.status}`);
     }
   }
+  // A custom account gets exactly the sections opened for it, at the level opened, and nothing of the others.
+  const OPEN = {
+    services: [['GET /admin/ssl', 'GET /admin/export/csv'], ['POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check',
+      'PUT /admin/monitoring/:id', 'DELETE /admin/monitoring/:id/history/:scope', 'PUT /admin/service-order', 'PUT /admin/settings', 'POST /admin/settings']],
+    groups: [[], ['PUT /admin/groups']],
+    incidents: [['GET /admin/incidents'], ['POST /incidents', 'PUT /incidents/:id', 'DELETE /incidents/:id', 'POST /incidents/:id/updates', 'PUT /incidents/:id/updates/:updateId']],
+    maintenance: [['GET /admin/maintenance'], ['PUT /admin/maintenance']],
+    notifications: [['GET /notifications'], ['POST /notifications', 'PATCH /notifications/:id', 'DELETE /notifications/:id', 'POST /notifications/:id/test', 'GET /push/key', 'POST /push/subscribe']],
+    templates: [[], ['PUT /admin/settings', 'POST /admin/settings']],
+    appearance: [[], ['PUT /admin/settings', 'POST /admin/settings']],
+  };
+  const FIELD = { services: 'checkInterval', templates: 'confirmDown', appearance: 'brandColor' };
+  for (const bad of [undefined, null, 'x', [], {}, { services: 0 }, { services: 3 }, { services: '2' }, { services: true }, { groups: 1, services: -1 }]) assert.equal((await add({ username: 'custom', role: 'custom', access: bad })).status, 400, JSON.stringify(bad));
+  const custom = 'auth=' + (await ok(await open({ code: (await ok(await add({ username: 'custom', role: 'custom', access: { services: 1, backup: 2 } }))).code, password: 'Common-Pass-46!' }))).token;
+  const customId = (await accounts()).find((a) => a.username === 'custom').id;
+  const setLevel = (json) => call('/api/admin/accounts/' + customId, { cookie: owner, method: 'PUT', json: { password: PASSWORD, ...json } });
+  await db.prepare(`INSERT INTO notifications(id, type, config, enabled, created_at) VALUES ('hook', 'slack', '{"webhookUrl":"https://hooks.example.com/secret-hook"}', 1, unixepoch())`).run();
+  for (const [area, [look, change]] of Object.entries(OPEN)) for (const level of [1, 2]) {
+    await ok(await setLevel({ role: 'custom', access: { [area]: level } }));
+    assert.ok((await (await call(PANEL, { cookie: custom })).text()).includes(`"${area}":${level}`));
+    const opened = [...NEEDS.viewer.filter((r) => /password|avatar|admin\/settings/.test(r)), ...look, ...(level === 2 ? change : [])];
+    await Promise.all(routes.filter((r) => !PUBLIC.has(r)).map(async (route) => {
+      const [method, pattern] = route.split(' ');
+      const response = await call('/api' + pattern.replace(/:\w+/g, 'none'), { cookie: custom, method, json: method === 'GET' ? undefined : {} });
+      const refused = response.status === 403 && (await response.text()).includes(message);
+      assert.equal(refused, !opened.includes(route), `${area} ${level} ${route}: ${response.status}`);
+    }));
+    for (const [owns, field] of Object.entries(FIELD)) {
+      const { status } = await call('/api/admin/settings', { cookie: custom, method: 'PUT', json: { [field]: field === 'checkInterval' ? 2 : field === 'confirmDown' ? false : '#112233' } });
+      assert.equal(status, owns === area && level === 2 ? 200 : 403, `${area} ${level} ${field}`);
+    }
+    const seen = await (await call('/api/services', { cookie: custom })).text();
+    assert.equal(/secret-(header|token)/.test(seen), area === 'services' && level === 2);
+    assert.equal(seen.includes('heartbeatToken'), area === 'services');
+    if (area === 'notifications') assert.equal((await (await call('/api/notifications', { cookie: custom })).text()).includes('secret-hook'), level === 2);
+  }
+  for (const field of ['customJs', 'customCss', 'cfApiToken', 'adminPanelPath', 'toString', '__proto__']) {
+    await setLevel({ role: 'custom', access: Object.fromEntries(Object.keys(OPEN).map((a) => [a, 2])) });
+    assert.equal((await mf.dispatchFetch('http://localhost/api/admin/settings', { method: 'PUT', headers: { cookie: custom, 'content-type': 'application/json' }, body: `{"${field}":"x"}` })).status, 403, field);
+  }
+  // Back to a ready-made level: the custom choices no longer count.
+  await ok(await setLevel({ role: 'viewer' }));
+  assert.equal((await call('/api/notifications', { cookie: custom })).status, 403);
+  assert.ok(!('access' in (await accounts()).find((a) => a.username === 'custom')));
+
   // Opened in the browser, a refused address shows the 403 page; it does not name the panel.
   const page = await mf.dispatchFetch('http://localhost/api/admin/backup', { headers: { cookie: viewer, accept: 'text/html,*/*' } });
   assert.equal(page.status, 403);

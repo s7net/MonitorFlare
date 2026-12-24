@@ -7,7 +7,8 @@ import { createDatabase } from '@/shared/database';
 import { MonitoringRepository } from './repository';
 import { MonitoringService } from './service';
 import { HealthRepository } from '../health/repository';
-import { AuthService, type Role } from '../auth/service';
+import { AuthService, type Session } from '../auth/service';
+import { levelOf } from '@/shared/access';
 import { GlobalpingClient } from '../health/globalping';
 import { checkCertificates, listSslStatus } from '../health/ssl';
 import { NotificationRepository } from '../notifications/repository';
@@ -59,12 +60,12 @@ async function checkState(db: D1Database, repo: HealthRepository) {
 }
 
 /** Request headers and heartbeat tokens can hold credentials, so an account that only looks does not get them. */
-const forRole = (s: ServiceRecord, role?: Role) => (role === 'viewer' ? { ...s, headers: null, heartbeatToken: null } : s);
+const forLevel = (s: ServiceRecord, session: Session | null) => (levelOf(session, 'services') < 2 ? { ...s, headers: null, heartbeatToken: null } : s);
 
-/** Which integrations a service alerts, kept in settings by service id. Integrations belong to admins, so only they choose. */
-async function saveAlertTargets(env: Env, session: { role: Role } | null | undefined, id: string, body: unknown) {
+/** Which integrations a service alerts, kept in settings by service id. Only someone who may change integrations chooses them. */
+async function saveAlertTargets(env: Env, session: Session | null, id: string, body: unknown) {
   const { alertTo } = (body ?? {}) as { alertTo?: unknown };
-  if (!Array.isArray(alertTo) || !(session?.role === 'admin' || session?.role === 'owner')) return;
+  if (!Array.isArray(alertTo) || levelOf(session, 'notifications') < 2) return;
   const repo = new SettingsRepository(createDatabase(env.DB));
   const alertTargets = { ...(await repo.readSettings()).alertTargets };
   const next = alertTo.filter((x) => typeof x === 'string').slice(0, 100);
@@ -305,8 +306,8 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
   })
 
   .get('/services', async ({ headers, monitoringService, healthRepository, authService, query, store, groupOrder, groupParents, serviceOrder }) => {
-    const role = (await authService.session(headers.cookie))?.role;
-    const isAdmin = Boolean(role);
+    const session = await authService.session(headers.cookie);
+    const isAdmin = levelOf(session, 'services') > 0;
     const services = (await monitoringService.getAllServices()).filter(s => !s.paused || (isAdmin && !query.summary));
 
     // Keep legacy groups in first-seen order and place ungrouped services last.
@@ -338,7 +339,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     return services.map((s) => {
       const latestCheck = state.latest.get(s.id);
       return {
-        ...(isAdmin ? { ...forRole(s, role), downSince: s.lastStatus === 'unhealthy' ? new Date(downSince(s)) : undefined } : publicService(s)),
+        ...(isAdmin ? { ...forLevel(s, session), downSince: s.lastStatus === 'unhealthy' ? new Date(downSince(s)) : undefined } : publicService(s)),
         lastStatus: s.lastStatus ?? latestCheck?.status ?? null,
         lastCheckedAt: state.lastChecked(s),
         displayUrl: s.showUrl ? s.url : undefined,
@@ -348,14 +349,14 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
   })
 
   .get('/services/:id', async ({ headers, params, monitoringService, authService }) => {
-    const role = (await authService.session(headers.cookie))?.role;
-    const isAdmin = Boolean(role);
+    const session = await authService.session(headers.cookie);
+    const isAdmin = levelOf(session, 'services') > 0;
     try {
       const service = await monitoringService.getServiceById(params.id);
       if (!service || (service.paused && !isAdmin)) {
         return ResponseHelper.error('Service not found', 404);
       }
-      return isAdmin ? forRole(service, role) : publicService(service);
+      return isAdmin ? forLevel(service, session) : publicService(service);
     } catch (error) {
       console.error('[Monitoring] Get by ID error:', error);
       return ResponseHelper.error(
@@ -368,13 +369,13 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
   // Quarter-hours also align with local hour boundaries in half/quarter-hour zones.
   .get('/services/:id/hourly', async ({ headers, params, healthRepository, monitoringService, authService }) => {
     const service = await monitoringService.getServiceById(params.id);
-    if (!service || (service.paused && !(await authService.verifyCookie(headers.cookie)))) return ResponseHelper.error('Service not found', 404);
+    if (!service || (service.paused && !levelOf(await authService.session(headers.cookie), 'services'))) return ResponseHelper.error('Service not found', 404);
     return healthRepository.downtime(params.id, Math.floor(Date.now() / 1000) - 8 * 86400);
   })
 
   .get('/services/:id/checks', async ({ headers, params, healthRepository, monitoringService, authService }) => {
     try {
-      const isAdmin = await authService.verifyCookie(headers.cookie);
+      const isAdmin = levelOf(await authService.session(headers.cookie), 'services') > 0;
       const service = await monitoringService.getServiceById(params.id);
       if (!service || (service.paused && !isAdmin)) return ResponseHelper.error('Service not found', 404);
       // The last 24 hours in quarter-hours, newest first, and the latest failed checks.

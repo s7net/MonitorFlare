@@ -243,6 +243,6 @@ node tests/telegram.mjs
 
 ## مجوز
 
-پروژه با مجوز MIT منتشر شده و کار [s7net](https://github.com/s7net) است.
+پروژه با مجوز MIT منتشر شده است.
 
 </div>

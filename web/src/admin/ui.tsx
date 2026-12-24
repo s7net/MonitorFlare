@@ -96,7 +96,8 @@ export function FormRow({ title, hint, children }: { title: string; hint?: React
 
 /** Someone's picture, or the first letter of their name. `className` sets the size and the letter's colors. */
 export function Avatar({ name, src, className }: { name: string; src?: string; className: string }) {
-  return src ? <img src={src} alt="" className={`shrink-0 rounded-full object-cover ${className}`} />
+  // Without the letter's background, which shows as a thin line around a round picture.
+  return src ? <img src={src} alt="" style={{ background: 'none' }} className={`shrink-0 rounded-full object-cover ${className}`} />
     : <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-medium uppercase ${className}`}>{name[0]}</span>;
 }
 

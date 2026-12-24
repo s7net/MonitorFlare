@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
 🕐 *Time:* \`{{time}}\``,
 
   checkInterval: 1,
+  confirmDown: true,
   workersPlan: 'free',
   autoBackupTelegram: false,
   autoBackupIntervalDays: 1,
@@ -77,6 +78,7 @@ export class SettingsRepository {
         downTemplate: map.get('down_template') ?? DEFAULT_SETTINGS.downTemplate,
         recoveryTemplate: map.get('recovery_template') ?? DEFAULT_SETTINGS.recoveryTemplate,
         checkInterval: parseInt(map.get('check_interval') || '1', 10) || 1,
+        confirmDown: map.get('confirm_down') !== 'false',
         workersPlan: map.get('workers_plan') === 'paid' ? 'paid' : 'free',
         autoBackupTelegram: map.get('auto_backup_telegram') === 'true' || map.get('auto_backup_telegram') === '1',
         autoBackupIntervalDays: parseFloat(map.get('auto_backup_interval_days') || '1'),
@@ -139,6 +141,7 @@ export class SettingsRepository {
       corsProxyUrl: 'cors_proxy_url',
       autoUpdateGithub: 'auto_update_github',
       reminderMinutes: 'reminder_minutes',
+      confirmDown: 'confirm_down',
     };
 
     for (const [prop, val] of Object.entries(newSettings)) {

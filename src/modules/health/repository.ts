@@ -115,15 +115,15 @@ export class HealthRepository {
     return map;
   }
 
-  /** Statement that stores a service's evaluated state. */
-  saveState(id: string, status: string, fails: number, checkedAt?: Date): D1PreparedStatement {
+  /** Statement that stores a service's evaluated state. With `was`, only if the row still holds that state. */
+  saveState(id: string, status: string, fails: number, checkedAt?: Date, was?: { status: string | null; fails: number }): D1PreparedStatement {
     return this.db.prepare(`UPDATE services SET last_status = ?, consecutive_fails = ?,
-      last_checked_at = COALESCE(?, last_checked_at) WHERE id = ?`)
-      .bind(status, fails, checkedAt ? Math.floor(checkedAt.getTime() / 1000) : null, id);
+      last_checked_at = COALESCE(?, last_checked_at) WHERE id = ?${was ? ' AND last_status IS ? AND consecutive_fails = ?' : ''}`)
+      .bind(status, fails, checkedAt ? Math.floor(checkedAt.getTime() / 1000) : null, id, ...(was ? [was.status, was.fails] : []));
   }
 
-  async run(statements: D1PreparedStatement[]): Promise<void> {
-    if (statements.length) await this.db.batch(statements);
+  async run(statements: D1PreparedStatement[]): Promise<D1Result[]> {
+    return statements.length ? this.db.batch(statements) : [];
   }
 
   /** The most recent check of every service: one indexed row each. */

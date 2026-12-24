@@ -291,6 +291,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
     const rank = (s: ServiceRecord) => ranks.get(s.id) ?? ranks.size;
     services.sort((a, b) => groupRank(a) - groupRank(b) || rank(a) - rank(b));
 
+    // The status is the evaluated one, so a failure that is not confirmed yet does not show as an outage.
     if (query.summary === '1') {
       const latest = await healthRepository.latest();
       return services.map(s => {
@@ -299,7 +300,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
           groupPath: tree.paths.get(s.groupName || ''),
           id: s.id, name: s.name, groupName: s.groupName, checkType: s.checkType,
           displayUrl: s.showUrl ? s.url : undefined,
-          lastStatus: s.lastStatus === 'maintenance' ? 'maintenance' : check?.status ?? s.lastStatus,
+          lastStatus: s.lastStatus ?? check?.status ?? null,
           latency: s.checkType !== 'heartbeat' && check?.status === 'healthy' ? check.responseTime : null,
           lastCheckedAt: s.checkType === 'heartbeat' ? s.lastCheckedAt : check?.at ?? s.lastCheckedAt,
         };
@@ -311,7 +312,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
       const latestCheck = state.latest.get(s.id);
       return {
         ...(isAdmin ? { ...s, downSince: s.lastStatus === 'unhealthy' ? new Date(downSince(s)) : undefined } : publicService(s)),
-        lastStatus: s.lastStatus === 'maintenance' ? 'maintenance' : latestCheck ? latestCheck.status : s.lastStatus,
+        lastStatus: s.lastStatus ?? latestCheck?.status ?? null,
         lastCheckedAt: state.lastChecked(s),
         displayUrl: s.showUrl ? s.url : undefined,
         uptime: state.uptime(s.id),

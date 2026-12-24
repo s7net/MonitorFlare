@@ -54,6 +54,7 @@ export class HealthScheduler {
     if (rounds.length > 1) console.log(`[CRON] ${all.length} services in ${rounds.length} rounds (${budget} requests per run)`);
     console.log(`[CRON] Checking ${services.length} service(s)...`);
 
+    const startedAt = Date.now();
     // allSettled: one failing check must not drop the others' batched writes.
     const outcomes = await Promise.allSettled(
       services.map(service =>
@@ -77,9 +78,10 @@ export class HealthScheduler {
 
     // SSL certificate expiry, each twice a day. Only as many as the requests left in this run allow;
     // the rest wait for the next hour.
-    const left = budget - cost(services);
+    let left = budget - cost(services);
     const certs = Math.floor(left / SSL_REQUESTS);
     if (certs > 0 && all.some((s) => s.sslCheck) && (await claimPeriodic(this.env.DB, 'ssl_last_run', HOUR))) {
+      left -= SSL_REQUESTS * Math.min(certs, all.filter((s) => s.sslCheck).length);
       try {
         await checkCertificates(this.env.DB, all, notificationService, settings.baseUrl || '', undefined, certs);
       } catch (err) {
@@ -138,5 +140,8 @@ export class HealthScheduler {
         console.error('[CRON] Error during background auto-update from GitHub:', updateErr);
       }
     }
+
+    // Last, because it waits up to 40 seconds.
+    await healthChecker.confirmDown(settings.baseUrl || '', left, startedAt);
   }
 }

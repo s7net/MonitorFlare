@@ -2,13 +2,22 @@ import { checkTcp } from './tcp';
 import { checkDns } from './dns';
 import type { Service, SystemSettings } from '@/shared/types';
 import { crossed, downSince } from '@/shared/outage';
-import type { CheckBuffer, HealthRepository } from './repository';
+import type { CheckBuffer, CheckResult, HealthRepository } from './repository';
 import type { MonitoringRepository } from '../monitoring/repository';
 import type { NotificationService } from '../notifications/service';
 import { GlobalpingClient } from './globalping';
 import { activeWindowFor, type MaintenanceWindow } from '../maintenance';
+import { checkCost } from '@/shared/budget';
+
+/** With confirmDown on, a failure must repeat this many times, this far apart, before it counts as an outage. */
+const CONFIRMATIONS = 2;
+const CONFIRM_EVERY_MS = 20_000;
+
+interface Suspect { service: Service; stored: number; fails: number; needed: number; result: CheckResult }
 
 export class HealthChecker {
+  private suspects: Suspect[] = [];
+
   constructor(
     private healthRepository: HealthRepository,
     private monitoringRepository: MonitoringRepository,
@@ -38,6 +47,111 @@ export class HealthChecker {
       return;
     }
 
+    const result = await this.probe(service);
+    if (!result) return;
+    const { healthy: isHealthy, responseTime, statusCode, error: errorMsg, region } = result;
+
+    // Retries & Consecutive Failures Evaluation
+    const maxRetries = service.maxRetries || 1;
+    const confirm = this.settings.confirmDown && service.checkType !== 'heartbeat';
+    const needed = maxRetries + (confirm ? CONFIRMATIONS : 0);
+    let consecutiveFails = service.consecutiveFails || 0;
+
+    if (isHealthy) {
+      consecutiveFails = 0;
+    } else if (consecutiveFails < needed) {
+      // Counting stops at the alert threshold, so a long outage does not rewrite the row on every check.
+      consecutiveFails += 1;
+    }
+
+    // Declare system unhealthy ONLY if consecutive failures reach the threshold. With confirmation on,
+    // only confirmDown() does that, so two overlapping runs can never both send the alert.
+    const isEffectivelyUnhealthy = !isHealthy && (service.lastStatus === 'unhealthy' || (!confirm && consecutiveFails >= maxRetries));
+    const currentStatus: 'healthy' | 'unhealthy' = isEffectivelyUnhealthy ? 'unhealthy' : 'healthy';
+
+    // The service row changes only with its state; the time of the last check lives in check_slots.
+    const statements = this.healthRepository.record(service.id, { healthy: isHealthy, responseTime, statusCode, error: errorMsg, region }, new Date(), this.buffer);
+    if (service.lastStatus !== currentStatus || (service.consecutiveFails || 0) !== consecutiveFails) {
+      statements.push(this.healthRepository.saveState(service.id, currentStatus, consecutiveFails,
+        service.checkType === 'heartbeat' ? undefined : new Date(),
+        this.queue && { status: service.lastStatus ?? null, fails: service.consecutiveFails || 0 }));
+    }
+    await this.write(statements);
+    if (confirm && !isHealthy && !isEffectivelyUnhealthy && consecutiveFails >= maxRetries) {
+      this.suspects.push({ service, stored: consecutiveFails, fails: consecutiveFails, needed, result });
+    }
+
+    // Detect status transitions and trigger alerts
+    const previousStatus = service.lastStatus;
+
+    if (currentStatus === 'unhealthy' && previousStatus !== 'unhealthy') {
+      console.log(`[ALERT DOWN] ${service.name} is DOWN after ${consecutiveFails} consecutive failed check(s)!`);
+      await this.notificationService.sendAlert(
+        'down',
+        service,
+        { responseTime, statusCode, error: errorMsg || `Failed ${consecutiveFails} consecutive times`, region },
+        this.settings.downTemplate,
+        baseUrl
+      );
+    } else if (currentStatus === 'unhealthy' && this.settings.reminderMinutes) {
+      const minutesDown = Math.floor(Date.now() / 60_000) - Math.floor(downSince(service) / 60_000);
+      if (crossed(minutesDown, this.step, this.settings.reminderMinutes)) {
+        console.log(`[ALERT REMINDER] ${service.name} still down (${minutesDown} min)`);
+        await this.notificationService.sendAlert(
+          'down',
+          service,
+          { responseTime, statusCode, error: `Still down for ${formatDuration(minutesDown)}. ${errorMsg || ''}`.trim(), region },
+          `🔁 *STILL DOWN* for ${formatDuration(minutesDown)}\n\n${this.settings.downTemplate}`,
+          baseUrl
+        );
+      }
+    } else if (isHealthy && previousStatus === 'unhealthy') {
+      console.log(`[ALERT RECOVERY] ${service.name} has RECOVERED immediately!`);
+      await this.notificationService.sendAlert(
+        'recovery',
+        service,
+        { responseTime, statusCode, region },
+        this.settings.recoveryTemplate,
+        baseUrl
+      );
+    }
+  }
+
+  /**
+   * Rechecks the services that just failed, every 20 seconds, and alerts only for those that fail each
+   * time. Call after the queued writes are stored. `allowance` is how many requests this run has left;
+   * a service that does not fit keeps its count, and the next regular checks confirm it instead.
+   */
+  async confirmDown(baseUrl: string, allowance: number, startedAt: number): Promise<void> {
+    let list = this.suspects.filter((s) => {
+      const cost = checkCost(s.service.checkType) * (s.needed - s.fails);
+      if (cost > allowance) return false;
+      allowance -= cost;
+      return true;
+    });
+    for (let round = 1; list.length; round++) {
+      const down = list.filter((s) => s.fails >= s.needed);
+      // The row must still be as this run left it: not paused, edited, deleted or taken by the next run.
+      const claimed = await this.healthRepository.run(down.map((s) =>
+        this.healthRepository.saveState(s.service.id, 'unhealthy', s.fails, undefined, { status: 'healthy', fails: s.stored })));
+      await Promise.all(down.filter((_, i) => claimed[i].meta.changes).map((s) => {
+        console.log(`[ALERT DOWN] ${s.service.name} is DOWN, confirmed by ${CONFIRMATIONS} more checks`);
+        return this.notificationService.sendAlert('down', s.service, s.result, this.settings.downTemplate, baseUrl);
+      }));
+
+      list = list.filter((s) => s.fails < s.needed);
+      if (!list.length) return;
+      await new Promise((r) => setTimeout(r, Math.max(0, startedAt + round * CONFIRM_EVERY_MS - Date.now())));
+      const checks = await Promise.all(list.map((s) => this.probe(s.service).catch(() => null)));
+      const answered = list.filter((s, i) => checks[i]?.healthy);
+      await this.healthRepository.run(answered.map((s) =>
+        this.healthRepository.saveState(s.service.id, 'healthy', 0, undefined, { status: 'healthy', fails: s.stored })));
+      list = list.flatMap((s, i) => checks[i] && !checks[i].healthy ? [{ ...s, fails: s.fails + 1, result: checks[i] }] : []);
+    }
+  }
+
+  /** One check of the target; null when the check itself could not be made. */
+  private async probe(service: Service): Promise<CheckResult | null> {
     let isHealthy = false;
     let responseTime = 0;
     let statusCode: number | undefined;
@@ -81,7 +195,7 @@ export class HealthChecker {
       );
 
       // Provider throttling is not a measurement of the target.
-      if (gpResult.error?.startsWith('Globalping API error: 429 ')) return;
+      if (gpResult.error?.startsWith('Globalping API error: 429 ')) return null;
       isHealthy = gpResult.isHealthy;
       responseTime = gpResult.responseTime;
       statusCode = gpResult.statusCode || undefined;
@@ -134,66 +248,9 @@ export class HealthChecker {
 
     if (errorMsg?.includes('Too many subrequests by single Worker invocation')) {
       console.warn('[Monitoring] Worker subrequest limit reached, skipped', service.id);
-      return;
+      return null;
     }
-
-    // Retries & Consecutive Failures Evaluation
-    const maxRetries = service.maxRetries || 1;
-    let consecutiveFails = service.consecutiveFails || 0;
-
-    if (isHealthy) {
-      consecutiveFails = 0;
-    } else if (consecutiveFails < maxRetries) {
-      // Counting stops at the alert threshold, so a long outage does not rewrite the row on every check.
-      consecutiveFails += 1;
-    }
-
-    // Declare system unhealthy ONLY if consecutive failures reach maxRetries threshold
-    const isEffectivelyUnhealthy = !isHealthy && consecutiveFails >= maxRetries;
-    const currentStatus: 'healthy' | 'unhealthy' = isEffectivelyUnhealthy ? 'unhealthy' : 'healthy';
-
-    // The service row changes only with its state; the time of the last check lives in check_slots.
-    const statements = this.healthRepository.record(service.id, { healthy: isHealthy, responseTime, statusCode, error: errorMsg, region }, new Date(), this.buffer);
-    if (service.lastStatus !== currentStatus || (service.consecutiveFails || 0) !== consecutiveFails) {
-      statements.push(this.healthRepository.saveState(service.id, currentStatus, consecutiveFails,
-        service.checkType === 'heartbeat' ? undefined : new Date()));
-    }
-    await this.write(statements);
-
-    // Detect status transitions and trigger alerts
-    const previousStatus = service.lastStatus;
-
-    if (currentStatus === 'unhealthy' && previousStatus !== 'unhealthy') {
-      console.log(`[ALERT DOWN] ${service.name} is DOWN after ${consecutiveFails} consecutive failed check(s)!`);
-      await this.notificationService.sendAlert(
-        'down',
-        service,
-        { responseTime, statusCode, error: errorMsg || `Failed ${consecutiveFails} consecutive times`, region },
-        this.settings.downTemplate,
-        baseUrl
-      );
-    } else if (currentStatus === 'unhealthy' && this.settings.reminderMinutes) {
-      const minutesDown = Math.floor(Date.now() / 60_000) - Math.floor(downSince(service) / 60_000);
-      if (crossed(minutesDown, this.step, this.settings.reminderMinutes)) {
-        console.log(`[ALERT REMINDER] ${service.name} still down (${minutesDown} min)`);
-        await this.notificationService.sendAlert(
-          'down',
-          service,
-          { responseTime, statusCode, error: `Still down for ${formatDuration(minutesDown)}. ${errorMsg || ''}`.trim(), region },
-          `🔁 *STILL DOWN* for ${formatDuration(minutesDown)}\n\n${this.settings.downTemplate}`,
-          baseUrl
-        );
-      }
-    } else if (isHealthy && previousStatus === 'unhealthy') {
-      console.log(`[ALERT RECOVERY] ${service.name} has RECOVERED immediately!`);
-      await this.notificationService.sendAlert(
-        'recovery',
-        service,
-        { responseTime, statusCode, region },
-        this.settings.recoveryTemplate,
-        baseUrl
-      );
-    }
+    return { healthy: isHealthy, responseTime, statusCode, error: errorMsg, region };
   }
 }
 

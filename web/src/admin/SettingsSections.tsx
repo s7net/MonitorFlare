@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Button, ClipboardText, Input, InputArea, Select, Text } from '@cloudflare/kumo';
+import { Button, ClipboardText, Input, InputArea, Select, Switch, Text } from '@cloudflare/kumo';
 import { api } from '../api';
 import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
@@ -191,13 +191,14 @@ const PLACEHOLDERS = ['service_name', 'service_url', 'time', 'status_code', 'res
 export function TemplatesSection({ settings, save }: SettingsProps) {
   const [downTemplate, setDown] = useState(settings.downTemplate || '');
   const [recoveryTemplate, setRecovery] = useState(settings.recoveryTemplate || '');
+  const [confirmDown, setConfirm] = useState(settings.confirmDown !== false);
   const [reminderMinutes, setReminder] = useState(String(settings.reminderMinutes || 0));
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    await save({ downTemplate, recoveryTemplate, reminderMinutes: Number(reminderMinutes) }, t('Alert settings saved'));
+    await save({ downTemplate, recoveryTemplate, confirmDown, reminderMinutes: Number(reminderMinutes) }, t('Alert settings saved'));
     setBusy(false);
   };
 
@@ -205,6 +206,12 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
     <>
       <PageHeader title={t('Alert templates')} description={t('The text sent to every notification integration.')} />
       <form onSubmit={submit} className="grid gap-8">
+        <Section
+          title={t('Confirm before alerting')}
+          description={t('When a check fails, check twice more, 20 seconds apart, and alert only if both fail too. A short network problem then sends nothing; a real outage is reported about 40 seconds later.')}
+        >
+          <Switch label={t('Check twice more before a down alert')} checked={confirmDown} onCheckedChange={(v) => setConfirm(Boolean(v))} />
+        </Section>
         <Section
           title={t('Reminders')}
           description={t('Repeat the down alert while a service stays down, so a long outage is not lost in the chat.')}

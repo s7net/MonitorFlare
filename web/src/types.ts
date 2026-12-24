@@ -123,6 +123,7 @@ export interface Settings extends PublicSettings {
   cfWorkerName?: string;
   corsProxyUrl?: string;
   reminderMinutes?: number;
+  confirmDown?: boolean;
   autoUpdateGithub?: boolean;
 }
 

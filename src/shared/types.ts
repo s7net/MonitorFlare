@@ -153,4 +153,6 @@ export interface SystemSettings {
   autoUpdateGithub?: boolean;
   /** Minutes between "still down" reminders; 0 turns them off. */
   reminderMinutes?: number;
+  /** Alert only when two more checks, 20 seconds apart, fail as well. */
+  confirmDown?: boolean;
 }

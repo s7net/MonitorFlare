@@ -68,7 +68,7 @@ function Preview({ cells, stage, title, message, time, children }: {
 }
 
 /** Multi-select for many services: chosen ones as removable chips, the rest in a filterable list. */
-function ServicePicker({ services, value, onChange }: { services: Service[]; value: string[]; onChange: Dispatch<SetStateAction<string[]>> }) {
+export function ServicePicker({ services, value, onChange }: { services: Service[]; value: string[]; onChange: Dispatch<SetStateAction<string[]>> }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);

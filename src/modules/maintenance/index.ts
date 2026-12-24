@@ -7,6 +7,7 @@ import type { Env } from '@/shared/types';
 export interface MaintenanceWindow {
   id: string;
   title: string;
+  /** With the marks of src/shared/rich-text.ts. */
   message: string;
   startAt: string;
   endAt: string;
@@ -41,7 +42,7 @@ export function parseWindows(input: unknown): MaintenanceWindow[] {
     return {
       id: typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 64) : crypto.randomUUID(),
       title,
-      message: String(raw?.message ?? '').slice(0, 2000),
+      message: String(raw?.message ?? '').slice(0, 5000),
       startAt: new Date(start).toISOString(),
       endAt: new Date(end).toISOString(),
       serviceIds: Array.isArray(raw?.serviceIds) ? raw.serviceIds.filter((s: unknown) => typeof s === 'string') : [],

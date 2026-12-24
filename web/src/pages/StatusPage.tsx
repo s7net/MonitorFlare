@@ -6,6 +6,7 @@ import { api, boot, poll } from '../api';
 import { Alerts, Connection, OverallUptime, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
 import { LangToggle, Pager, ThemeToggle, cachedBrand, formatTime, rememberBrand, usePage } from '../components/common';
+import { RichText } from '../components/RichText';
 import { phrases } from '../format';
 import { isFa, t } from '../i18n';
 
@@ -224,7 +225,7 @@ function MaintenanceRow({ window: w }: { window: MaintenanceWindow }) {
         <span dir="auto" className="min-w-0 truncate font-medium">{w.title}</span>
         <span className="shrink-0 text-xs text-kumo-info">{active ? t('Maintenance in progress') : t('Scheduled maintenance')}</span>
       </div>
-      {w.message && <p dir="auto" className="text-sm text-kumo-subtle">{w.message}</p>}
+      {w.message && <RichText text={w.message} className="text-sm leading-6 text-kumo-subtle" />}
       <p className="text-xs text-kumo-subtle">{phrases.range(formatTime(w.startAt), formatTime(w.endAt))}</p>
     </div>
   );

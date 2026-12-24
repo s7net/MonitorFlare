@@ -71,8 +71,8 @@ const TOOL = 'grid size-9 cursor-pointer place-items-center rounded-md text-kumo
  * A small word processor on the browser's own editing, which brings undo, lists and Ctrl+B with it.
  * It owns its text after mounting: give it a new `key` to load another one.
  */
-export function RichEditor({ label, initial, ready, autoFocus, onChange }: {
-  label: string; initial: string; ready?: string; autoFocus?: boolean; onChange: (text: string) => void;
+export function RichEditor({ label, initial, ready, placeholder, optional, autoFocus, onChange }: {
+  label: string; initial: string; ready?: string; placeholder?: string; optional?: boolean; autoFocus?: boolean; onChange: (text: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   // React renders the first text once; what is typed after that belongs to the browser.
@@ -164,8 +164,8 @@ export function RichEditor({ label, initial, ready, autoFocus, onChange }: {
         </div>
       )}
       <div className="relative">
-        {empty && <p aria-hidden className="pointer-events-none absolute inset-x-0 top-0 px-4 py-3.5 text-[15px] leading-7 text-kumo-subtle">{t('Write what happened and what you are doing about it…')}</p>}
-        <div ref={box} role="textbox" aria-multiline aria-label={label} aria-required dir={empty ? undefined : 'auto'} contentEditable suppressContentEditableWarning
+        {empty && <p aria-hidden className="pointer-events-none absolute inset-x-0 top-0 px-4 py-3.5 text-[15px] leading-7 text-kumo-subtle">{placeholder ?? t('Write what happened and what you are doing about it…')}</p>}
+        <div ref={box} role="textbox" aria-multiline aria-label={label} aria-required={!optional} dir={empty ? undefined : 'auto'} contentEditable suppressContentEditableWarning
           className={`max-h-[28rem] min-h-48 overflow-y-auto px-4 py-3.5 text-[15px] leading-7 outline-none ${RICH_TEXT}`}
           onInput={changed}
           onPaste={(e) => { e.preventDefault(); run('insertText', e.clipboardData.getData('text/plain')); }}

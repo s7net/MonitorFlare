@@ -18,7 +18,7 @@ import { CHECK_BUDGET, checkCost, planRounds } from '../../../src/shared/budget'
 import { api, errorMessage, can } from '../api';
 import type { CheckType, Service, Settings, SslStatus } from '../types';
 import { timeAgo } from '../components/common';
-import { DayBars, DOT, Identity, STATUS_TEXT, UptimeWall, groupState, type History } from '../components/StatusTools';
+import { DayBars, DOT, Identity, STATUS_TEXT, UptimeWall, groupState, spoiler, type History } from '../components/StatusTools';
 import { ConfirmButton, PageHeader, useGlide, toInt, useToast } from './ui';
 import { TestResult, type CheckResult } from './TesterSection';
 import { t, tItems, confirmDelete, isFa } from '../i18n';
@@ -680,14 +680,14 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
           </div>
         }
       />
-      {historyDone && services && services.length > 0 && (
+      {services?.length !== 0 && (
         <div className="mb-12 grid gap-5">
           <div className="h-80 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 sm:p-7"><UptimeWall /></div>
-          <RequestBudget services={services} settings={settings} save={save} />
+          {services && <RequestBudget services={services} settings={settings} save={save} />}
         </div>
       )}
 
-      {services === null || !historyDone ? (
+      {services === null ? (
         <div className="flex justify-center py-20"><Loader /></div>
       ) : services.length === 0 ? (
         <Empty
@@ -743,8 +743,8 @@ export function ServicesSection({ settings, save, reload }: { settings: Settings
                         </div>
                         <div className="flex items-center gap-4 ps-9 lg:ps-0">
                           <DayBars rows={history?.rows.filter((r) => r.service === s.id) ?? []} slots={history?.slots}
-                            empty="bg-kumo-line" className="h-8 min-w-0 flex-1 gap-[2px]" />
-                          <span className="w-16 shrink-0 text-end text-sm font-medium" title={t('Uptime, last 24 hours')}>{!history || history.rows.some((r) => r.service === s.id) ? percent(s.uptime ?? 0) : '—'}</span>
+                            empty="bg-kumo-line" className={`h-8 min-w-0 flex-1 gap-[2px] [&>span]:transition-colors [&>span]:duration-500 ${historyDone ? '' : 'animate-pulse motion-reduce:animate-none'}`} />
+                          <span className={`w-16 shrink-0 text-end text-sm font-medium ${spoiler(!historyDone)}`} title={t('Uptime, last 24 hours')}>{!history || history.rows.some((r) => r.service === s.id) ? percent(s.uptime ?? 0) : '—'}</span>
                         </div>
                         <div className={`${can('editor') ? 'flex' : 'hidden'} gap-0.5 ps-8 lg:justify-end lg:ps-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle`}>
                           <Tooltip content={s.paused ? t('Resume monitoring') : t('Pause monitoring')} render={<Button variant="ghost" shape="square" icon={s.paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}

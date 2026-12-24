@@ -1,4 +1,3 @@
-import { Loader } from '@cloudflare/kumo';
 import { useEffect, useRef, useState } from 'react';
 import { BellIcon, BellRingingIcon, CaretDownIcon, RssIcon } from '@phosphor-icons/react';
 import { api, poll } from '../api';
@@ -304,11 +303,15 @@ export function DayBars({ rows, slots = 96, empty, className }: { rows: Bucket[]
   </div>;
 }
 
+const WALL_ROWS = 'mf-wall-rows';
+/** Text that is still loading is blurred like a spoiler and gets sharp in place. */
+export const spoiler = (loading: boolean) => `transition-[filter] duration-500 motion-reduce:transition-none ${loading ? 'select-none blur-[6px]' : ''}`;
+
 /** The sign-in page's picture: the real last 24 hours, one row of tall bars per service, brighter towards now. */
 export function UptimeWall() {
   const [history, setHistory] = useState<History>();
   const [services, setServices] = useState<Service[]>([]);
-  // Drawn once both have arrived: the number of rows and the line below decide how tall the bars are.
+  // Everything is drawn at once when both have arrived; until then grey cells and blurred text hold the same shape.
   const [ready, setReady] = useState(false);
   useEffect(() => {
     void Promise.allSettled([
@@ -316,24 +319,28 @@ export function UptimeWall() {
       api<Service[]>('/api/services?summary=1').then(setServices),
     ]).then(() => setReady(true));
   }, []);
-  if (!ready) return <div className="grid h-full place-items-center text-white/60"><Loader /></div>;
-  const known = history?.rows ?? [];
+  const known = (ready && history?.rows) || [];
   const total = known.reduce((n, r) => n + r.total, 0);
   const healthy = known.reduce((n, r) => n + r.healthy, 0);
   const rows = [...new Set(known.map(r => r.service))].slice(0, 9);
   const down = services.filter(s => s.lastStatus === 'unhealthy').length;
-  return <div className="flex h-full flex-col gap-8 text-white">
-    <div aria-hidden dir="ltr" className="flex min-h-0 flex-1 flex-col gap-2">
-      {(rows.length ? rows : ['', '', '', '', '', '']).map((id, y) => <DayBars key={id || y} rows={known.filter(r => r.service === id)} slots={history?.slots}
-        empty="bg-white/10" className="min-h-0 flex-1 gap-1" />)}
+  // The number of rows last seen here, so the grey cells already have the right height.
+  const [guess] = useState(() => { try { return Math.min(9, Number(localStorage.getItem(WALL_ROWS)) || 6); } catch { return 6; } });
+  useEffect(() => {
+    if (rows.length) try { localStorage.setItem(WALL_ROWS, String(rows.length)); } catch { /* storage blocked */ }
+  }, [rows.length]);
+  return <div className="flex h-full flex-col gap-8 text-white" aria-busy={!ready}>
+    <div aria-hidden dir="ltr" className={`flex min-h-0 flex-1 flex-col gap-2 ${ready ? '' : 'animate-pulse motion-reduce:animate-none'}`}>
+      {Array.from({ length: rows.length || guess }, (_, y) => <DayBars key={y} rows={known.filter(r => r.service === rows[y])} slots={history?.slots}
+        empty={ready ? 'bg-white/10' : 'bg-white/30'} className="min-h-0 flex-1 gap-1 [&>span]:transition-colors [&>span]:duration-500" />)}
     </div>
-    {services.length > 0 && <div className="flex items-end justify-between gap-6">
+    {(!ready || services.length > 0) && <div aria-hidden={!ready} className="flex items-end justify-between gap-6">
       <p className="flex items-center gap-3 text-xl font-medium">
-        <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${down ? 'bg-[#ff4d4f]' : 'bg-[#0a9c63]'}`} />
-        {down ? phrases.servicesDown(down, services.length) : t(services.every(s => s.lastStatus === 'healthy') ? 'All systems operational' : 'Service status')}
+        <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${!ready ? 'bg-white/30' : down ? 'bg-[#ff4d4f]' : 'bg-[#0a9c63]'}`} />
+        <span className={spoiler(!ready)}>{ready && down ? phrases.servicesDown(down, services.length) : t(ready && services.every(s => s.lastStatus === 'healthy') ? 'All systems operational' : 'Service status')}</span>
       </p>
-      {total > 0 && <p className="grid shrink-0 justify-items-end gap-1">
-        <span className="text-xl font-medium">{percent(healthy * 100 / total)}</span>
+      {(!ready || total > 0) && <p className="grid shrink-0 justify-items-end gap-1">
+        <span className={`text-xl font-medium ${spoiler(!ready)}`}>{percent(ready ? healthy * 100 / total : 0)}</span>
         <span className="text-xs text-white/60">{t('Uptime, last 24 hours')}</span>
       </p>}
     </div>}

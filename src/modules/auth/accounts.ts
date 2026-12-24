@@ -96,10 +96,14 @@ export async function openLink(db: D1Database, code: unknown): Promise<Account |
   return account?.link && account.link.expiresAt > Date.now() && account.link.hash === await digest(token) ? account : undefined;
 }
 
+const passwordFields = async (password: string) => ({ passwordHash: await hashPassword(password), passwordSetAt: Math.floor(Date.now() / 1000), link: null });
+
+/** For someone signed in. An open link stops working too. */
+export const changePassword = async (db: D1Database, id: string, password: string) => patch(db, id, await passwordFields(password));
+
 /** Saves the password and uses the link up in one write, so of two people with the link only the first succeeds. */
 export async function setPassword(db: D1Database, account: Account, password: string): Promise<boolean> {
-  const fields = { passwordHash: await hashPassword(password), passwordSetAt: Math.floor(Date.now() / 1000), link: null };
   const result = await db.prepare("UPDATE settings SET value = json_patch(value, ?) WHERE key = ? AND json_extract(value, '$.link.hash') = ? AND json_extract(value, '$.link.expiresAt') > ?")
-    .bind(JSON.stringify(fields), PREFIX + account.id, account.link!.hash, Date.now()).run();
+    .bind(JSON.stringify(await passwordFields(password)), PREFIX + account.id, account.link!.hash, Date.now()).run();
   return result.meta.changes > 0;
 }

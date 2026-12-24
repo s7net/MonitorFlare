@@ -68,7 +68,8 @@ function UsernameSection({ reload }: { reload: () => Promise<void> }) {
   );
 }
 
-function PasswordSection() {
+/** One's own password; the profile page shows it to every account. */
+export function PasswordSection() {
   const toast = useToast();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');

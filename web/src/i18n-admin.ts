@@ -268,4 +268,5 @@ export const FA_ADMIN: Record<string, string> = {
   'Change username': 'تغییر نام کاربری',
   'New username': 'نام کاربری جدید',
   'The new password must be different.': 'رمز جدید باید با رمز فعلی فرق داشته باشد.',
+  'Reset password': 'ریست رمز عبور',
 };

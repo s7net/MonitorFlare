@@ -8,7 +8,7 @@ import { TOTP } from '@/shared/totp';
 import type { Env } from '@/shared/types';
 
 import { beginLogin, beginRegistration, finishRegistration, listPasskeys, removePasskey, verifySecondStep } from './passkeys';
-import { USERNAME_HELP, addAccount, cleanUsername, createLink, findAccount, isAccountRole, listAccounts, openLink, recordLogin, removeAccount, removeOAuthLeftovers, setAccountRole, setPassword } from './accounts';
+import { USERNAME_HELP, addAccount, changePassword, cleanUsername, createLink, findAccount, isAccountRole, listAccounts, openLink, recordLogin, removeAccount, removeOAuthLeftovers, setAccountRole, setPassword } from './accounts';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 import { ResponseHelper } from '@/shared/response';
 import { isStrongPassword } from '@/shared/password-rules';
@@ -188,19 +188,22 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     return { success: true, username };
   })
 
-  // Admin: change password. Needs the current one; signs out other sessions and returns a new token.
+  // One's own password, for the owner and for accounts. Needs the current one; signs out other sessions and returns a new token.
   .post('/admin/password', async ({ env, headers, body, authService, settingsRepository }) => {
-    if (!(await authService.verifyCookie(headers.cookie))) {
-      return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+    const session = await authService.session(headers.cookie).catch(() => null);
+    if (!session) return ResponseHelper.error('Unauthorized', 401);
+    const { currentPassword, newPassword } = (body || {}) as { currentPassword?: unknown; newPassword?: unknown };
+    const account = session.role === 'owner' ? undefined : await findAccount(env.DB, session.name);
+    if (session.role !== 'owner' && !account?.passwordHash) return ResponseHelper.error('This account no longer exists.', 404);
+    const known = typeof currentPassword === 'string' && (account ? await matchesHash(currentPassword, account.passwordHash!) : await authService.verifyPassword(currentPassword));
+    if (!known) return ResponseHelper.error('Current password is incorrect.', 403);
+    if (typeof newPassword !== 'string' || newPassword.length > 200 || !isStrongPassword(newPassword, account?.username ?? authService.adminUsername)) return ResponseHelper.error('This password is too weak.', 400);
+    if (newPassword === currentPassword) return ResponseHelper.error('The new password must be different.', 400);
+
+    if (account) {
+      if (!(await changePassword(env.DB, account.id, newPassword))) return ResponseHelper.error('This account no longer exists.', 404);
+      return { success: true, token: await authService.createAccountToken(account.id) };
     }
-    const { currentPassword = '', newPassword = '' } = (body || {}) as { currentPassword?: string; newPassword?: string };
-    const fail = (error: string, status = 400) =>
-      new Response(JSON.stringify({ success: false, error }), { status, headers: { 'Content-Type': 'application/json' } });
-
-    if (!(await authService.verifyPassword(currentPassword))) return fail('Current password is incorrect.', 403);
-    if (typeof newPassword !== 'string' || newPassword.length > 200 || !isStrongPassword(newPassword, authService.adminUsername)) return fail('This password is too weak.');
-    if (newPassword === currentPassword) return fail('The new password must be different.');
-
     await settingsRepository.updateSettings({ adminPasswordHash: await hashPassword(newPassword) });
     await env.DB.prepare("DELETE FROM settings WHERE key GLOB 'second-step:*'").run();
     await authService.rotateSessionSecret();

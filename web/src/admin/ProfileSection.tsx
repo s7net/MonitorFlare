@@ -2,6 +2,7 @@ import { boot } from '../api';
 import { timeAgo } from '../components/common';
 import { locale } from '../format';
 import { ROLES, roleName } from './AccountsSection';
+import { PasswordSection } from './SecuritySection';
 import { PageHeader } from './ui';
 import { t } from '../i18n';
 
@@ -34,6 +35,7 @@ export function ProfileSection() {
           ))}
         </dl>
       </div>
+      <div className="mt-6"><PasswordSection /></div>
     </>
   );
 }

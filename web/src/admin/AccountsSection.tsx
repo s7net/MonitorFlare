@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Banner, Button, Input, LayerDialog, Loader, Tooltip } from '@cloudflare/kumo';
-import { KeyIcon, LinkIcon, PencilSimpleIcon, PlusIcon, TrashIcon, UserIcon } from '@phosphor-icons/react';
+import { KeyIcon, PencilSimpleIcon, PlusIcon, TrashIcon, UserIcon } from '@phosphor-icons/react';
 import { api, errorMessage, type Role } from '../api';
 import { timeAgo } from '../components/common';
 import { ConfirmButton, CurrentPassword, NOT_A_LOGIN, PageHeader, useToast } from './ui';
@@ -77,12 +77,13 @@ function AccountDialog({ task, onClose, onChanged }: { task: Task; onClose: () =
     }
   }
 
+  const linkName = t(account?.hasPassword ? 'Reset password' : 'New password link');
   const name = <bdi dir="ltr">{username.trim().toLowerCase()}</bdi>;
   return (
     <LayerDialog.Root open onOpenChange={(o) => !o && !busy && onClose()}>
       <LayerDialog.Content>
         <LayerDialog.Title>
-          {link ? t('Send this link') : task.kind === 'add' ? t('Add admin') : <>{t(task.kind === 'link' ? 'New password link' : 'Access level')}: {name}</>}
+          {link ? t('Send this link') : task.kind === 'add' ? t('Add admin') : <>{task.kind === 'link' ? linkName : t('Access level')}: {name}</>}
         </LayerDialog.Title>
         <LayerDialog.Body>
           {link ? (
@@ -98,7 +99,7 @@ function AccountDialog({ task, onClose, onChanged }: { task: Task; onClose: () =
                 <Input required autoFocus dir="ltr" label={t('Username')} {...NOT_A_LOGIN} autoCapitalize="none" spellCheck={false} maxLength={32} placeholder="sara"
                   value={username} onChange={(e) => setUsername(e.target.value)} description={t('They choose the password themselves.')} />
               )}
-              {task.kind === 'link' && <p className="text-sm text-kumo-subtle">{t('Their current password keeps working until they choose a new one. Any earlier link stops working now.')}</p>}
+              {task.kind === 'link' && account!.hasPassword && <p className="text-sm text-kumo-subtle">{t('Their current password keeps working until they choose a new one. Any earlier link stops working now.')}</p>}
               {task.kind !== 'link' && <RolePicker value={role} onChange={setRole} />}
               <CurrentPassword label={t('Your current password')} value={password} onChange={setPassword} />
             </form>
@@ -153,7 +154,7 @@ export function AccountsSection() {
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-kumo-fill"><KeyIcon size={20} /></span>
               <span className="min-w-0 flex-1 truncate font-medium"><bdi>{data.owner}</bdi></span>
               <span className="text-sm">{roleName('owner')}</span>
-              <span className="w-28 max-sm:hidden" />
+              <span className="w-52 max-sm:hidden" />
             </li>
             {data.accounts.map((a) => (
               <li key={a.id} className="mf-row flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
@@ -163,9 +164,9 @@ export function AccountsSection() {
                   <span className="text-[13px] text-kumo-subtle"><bdi>{accountState(a)}</bdi></span>
                 </div>
                 <span className="text-sm">{roleName(a.role)}</span>
-                <div className="flex gap-0.5 max-sm:w-full max-sm:ps-13 sm:w-28 sm:justify-end [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle">
-                  <Tooltip content={t('New password link')} render={<Button variant="ghost" shape="square" icon={<LinkIcon size={20} />}
-                    aria-label={`${t('New password link')}: ${a.username}`} onClick={() => setTask({ kind: 'link', account: a })} />} />
+                <div className="flex gap-0.5 max-sm:w-full max-sm:ps-13 sm:w-52 sm:justify-end [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle">
+                  <Button variant="ghost" aria-label={`${t(a.hasPassword ? 'Reset password' : 'New password link')}: ${a.username}`}
+                    onClick={() => setTask({ kind: 'link', account: a })}>{t(a.hasPassword ? 'Reset password' : 'New password link')}</Button>
                   <Tooltip content={t('Change access level')} render={<Button variant="ghost" shape="square" icon={<PencilSimpleIcon size={20} />}
                     aria-label={`${t('Change access level')}: ${a.username}`} onClick={() => setTask({ kind: 'role', account: a })} />} />
                   <ConfirmButton variant="ghost" size="base" icon={<TrashIcon size={20} />} label={`${t('Delete')} ${a.username}`}

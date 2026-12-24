@@ -114,11 +114,25 @@ try {
   const editor = await create('eddy', 'editor');
   const admin = await create('manager', 'admin');
 
+  // An account changes its own password: the owner's does not count as the current one, an open link dies, and nobody else is signed out.
+  const own = (cookie, currentPassword, newPassword) => call('/api/admin/password', { cookie, method: 'POST', json: { currentPassword, newPassword } });
+  const unused = (await ok(await renew({ password: PASSWORD }))).code;
+  for (const wrong of [PASSWORD, 'Common-Pass-46!', '', null, 5]) assert.equal((await own(viewer, wrong, 'Third-Pass-48!')).status, 403);
+  for (const bad of ['weak', 'My-Mona-Pass-1!', 'Second-Pass-42!', undefined]) assert.equal((await own(viewer, 'Second-Pass-42!', bad)).status, 400);
+  assert.equal((await open({ code: unused })).status, 200);
+  await new Promise((r) => setTimeout(r, 1100));
+  const mine = 'auth=' + (await ok(await own(viewer, 'Second-Pass-42!', 'Third-Pass-48!'))).token;
+  assert.equal((await open({ code: unused })).status, 410);
+  assert.equal((await call('/api/admin/settings', { cookie: viewer })).status, 401);
+  for (const cookie of [mine, editor, owner]) assert.equal((await call('/api/admin/settings', { cookie })).status, 200);
+  assert.deepEqual([(await signIn('mona', 'Second-Pass-42!')).status, (await signIn('mona', 'Third-Pass-48!')).status, (await signIn('admin', PASSWORD)).status], [401, 200, 200]);
+  viewer = mine;
+
   // Every route in the source, for every role. Public ones stay open; the rest need at least the role written here.
   const PUBLIC = new Set(['GET /settings', 'GET /version', 'GET /uptime', 'GET /services', 'GET /services/:id', 'GET /services/:id/hourly', 'GET /services/:id/checks',
     'GET /incidents', 'GET /incidents/history', 'GET /incidents/:id', 'GET /maintenance', 'GET /push/public-key', 'POST /push/visitors', 'DELETE /push/visitors',
     'POST /auth/login', 'POST /auth/verify-2fa', 'POST /auth/set-password', 'GET /auth/verify', 'ALL /heartbeat/:token']);
-  const NEEDS = { viewer: ['GET /admin/settings', 'GET /admin/incidents', 'GET /admin/maintenance', 'GET /admin/ssl', 'GET /admin/export/csv'],
+  const NEEDS = { viewer: ['POST /admin/password', 'GET /admin/settings', 'GET /admin/incidents', 'GET /admin/maintenance', 'GET /admin/ssl', 'GET /admin/export/csv'],
     editor: ['POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check', 'PUT /admin/monitoring/:id',
       'DELETE /admin/monitoring/:id/history/:scope', 'PUT /admin/service-order', 'PUT /admin/groups', 'PUT /admin/maintenance', 'POST /incidents', 'PUT /incidents/:id',
       'DELETE /incidents/:id', 'POST /incidents/:id/updates', 'PUT /incidents/:id/updates/:updateId', 'PUT /admin/settings', 'POST /admin/settings'],
@@ -178,7 +192,7 @@ try {
   await ok(await call('/api/admin/accounts/' + id, { cookie: owner, method: 'DELETE' }));
   assert.equal((await call('/api/notifications', { cookie: viewer })).status, 401);
   assert.equal((await call(PANEL, { cookie: viewer })).headers.get('location'), PANEL + '/login');
-  assert.equal((await signIn('mona', 'Second-Pass-42!')).status, 401);
+  assert.equal((await signIn('mona', 'Third-Pass-48!')).status, 401);
   assert.equal((await open({ code: pending, password: 'Back-Again-45!' })).status, 410);
 
   assert.equal((await call('/api/admin/backup', { cookie: owner })).status, 200);

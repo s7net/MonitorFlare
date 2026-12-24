@@ -423,4 +423,11 @@ export const FA_ADMIN: Record<string, string> = {
   'Staying signed in': 'ماندن در حساب',
   'Every use of the panel starts this time again. Someone who does not use it for this long is signed out. Applies to every admin.': 'با هر بار استفاده از پنل، این زمان از نو شروع می‌شود. هر کس این مدت سراغ پنل نیاید، از حسابش خارج می‌شود. برای همه‌ی ادمین‌ها یکسان است.',
   'Sign out after': 'خروج بعد از',
+  'Table': 'جدول',
+  'Add row': 'ردیف جدید',
+  'Add column': 'ستون جدید',
+  'Delete row': 'حذف ردیف',
+  'Delete column': 'حذف ستون',
+  'Delete table': 'حذف جدول',
+  'Pasted Markdown keeps its format': 'متن مارک‌داون با قالبش چسبانده می‌شود',
 };

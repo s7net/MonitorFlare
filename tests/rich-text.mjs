@@ -13,6 +13,12 @@ assert.deepEqual(one('سرویس*ها*'), [{ text: 'سرویس' }, { text: 'ها
 assert.deepEqual(one('**a*b***'), [{ text: 'a', bold: true }, { text: 'b', bold: true, italic: true }]);
 assert.deepEqual(one('**a***b*'), [{ text: 'a', bold: true }, { text: 'b', italic: true }]);
 assert.deepEqual(parseRichText('x\n- a\n- b\n1. c\n\n-5 degrees').map((b) => b.type), ['line', 'ul', 'ol', 'line', 'line']);
+const [table, after] = parseRichText('| a | **b** |\n|:--|--:|\n| x \\| y | |\n| one |\nend');
+assert.deepEqual(table, { type: 'table', head: [[{ text: 'a' }], [{ text: 'b', bold: true }]], rows: [[[{ text: 'x | y' }], []], [[{ text: 'one' }], []]] });
+assert.equal(after.type, 'line');
+assert.deepEqual(parseRichText('a | b\n--- | ---').map((b) => b.type), ['table']);
+assert.deepEqual(parseRichText('a | b\nc | d\n| - |').map((b) => b.type), ['line', 'line', 'line']);
+assert.equal(plainText('| a | b |\n| --- | --- |\n| 1 | 2 |'), 'a | b\n1 | 2');
 assert.equal(plainText('**x** [y](https://a.com)\n- a\n1. b\n2. c'), 'x y\n• a\n1. b\n2. c');
 // A long line of stars must not stall the page.
 const start = Date.now(); one('**a '.repeat(3000)); assert.ok(Date.now() - start < 1500);

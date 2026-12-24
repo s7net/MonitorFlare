@@ -11,6 +11,7 @@ import { beginLogin, beginRegistration, finishRegistration, listPasskeys, remove
 import { addAccount, createLink, findAccount, isAccountRole, listAccounts, openLink, recordLogin, removeAccount, removeOAuthLeftovers, setAccountRole, setPassword } from './accounts';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 import { ResponseHelper } from '@/shared/response';
+import { isStrongPassword } from '@/shared/password-rules';
 
 export const authRoutes = new Elysia({ prefix: '/api' })
   .derive(async ({ store }) => {
@@ -94,7 +95,7 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     const expired = () => ResponseHelper.error('This link has expired or was already used. Ask the owner for a new one.', 410);
     if (!account) return expired();
     if (password === undefined) return { username: account.username };
-    if (typeof password !== 'string' || password.length < 8 || password.length > 200) return ResponseHelper.error('The password must be at least 8 characters.', 400);
+    if (typeof password !== 'string' || password.length > 200 || !isStrongPassword(password, account.username)) return ResponseHelper.error('This password is too weak.', 400);
     if (!(await setPassword(env.DB, account, password))) return expired();
     return {
       success: true, token: await authService.createAccountToken(account.id),

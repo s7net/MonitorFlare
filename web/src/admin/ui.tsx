@@ -150,8 +150,11 @@ export const toInt = (value: string, fallback: number) => {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 
-/** For fields next to a password that are not the signed-in person's: password managers would put their username there. */
-export const NOT_A_LOGIN = { autoComplete: 'off', 'data-bwignore': 'true', 'data-1p-ignore': 'true', 'data-lpignore': 'true' };
+/**
+ * For fields next to a password that are not the signed-in person's: password managers would put their username there.
+ * Bitwarden ignores its own attribute unless the person turned that on, but never fills a search field.
+ */
+export const NOT_A_LOGIN = { type: 'search', autoComplete: 'off', 'data-bwignore': 'true', 'data-1p-ignore': 'true', 'data-lpignore': 'true' };
 
 /**
  * The signed-in person's own password. A plain password field on purpose: Kumo's SensitiveInput turns into a text field
@@ -159,7 +162,8 @@ export const NOT_A_LOGIN = { autoComplete: 'off', 'data-bwignore': 'true', 'data
  */
 export function CurrentPassword({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
-    <div className="relative">
+    // Kumo's dialogs lack aria-modal, and without it Bitwarden puts its menu outside the dialog, where it cannot be used.
+    <div className="relative" ref={(el) => el?.closest('[role="dialog"]')?.setAttribute('aria-modal', 'true')}>
       <input type="text" name="username" autoComplete="username" readOnly value={boot.me?.name ?? ''} tabIndex={-1} aria-hidden="true" className="sr-only" />
       <Input required type="password" name="password" dir="ltr" autoComplete="current-password" label={label} value={value} onChange={(e) => onChange(e.target.value)} />
     </div>

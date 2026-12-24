@@ -1,6 +1,7 @@
 // Admin accounts, one-time password links and access levels. Run with node tests/accounts.mjs /path/to/wrangler-dry-run/index.js
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { generatePassword, isStrongPassword } from '../src/shared/password-rules.ts';
 import { Miniflare } from 'miniflare';
 
 const PANEL = '/hidden-panel';
@@ -39,6 +40,9 @@ try {
   assert.deepEqual(await accounts(), []);
   assert.equal((await db.prepare("SELECT count(*) AS n FROM settings WHERE key = 'oauth-clients' OR key GLOB 'admin-account:*'").first()).n, 0);
 
+  const made = Array.from({ length: 2000 }, () => generatePassword('mona'));
+  assert.ok(new Set(made).size === 2000 && made.every((p) => p.length === 16 && isStrongPassword(p, 'mona')));
+
   let ip = 0;
   const signIn = (username, password, from = '10.0.0.' + ++ip) => mf.dispatchFetch('http://localhost/api/auth/login', {
     method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': from }, body: JSON.stringify({ username, password }) });
@@ -61,28 +65,28 @@ try {
   for (const guess of ['', 'undefined', PASSWORD]) assert.equal((await signIn('mona', guess)).status, 401);
   // Looking at the link does not use it up; a wrong or short attempt does not either.
   assert.deepEqual(await ok(await open({ code })), { username: 'mona' });
-  for (const bad of [undefined, '', monaId, monaId + '.', monaId + '.' + '0'.repeat(64), 'none.' + token, { a: 1 }]) assert.equal((await open({ code: bad, password: 'mona-password' })).status, 410);
-  for (const bad of ['short', 'x'.repeat(201), 12345678, null]) assert.equal((await open({ code, password: bad })).status, 400);
+  for (const bad of [undefined, '', monaId, monaId + '.', monaId + '.' + '0'.repeat(64), 'none.' + token, { a: 1 }]) assert.equal((await open({ code: bad, password: 'First-Pass-41!' })).status, 410);
+  for (const bad of ['Sh0rt-pw!', 'Aa1!bcdefg' + 'x'.repeat(191), 'no-capitals-1!', 'NO-SMALL-1!', 'No-Digits-Here!', 'NoSymbols123', 'My-MONA-pass-1!', 'Aa1!Aa1!Aa1!', 12345678, null]) assert.equal((await open({ code, password: bad })).status, 400);
   // Two people at once: exactly one gets in. After that the link is dead.
-  const race = await Promise.all([open({ code, password: 'mona-password' }), open({ code, password: 'mona-password' })]);
+  const race = await Promise.all([open({ code, password: 'First-Pass-41!' }), open({ code, password: 'First-Pass-41!' })]);
   assert.deepEqual(race.map((r) => r.status).sort(), [200, 410]);
   const first = await race.find((r) => r.status === 200).json();
   assert.equal(first.adminPath, PANEL);
   assert.equal((await open({ code })).status, 410);
-  assert.equal((await open({ code, password: 'other-password' })).status, 410);
+  assert.equal((await open({ code, password: 'Other-Pass-43!' })).status, 410);
 
   // Signing in: any capitals in the name, never with the owner's password or the other way round.
   assert.equal((await signIn('mona', PASSWORD)).status, 401);
-  assert.equal((await signIn('admin', 'mona-password')).status, 401);
+  assert.equal((await signIn('admin', 'First-Pass-41!')).status, 401);
   assert.equal((await signIn('nobody', PASSWORD)).status, 401);
-  let viewer = 'auth=' + (await ok(await signIn('Mona', 'mona-password'))).token;
+  let viewer = 'auth=' + (await ok(await signIn('Mona', 'First-Pass-41!'))).token;
   assert.match(await (await call(PANEL, { cookie: viewer })).text(), /"me":\{"role":"viewer","name":"mona","since":"\d{4}-[^"]+Z"\}/);
   // The owner's date is the first migration's; without that table the panel still opens.
   assert.match(await (await call(PANEL, { cookie: owner })).text(), /"me":\{"role":"owner","name":"admin"\}/);
   await db.batch([db.prepare('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY, name TEXT, applied_at TIMESTAMP)'), db.prepare("INSERT INTO d1_migrations VALUES (1, 'a', '2026-02-03 04:05:06'), (2, 'b', '2026-05-01 00:00:00')")]);
   assert.match(await (await call(PANEL, { cookie: owner })).text(), /"name":"admin","since":"2026-02-03T04:05:06Z"\}/);
   // Signing in with one's own account does not reset the limit on guessing the owner's password.
-  for (let i = 0; i < 5; i++) { await signIn('admin', 'guess' + i, '10.1.1.1'); if (i < 4) await ok(await signIn('mona', 'mona-password', '10.1.1.1')); }
+  for (let i = 0; i < 5; i++) { await signIn('admin', 'guess' + i, '10.1.1.1'); if (i < 4) await ok(await signIn('mona', 'First-Pass-41!', '10.1.1.1')); }
   assert.equal((await signIn('admin', PASSWORD, '10.1.1.1')).status, 429);
 
   // A new link: needs the password, replaces the link before it, expires after an hour.
@@ -95,18 +99,18 @@ try {
   const { linkExpiresAt } = (await accounts())[0];
   assert.ok(Math.abs(linkExpiresAt - Date.now() - 3_600_000) < 20_000);
   await db.prepare("UPDATE settings SET value = json_set(value, '$.link.expiresAt', ?) WHERE key = ?").bind(Date.now() - 1, 'admin-account:' + monaId).run();
-  assert.equal((await open({ code: newer, password: 'late-password' })).status, 410);
+  assert.equal((await open({ code: newer, password: 'Late-Pass-44!' })).status, 410);
   // The new password signs out the sessions opened with the old one.
   const last = (await ok(await renew({ password: PASSWORD }))).code;
   assert.equal((await call(PANEL, { cookie: viewer })).status, 200);
   await new Promise((r) => setTimeout(r, 1100));
-  const changed = await ok(await open({ code: last, password: 'mona-password-2' }));
+  const changed = await ok(await open({ code: last, password: 'Second-Pass-42!' }));
   assert.equal((await call('/api/admin/settings', { cookie: viewer })).status, 401);
-  assert.equal((await signIn('mona', 'mona-password')).status, 401);
+  assert.equal((await signIn('mona', 'First-Pass-41!')).status, 401);
   viewer = 'auth=' + changed.token;
   assert.equal((await call('/api/admin/settings', { cookie: viewer })).status, 200);
 
-  const create = async (username, role) => 'auth=' + (await ok(await open({ code: (await ok(await add({ username, role }))).code, password: username + '-password' }))).token;
+  const create = async (username, role) => 'auth=' + (await ok(await open({ code: (await ok(await add({ username, role }))).code, password: 'Common-Pass-46!' }))).token;
   const editor = await create('eddy', 'editor');
   const admin = await create('manager', 'admin');
 
@@ -174,8 +178,8 @@ try {
   await ok(await call('/api/admin/accounts/' + id, { cookie: owner, method: 'DELETE' }));
   assert.equal((await call('/api/notifications', { cookie: viewer })).status, 401);
   assert.equal((await call(PANEL, { cookie: viewer })).headers.get('location'), PANEL + '/login');
-  assert.equal((await signIn('mona', 'mona-password-2')).status, 401);
-  assert.equal((await open({ code: pending, password: 'back-again' })).status, 410);
+  assert.equal((await signIn('mona', 'Second-Pass-42!')).status, 401);
+  assert.equal((await open({ code: pending, password: 'Back-Again-45!' })).status, 410);
 
   assert.equal((await call('/api/admin/backup', { cookie: owner })).status, 200);
   console.log('Account checks passed,', routes.length, 'routes');

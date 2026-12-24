@@ -284,6 +284,51 @@ export function OverallUptime({ services, children }: { services: Service[]; chi
   </section>;
 }
 
+const WALL_BARS = 48;
+
+/** The sign-in page's picture: the real last 24 hours, one row of tall bars per service, brighter towards now. */
+export function UptimeWall() {
+  const [history, setHistory] = useState<History | undefined>(() => cachedHistory(1));
+  const [services, setServices] = useState<Service[]>([]);
+  useEffect(() => {
+    api<History>('/api/uptime?days=1').then(setHistory).catch(() => {});
+    api<Service[]>('/api/services?summary=1').then(setServices).catch(() => {});
+  }, []);
+  const known = history?.rows ?? [];
+  const total = known.reduce((n, r) => n + r.total, 0);
+  const healthy = known.reduce((n, r) => n + r.healthy, 0);
+  const step = (history?.slots ?? 96) / WALL_BARS;
+  const rows = [...new Set(known.map(r => r.service))].slice(0, 9);
+  const cells = new Map<string, Bucket>();
+  for (const r of known) {
+    const key = r.service + '|' + Math.floor(r.slot / step);
+    const c = cells.get(key);
+    cells.set(key, c ? { ...c, total: c.total + r.total, healthy: c.healthy + r.healthy } : r);
+  }
+  const down = services.filter(s => s.lastStatus === 'unhealthy').length;
+  return <div className="flex h-full flex-col gap-8 text-white">
+    <div aria-hidden dir="ltr" className="flex min-h-0 flex-1 flex-col gap-2">
+      {(rows.length ? rows : ['', '', '', '', '', '']).map((id, y) => <div key={id || y} className="flex min-h-0 flex-1 gap-1">
+        {Array.from({ length: WALL_BARS }, (_, x) => {
+          const cell = cells.get(id + '|' + x);
+          return <span key={x} className={`min-w-0 flex-1 rounded-[2px] ${cell ? barColor(cell) : 'bg-white/10'}`}
+            style={{ opacity: cell && cell.healthy < cell.total ? 1 : 0.12 + 0.88 * (x / (WALL_BARS - 1)) ** 2 }} />;
+        })}
+      </div>)}
+    </div>
+    {services.length > 0 && <div className="flex items-end justify-between gap-6">
+      <p className="flex items-center gap-3 text-xl font-medium">
+        <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${down ? 'bg-[#ff4d4f]' : 'bg-[#0a9c63]'}`} />
+        {down ? phrases.servicesDown(down, services.length) : t(services.every(s => s.lastStatus === 'healthy') ? 'All systems operational' : 'Service status')}
+      </p>
+      {total > 0 && <p className="grid shrink-0 justify-items-end gap-1">
+        <span className="text-xl font-medium tabular-nums">{percent(healthy * 100 / total)}</span>
+        <span className="text-xs text-white/60">{t('Uptime, last 24 hours')}</span>
+      </p>}
+    </div>}
+  </div>;
+}
+
 const filters = { all: t('All services'), healthy: t('Operational'), unhealthy: t('Down'), maintenance: t('Maintenance'), pending: t('Pending') };
 
 export function ServiceList({ services, settings, compact }: { compact: boolean; services: Service[]; settings: PublicSettings | null }) {

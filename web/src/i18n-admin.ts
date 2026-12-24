@@ -182,5 +182,9 @@ export const FA_ADMIN: Record<string, string> = {
   "Updated, reloading": "به‌روز شد، در حال بارگذاری دوباره",
   'Affected services': 'سرویس‌های تحت تأثیر', 'selected': 'انتخاب‌شده', 'None': 'هیچ‌کدام',
   'Clear': 'پاک کردن', 'Choose services': 'انتخاب سرویس‌ها', 'No matching services': 'سرویسی پیدا نشد',
-  'Sign in to MonitorFlare': 'ورود به MonitorFlare', 'Verify code': 'تأیید کد', 'Sign in': 'ورود', 'Sign in with a passkey': 'ورود با کلید عبور',
+  'Invalid username or password': 'نام کاربری یا رمز عبور اشتباه است.',
+  'Too many failed login attempts. Please wait 15 minutes.': 'تلاش ناموفق زیاد بود. ۱۵ دقیقه دیگر دوباره امتحان کنید.',
+  'Too many failed attempts. Try again later.': 'تلاش ناموفق زیاد بود. کمی بعد دوباره امتحان کنید.',
+  'Verification failed or expired. Sign in again.': 'تأیید انجام نشد یا منقضی شد. دوباره وارد شوید.',
+  'Sign in to the panel': 'ورود به پنل مدیریت', 'Verify code': 'تأیید کد', 'Sign in': 'ورود', 'Sign in with a passkey': 'ورود با کلید عبور',
 };

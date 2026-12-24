@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react';
-import { Banner, Button, Input, LayerCard, Text } from '@cloudflare/kumo';
-import { LockKeyIcon, WarningCircleIcon } from '@phosphor-icons/react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Banner, Button, Input } from '@cloudflare/kumo';
+import { PulseIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { LangToggle, ThemeToggle } from '../components/common';
-import { t } from '../i18n';
+import { LangToggle, ThemeToggle, cachedBrand, type Brand } from '../components/common';
+import { UptimeWall } from '../components/StatusTools';
+import { isFa, t } from '../i18n';
 
 interface Step {
   preAuthToken: string;
@@ -24,6 +25,9 @@ export function LoginPage() {
   const [step, setStep] = useState<Step | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [brand, setBrand] = useState<Brand | null>(cachedBrand);
+  // Only the name and logo: the site's custom script must not run next to a password field.
+  useEffect(() => { api<Brand>('/api/settings').then(setBrand).catch(() => {}); }, []);
 
   function reset() {
     setStep(null);
@@ -55,41 +59,48 @@ export function LoginPage() {
       }
     } catch (err) {
       if (sent) reset();
-      setError(err instanceof Error && err.name === 'NotAllowedError' ? t('Passkey request cancelled or timed out.') : errorMessage(err));
+      setError(err instanceof Error && err.name === 'NotAllowedError' ? t('Passkey request cancelled or timed out.') : t(errorMessage(err)));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-kumo-canvas">
-      <div className="flex justify-end p-3">
-        <LangToggle />
-        <ThemeToggle />
-      </div>
-      <main className="flex flex-1 items-start justify-center px-4 pt-[12vh]">
-        <form onSubmit={submit} className="grid w-full max-w-sm gap-6">
-          <div className="grid gap-1.5 text-center">
-            <LockKeyIcon size={32} className="mx-auto text-kumo-brand" />
-            <Text variant="heading" size="lg" as="h1">
-              {step ? t('Two-factor authentication') : t('Sign in to MonitorFlare')}
-            </Text>
-            <Text variant="secondary">
-              {!step ? t('Use the admin credentials from your installation.') : step.options
-                ? step.totp ? t('Use a passkey or enter your authenticator code.') : t('Use your passkey to finish signing in.')
-                : t('Enter the 6-digit code from your authenticator app.')}
-            </Text>
+    <div className="mf-admin grid min-h-screen bg-kumo-base lg:grid-cols-[minmax(26rem,5fr)_7fr]">
+      <div className="flex min-w-0 flex-col px-5 sm:px-10">
+        <header className="flex h-16 items-center justify-between gap-3">
+          <a href="/" className="flex min-w-0 items-center gap-2.5 text-kumo-default no-underline">
+            {brand?.brandLogoUrl
+              ? <img src={brand.brandLogoUrl} alt="" className="size-7 shrink-0 rounded-md object-contain" />
+              : <PulseIcon size={22} className="shrink-0" />}
+            <span className="truncate text-base font-semibold">{(isFa && brand?.brandNameFa?.trim()) || brand?.brandName || ''}</span>
+          </a>
+          <div className="-me-2 flex shrink-0">
+            <LangToggle />
+            <ThemeToggle />
           </div>
+        </header>
+        <main className="flex flex-1 items-center justify-center pt-6 pb-24">
+          <form onSubmit={submit} className="grid w-full max-w-sm gap-8">
+            <div className="grid gap-2">
+              <h1 className="text-3xl">{step ? t('Two-factor authentication') : t('Sign in to the panel')}</h1>
+              <p className="text-sm text-kumo-subtle">
+                {!step ? t('Use the admin credentials from your installation.') : step.options
+                  ? step.totp ? t('Use a passkey or enter your authenticator code.') : t('Use your passkey to finish signing in.')
+                  : t('Enter the 6-digit code from your authenticator app.')}
+              </p>
+            </div>
 
-          <LayerCard>
-            <LayerCard.Primary className="grid gap-4 px-5 py-4">
+            <div className="grid gap-5">
               {error && <Banner variant="error" size="sm" icon={<WarningCircleIcon weight="fill" />} description={error} />}
               {step?.options && (
-                <Button type="button" variant="primary" className="w-full justify-center" loading={busy} onClick={() => submit()}>{t('Use passkey')}</Button>
+                <Button type="button" size="lg" variant="primary" className="w-full justify-center" loading={busy} onClick={() => submit()}>{t('Use passkey')}</Button>
               )}
               {step ? step.totp && (
                 <Input
                   label={t('Authentication code')}
+                  size="lg"
+                  dir="ltr"
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={6}
@@ -99,9 +110,11 @@ export function LoginPage() {
                 />
               ) : (
                 <>
-                  <Input label={t('Username')} autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />
+                  <Input label={t('Username')} size="lg" dir="ltr" autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />
                   <Input
                     label={t('Password')}
+                    size="lg"
+                    dir="ltr"
                     type="password"
                     autoComplete="current-password"
                     value={password}
@@ -109,18 +122,19 @@ export function LoginPage() {
                   />
                 </>
               )}
-              {(!step || step.totp) && <Button type="submit" className="w-full justify-center" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={step ? code.length !== 6 : !username || !password}>
+              {(!step || step.totp) && <Button type="submit" size="lg" className="mt-1 w-full justify-center" variant={step?.options ? 'secondary' : 'primary'} loading={busy} disabled={step ? code.length !== 6 : !username || !password}>
                 {step ? t('Verify code') : t('Sign in')}
               </Button>}
               {step && (
-                <Button type="button" variant="ghost" className="w-full justify-center" disabled={busy} onClick={reset}>
+                <Button type="button" size="lg" variant="ghost" className="w-full justify-center" disabled={busy} onClick={reset}>
                   {t('Back to sign in')}
                 </Button>
               )}
-            </LayerCard.Primary>
-          </LayerCard>
-        </form>
-      </main>
+            </div>
+          </form>
+        </main>
+      </div>
+      <div className="sticky top-0 h-screen bg-[#0a0a0a] p-10 max-lg:hidden"><UptimeWall /></div>
     </div>
   );
 }

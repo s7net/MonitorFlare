@@ -142,6 +142,8 @@ export interface SystemSettings {
   adminUsername?: string;
   adminPasswordHash?: string;
   adminPanelPath?: string;
+  /** Hours an unused sign-in lasts. */
+  sessionHours?: number;
   baseUrl?: string;
   serviceGroups?: string[];
   groupParents?: Record<string, string>;

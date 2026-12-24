@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, ClipboardText, Input, InputArea, Select, Switch, Text } from '@cloudflare/kumo';
-import { api, isOwner } from '../api';
+import { api, isOwner, keepSession } from '../api';
+import { SESSION_HOURS } from '../../../src/shared/session';
 import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { LogoPicker } from './LogoPicker';
 import { PanelPathSection } from './SecuritySection';
 import { FormRow, PageHeader, Section } from './ui';
 import { t, tItems, isFa } from '../i18n';
+import { num } from '../format';
 import { PulseIcon } from '@phosphor-icons/react';
 
 /** The field shows a fixed https://, so a pasted address loses its own. */
@@ -58,6 +60,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
   const [faviconUrl, setFavicon] = useState(settings.faviconUrl || '');
   const [customCss, setCustomCss] = useState(settings.customCss || '');
   const [customJs, setCustomJs] = useState(settings.customJs || '');
+  const [sessionHours, setSessionHours] = useState(String(settings.sessionHours ?? 24));
   const [busy, setBusy] = useState<string | null>(null);
 
   const submit = (key: string, patch: Parameters<SettingsProps['save']>[0]) => async (e: FormEvent) => {
@@ -92,6 +95,15 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
         </form>
 
         {isOwner && <PanelPathSection />}
+
+        {isOwner && <form onSubmit={async (e) => { await submit('session', { sessionHours: Number(sessionHours) })(e); void keepSession(true); }}>
+          <Section title={t('Staying signed in')}
+            description={t('Every use of the panel starts this time again. Someone who does not use it for this long is signed out. Applies to every admin.')}
+            footer={<Button type="submit" variant="primary" loading={busy === 'session'}>{t('Save')}</Button>}>
+            <Select label={t('Sign out after')} value={sessionHours} onValueChange={(v) => setSessionHours(String(v))}
+              items={Object.fromEntries(SESSION_HOURS.map((h) => [String(h), h < 48 ? (h === 1 ? t('1 hour') : isFa ? `${num(h)} ساعت` : `${h} hours`) : isFa ? `${num(h / 24)} روز` : `${h / 24} days`]))} />
+          </Section>
+        </form>}
 
         <form onSubmit={submit('brand', { brandName: brandName.trim(), brandNameFa: brandNameFa.trim(), brandLogoUrl: brandLogoUrl.trim(), brandColor, faviconUrl: faviconUrl.trim() })}>
           <section className="overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">

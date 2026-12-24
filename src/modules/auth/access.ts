@@ -15,6 +15,7 @@ const RULES: [methods: string, path: RegExp, need: Need][] = [
   ['GET', /^\/api\/incidents\/[\w-]+$/, null],
   ['GET', /^\/api\/admin\/settings$/, null],
   ['POST', /^\/api\/auth\/(login|verify-2fa|passkey|passkey\/options|set-password)$/, null],
+  ['POST', /^\/api\/auth\/renew$/, null],
   // Everyone's own password, where the route checks the current one, and picture.
   ['POST', /^\/api\/admin\/(password|avatar)$/, null],
   ['POST DELETE', /^\/api\/push\/visitors$/, null],

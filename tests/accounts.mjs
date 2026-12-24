@@ -1,6 +1,6 @@
 // Admin accounts, one-time password links and access levels. Run with node tests/accounts.mjs /path/to/wrangler-dry-run/index.js
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { generatePassword, isStrongPassword } from '../src/shared/password-rules.ts';
 import { Miniflare } from 'miniflare';
@@ -133,7 +133,7 @@ try {
   const PUBLIC = new Set(['GET /settings', 'GET /version', 'GET /uptime', 'GET /services', 'GET /services/:id', 'GET /services/:id/hourly', 'GET /services/:id/checks',
     'GET /incidents', 'GET /incidents/history', 'GET /incidents/:id', 'GET /maintenance', 'GET /push/public-key', 'POST /push/visitors', 'DELETE /push/visitors',
     'POST /auth/login', 'POST /auth/verify-2fa', 'POST /auth/passkey', 'POST /auth/passkey/options', 'POST /auth/set-password', 'GET /auth/verify', 'ALL /heartbeat/:token']);
-  const NEEDS = { viewer: ['POST /admin/password', 'POST /admin/avatar', 'GET /admin/settings', 'GET /admin/incidents', 'GET /admin/maintenance', 'GET /admin/ssl', 'GET /admin/export/csv'],
+  const NEEDS = { viewer: ['POST /auth/renew', 'POST /admin/password', 'POST /admin/avatar', 'GET /admin/settings', 'GET /admin/incidents', 'GET /admin/maintenance', 'GET /admin/ssl', 'GET /admin/export/csv'],
     editor: ['POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check', 'PUT /admin/monitoring/:id',
       'DELETE /admin/monitoring/:id/history/:scope', 'PUT /admin/service-order', 'PUT /admin/groups', 'PUT /admin/maintenance', 'POST /incidents', 'PUT /incidents/:id',
       'DELETE /incidents/:id', 'POST /incidents/:id/updates', 'PUT /incidents/:id/updates/:updateId', 'PUT /admin/settings', 'POST /admin/settings'],
@@ -180,7 +180,7 @@ try {
   for (const [area, [look, change]] of Object.entries(OPEN)) for (const level of [1, 2]) {
     await ok(await setLevel({ role: 'custom', access: { [area]: level } }));
     assert.ok((await (await call(PANEL, { cookie: custom })).text()).includes(`"${area}":${level}`));
-    const opened = [...NEEDS.viewer.filter((r) => /password|avatar|admin\/settings/.test(r)), ...look, ...(level === 2 ? change : [])];
+    const opened = [...NEEDS.viewer.filter((r) => /renew|password|avatar|admin\/settings/.test(r)), ...look, ...(level === 2 ? change : [])];
     await Promise.all(routes.filter((r) => !PUBLIC.has(r)).map(async (route) => {
       const [method, pattern] = route.split(' ');
       const response = await call('/api' + pattern.replace(/:\w+/g, 'none'), { cookie: custom, method, json: method === 'GET' ? undefined : {} });
@@ -271,6 +271,53 @@ try {
   assert.ok(!JSON.stringify(await (await call('/api/settings')).json()).includes('avatar'));
   await ok(await picture(owner, ''));
   assert.equal((await db.prepare("SELECT group_concat(key) AS k FROM settings WHERE key GLOB 'avatar:*'").first()).k, 'avatar:' + eddy.id);
+
+  // A session lasts while it is used. Tokens are signed here with the stored secret to move their time.
+  {
+    const secret = await db.prepare("SELECT value FROM settings WHERE key = 'session_secret'").first('value');
+    const part = (x) => Buffer.from(JSON.stringify(x)).toString('base64url');
+    const read = (cookie) => JSON.parse(Buffer.from(cookie.split('.')[1], 'base64url').toString());
+    const make = (claims) => { const body = part({ alg: 'HS256', typ: 'JWT' }) + '.' + part(claims); return 'auth=' + body + '.' + createHmac('sha256', secret).update(body).digest('base64url'); };
+    const now = Math.floor(Date.now() / 1000), hour = 3600;
+    const works = async (cookie) => (await call('/api/admin/settings', { cookie })).status;
+    const renew = (cookie, headers = {}) => mf.dispatchFetch('http://localhost/api/auth/renew', { method: 'POST', headers: { ...(cookie ? { cookie } : {}), ...headers } });
+    const choose = async (sessionHours) => (await ok(await call('/api/admin/settings', { cookie: owner, method: 'PUT', json: { sessionHours } }))).settings.sessionHours;
+    const start = read(owner);
+    assert.equal(start.exp - start.use, 24 * hour);
+    // Signed in ten days ago and used 23 hours ago: still in, and using it gives 24 hours more.
+    const old = make({ sub: 'boss', iat: now - 240 * hour, use: now - 23 * hour, exp: now + hour });
+    assert.equal(await works(old), 200);
+    const next = 'auth=' + (await ok(await renew(old, { origin: 'http://localhost' }))).token;
+    assert.ok(read(next).iat === now - 240 * hour && read(next).exp >= now + 24 * hour);
+    assert.equal(await works(next), 200);
+    // Unused for longer, signed by someone else, or missing: nothing to renew.
+    const over = make({ sub: 'boss', iat: now - 25 * hour, use: now - 25 * hour, exp: now - hour });
+    for (const bad of [over, old + 'x', undefined]) assert.deepEqual([await works(bad), (await renew(bad)).status], [401, 401]);
+    // A token from the release before this one has no `use`.
+    assert.deepEqual([await works(make({ sub: 'boss', iat: now - hour, exp: now + 23 * hour })), await works(make({ sub: 'boss', iat: now - 25 * hour, exp: now + hour }))], [200, 401]);
+    // Another site cannot read a session out of the answer.
+    assert.equal((await renew(old, { origin: 'https://evil.example' })).status, 403);
+    // A shorter time counts at once; a value that is not offered means a day.
+    const idle = make({ sub: 'boss', iat: now - 2 * hour, use: now - 2 * hour, exp: now + 22 * hour });
+    assert.equal(await choose(1), 1);
+    assert.equal(await works(idle), 401);
+    const short = read('auth=' + (await ok(await renew(owner))).token);
+    assert.equal(short.exp - short.use, hour);
+    assert.equal(await choose(720), 720);
+    assert.equal(await works(idle), 200);
+    for (const bad of [0, -5, 'x', 99999]) assert.equal(await choose(bad), 24);
+    // Renewing keeps the moment of signing in, so an account's new password still ends its older sessions.
+    const { code: link } = await ok(await add({ username: 'idler', role: 'viewer' }));
+    const idler = 'auth=' + (await ok(await open({ code: link, password: 'Idle-Pass-41!' }))).token;
+    const id = link.split('.')[0];
+    assert.equal((await call('/api/admin/settings', { cookie: idler, method: 'PUT', json: { sessionHours: 720 } })).status, 403);
+    const kept = 'auth=' + (await ok(await renew(idler))).token;
+    assert.equal(await works(kept), 200);
+    const early = 'auth=' + (await ok(await renew(idler))).token;
+    await db.prepare("UPDATE settings SET value = json_set(value, '$.passwordSetAt', ?) WHERE key = ?").bind(read(early).iat + 1, 'admin-account:' + id).run();
+    assert.deepEqual([await works(early), (await renew(early)).status], [401, 401]);
+    await db.prepare('DELETE FROM settings WHERE key = ?').bind('admin-account:' + id).run();
+  }
 
   // A passkey signs the owner in by itself; the password's second step is only the authenticator code.
   {

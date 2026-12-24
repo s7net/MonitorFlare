@@ -2,6 +2,7 @@ import { notLike, and } from 'drizzle-orm';
 import type { Database } from '@/shared/database';
 import { settings } from '@/shared/database/schema';
 import type { SystemSettings } from '@/shared/types';
+import { cleanSessionHours } from '@/shared/session';
 
 function parseStringList(raw?: string): string[] {
   try {
@@ -106,6 +107,7 @@ export class SettingsRepository {
       serviceGroups: parseStringList(map.get('service_groups')),
       groupParents: parseParents(map.get('group_parents')),
       serviceOrder: parseStringList(map.get('service_order')),
+      sessionHours: cleanSessionHours(map.get('session_hours')),
       baseUrl: map.get('base_url') || DEFAULT_SETTINGS.baseUrl,
       cfApiToken: map.get('cf_api_token') || '',
       cfAccountId: map.get('cf_account_id') || '',
@@ -145,6 +147,7 @@ export class SettingsRepository {
       serviceGroups: 'service_groups',
       groupParents: 'group_parents',
       serviceOrder: 'service_order',
+      sessionHours: 'session_hours',
       baseUrl: 'base_url',
       cfApiToken: 'cf_api_token',
       cfAccountId: 'cf_account_id',

@@ -16,7 +16,7 @@ import {
   UsersThreeIcon,
   WrenchIcon,
 } from '@phosphor-icons/react';
-import { api, boot, canEdit, canSee, errorMessage, isOwner } from '../api';
+import { api, boot, canEdit, canSee, errorMessage, isOwner, keepSession } from '../api';
 import type { Area } from '../../../src/shared/access';
 import type { Settings } from '../types';
 import { LangToggle, ThemeToggle, cachedBrand, rememberBrand } from '../components/common';
@@ -133,6 +133,15 @@ export function AdminApp() {
     const onMessage = (e: MessageEvent) => { if (e.data?.type === 'mf-push') beep(Boolean(e.data.urgent)); };
     sw.addEventListener('message', onMessage);
     return () => sw.removeEventListener('message', onMessage);
+  }, []);
+
+  // Only real use keeps the session: a tab that is just open does not.
+  useEffect(() => {
+    const used = () => void keepSession();
+    used();
+    const events = ['pointerdown', 'keydown', 'wheel'] as const;
+    events.forEach((e) => window.addEventListener(e, used, { passive: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, used));
   }, []);
 
   // Tab title names the open section first, so it stays readable when the tab is narrow.

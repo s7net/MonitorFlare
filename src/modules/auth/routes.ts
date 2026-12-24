@@ -256,6 +256,14 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     return { success: true, token: await authService.createToken(authService.adminUsername) };
   })
 
+  // The panel calls this while someone uses it, so a session ends only after it was unused for the chosen time.
+  .post('/auth/renew', async ({ request, headers, authService }) => {
+    // The answer holds a session, and CORS lets every site read answers.
+    if (headers.origin && URL.parse(headers.origin)?.host !== new URL(request.url).host) return ResponseHelper.error('Forbidden', 403);
+    const token = await authService.renew(headers.cookie);
+    return token ? { success: true, token } : ResponseHelper.error('Unauthorized', 401);
+  })
+
   .get('/auth/verify', async ({ headers, authService }) => {
     const isValid = await authService.verifyCookie(headers.cookie);
     return { valid: isValid };

@@ -11,6 +11,7 @@ import { NotificationService } from '../notifications/service';
 import { AuthService } from '../auth/service';
 import { settingsAllowed } from '../auth/access';
 import { ResponseHelper } from '@/shared/response';
+import { cleanSessionHours } from '@/shared/session';
 import type { Env } from '@/shared/types';
 
 // Secrets that never go to the browser, and fields with their own verified routes
@@ -56,6 +57,7 @@ function writable(body: unknown) {
   if ('baseUrl' in copy) copy.baseUrl = normalizeDomain(copy.baseUrl);
   if ('workersPlan' in copy) copy.workersPlan = copy.workersPlan === 'paid' ? 'paid' : 'free';
   if ('globalpingToken' in copy) copy.globalpingToken = String(copy.globalpingToken ?? '').trim();
+  if ('sessionHours' in copy) copy.sessionHours = cleanSessionHours(copy.sessionHours);
   if ('confirmDown' in copy) copy.confirmDown = Boolean(copy.confirmDown);
   if ('checkInterval' in copy) copy.checkInterval = CHECK_INTERVALS.includes(Number(copy.checkInterval)) ? Number(copy.checkInterval) : 1;
   return copy;

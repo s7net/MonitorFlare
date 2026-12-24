@@ -420,4 +420,7 @@ export const FA_ADMIN: Record<string, string> = {
   'Your password alone still opens the panel. Turn on the authenticator app below to ask for a code with it.': 'با رمز به‌تنهایی هم می‌شود وارد پنل شد. برای این‌که همراه رمز کد هم خواسته شود، اپ احراز هویت را از پایین روشن کنید.',
   'Asks for a code from an app such as Google Authenticator when you sign in with your password. Passkeys do not need it.': 'وقتی با رمز وارد می‌شوید، کد اپی مثل Google Authenticator را هم می‌خواهد. ورود با کلید عبور به آن نیاز ندارد.',
   'No passkey works on this address. Sign in with your password.': 'کلید عبوری روی این آدرس کار نمی‌کند. با رمز وارد شوید.',
+  'Staying signed in': 'ماندن در حساب',
+  'Every use of the panel starts this time again. Someone who does not use it for this long is signed out. Applies to every admin.': 'با هر بار استفاده از پنل، این زمان از نو شروع می‌شود. هر کس این مدت سراغ پنل نیاید، از حسابش خارج می‌شود. برای همه‌ی ادمین‌ها یکسان است.',
+  'Sign out after': 'خروج بعد از',
 };

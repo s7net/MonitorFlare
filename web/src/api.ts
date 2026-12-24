@@ -51,7 +51,26 @@ export async function api<T = any>(path: string, options: RequestInit & { json?:
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export function setAuthCookie(token: string) {
-  document.cookie = `auth=${token};path=/;max-age=86400;SameSite=Strict` + (location.protocol === 'https:' ? ';Secure' : '');
+  // The browser drops the cookie when the session ends; the difference does not depend on this device's clock.
+  const { use, exp } = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+  document.cookie = `auth=${token};path=/;max-age=${exp - use};SameSite=Strict` + (location.protocol === 'https:' ? ';Secure' : '');
+}
+
+const authCookie = () => document.cookie.match(/(?:^|;\s*)auth=([^;]+)/)?.[1];
+const RENEW_MS = 5 * 60_000;
+let renewedAt = 0;
+
+/** Someone is using the panel: the session's time starts again, asked for at most every five minutes. */
+export async function keepSession(now = false) {
+  if (!now && Date.now() - renewedAt < RENEW_MS) return;
+  const before = authCookie();
+  if (!before) { location.href = `${boot.adminPath}/login`; return; }
+  renewedAt = Date.now();
+  try {
+    const { token } = await api<{ token: string }>('/api/auth/renew', { method: 'POST' });
+    // Signing out or a new password in the meantime wins.
+    if (authCookie() === before) setAuthCookie(token);
+  } catch { renewedAt = 0; }
 }
 
 /** Runs `load` now and every `ms` while the tab is visible; a hidden tab waits and catches up when shown. */

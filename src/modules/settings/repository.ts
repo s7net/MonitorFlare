@@ -75,7 +75,7 @@ export class SettingsRepository {
   async readSettings(): Promise<SystemSettings> {
     const rows = await this.db.select().from(settings).where(and(
       notLike(settings.key, 'passkey:%'), notLike(settings.key, 'second-step:%'), notLike(settings.key, 'cache:%'),
-      notLike(settings.key, 'login-fail:%'),
+      notLike(settings.key, 'login-fail:%'), notLike(settings.key, 'avatar:%'),
     ));
     const map = new Map(rows.map(r => [r.key, r.value]));
 

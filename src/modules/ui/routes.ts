@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
 import { AuthService, type Session } from '../auth/service';
+import { OWNER, findAccount, getAvatar } from '../auth/accounts';
 import { SettingsRepository } from '../settings/repository';
 import { UI_CSS, UI_JS, UI_VERSION } from './assets.generated';
 import { MonitoringRepository } from '../monitoring/repository';
@@ -163,6 +164,11 @@ export const uiRoutes = new Elysia({ aot: false })
       if (me?.role === 'owner') {
         me.name = authService.adminUsername;
         me.since = await env.DB.prepare("SELECT replace(min(applied_at), ' ', 'T') || 'Z' AS at FROM d1_migrations").first<string>('at').catch(() => null) ?? undefined;
+      }
+      if (me) {
+        const id = me.role === 'owner' ? OWNER : (await findAccount(env.DB, me.name).catch(() => undefined))?.id;
+        // Missing instead of empty, and never a reason for the panel not to open.
+        me.avatar = id && await getAvatar(env.DB, id).catch(() => undefined);
       }
       return me ? shell('admin', adminPath, title, undefined, { me }) : redirect(loginPath);
     }

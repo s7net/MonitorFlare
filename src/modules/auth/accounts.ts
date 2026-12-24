@@ -1,5 +1,6 @@
 import type { Role } from './service';
 import { hashPassword } from './password';
+import { getSetting, setSetting } from '@/shared/kv';
 
 // Accounts live in the settings table, one row each, because in-app updates never run migrations.
 const PREFIX = 'admin-account:';
@@ -75,7 +76,27 @@ export const setAccountRole = (db: D1Database, id: string, role: AccountRole) =>
 export const recordLogin = (db: D1Database, id: string) => patch(db, id, { lastLoginAt: new Date().toISOString() });
 
 export async function removeAccount(db: D1Database, id: string): Promise<void> {
-  await db.prepare('DELETE FROM settings WHERE key = ?').bind(PREFIX + id).run();
+  await db.prepare('DELETE FROM settings WHERE key IN (?, ?)').bind(PREFIX + id, AVATAR + id).run();
+}
+
+// Pictures have rows of their own, so reading an account or the settings does not carry them along.
+const AVATAR = 'avatar:';
+/** Whose picture: an account's id, or this for the owner. */
+export const OWNER = 'owner';
+
+/** A small picture as a data URL. The browser sends it at 192 pixels, about 10 KB. */
+export const isAvatar = (v: unknown): v is string => typeof v === 'string' && v.length <= 60_000 && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+={0,2}$/i.test(v);
+
+export const getAvatar = (db: D1Database, id: string) => getSetting(db, AVATAR + id);
+
+export async function listAvatars(db: D1Database): Promise<Map<string, string>> {
+  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key GLOB 'avatar:*'").all<{ key: string; value: string }>();
+  return new Map(results.map((r) => [r.key.slice(AVATAR.length), r.value]));
+}
+
+export async function saveAvatar(db: D1Database, id: string, image?: string): Promise<void> {
+  if (image) await setSetting(db, AVATAR + id, image);
+  else await db.prepare('DELETE FROM settings WHERE key = ?').bind(AVATAR + id).run();
 }
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');

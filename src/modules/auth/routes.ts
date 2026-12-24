@@ -8,7 +8,7 @@ import { TOTP } from '@/shared/totp';
 import type { Env } from '@/shared/types';
 
 import { beginLogin, beginRegistration, finishRegistration, listPasskeys, removePasskey, verifySecondStep } from './passkeys';
-import { USERNAME_HELP, addAccount, changePassword, cleanUsername, createLink, findAccount, isAccountRole, listAccounts, openLink, recordLogin, removeAccount, removeOAuthLeftovers, setAccountRole, setPassword } from './accounts';
+import { OWNER, USERNAME_HELP, addAccount, changePassword, cleanUsername, createLink, findAccount, isAccountRole, isAvatar, listAccounts, listAvatars, openLink, recordLogin, removeAccount, removeOAuthLeftovers, saveAvatar, setAccountRole, setPassword } from './accounts';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 import { ResponseHelper } from '@/shared/response';
 import { isStrongPassword } from '@/shared/password-rules';
@@ -109,9 +109,12 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
     set.headers['Cache-Control'] = 'no-store';
     await removeOAuthLeftovers(env.DB);
+    const avatars = await listAvatars(env.DB);
     return {
       owner: authService.adminUsername,
+      ownerAvatar: avatars.get(OWNER),
       accounts: (await listAccounts(env.DB)).map((a) => ({
+        avatar: avatars.get(a.id),
         id: a.id, username: a.username, role: a.role, lastLoginAt: a.lastLoginAt, hasPassword: Boolean(a.passwordHash),
         linkExpiresAt: a.link && a.link.expiresAt > Date.now() ? a.link.expiresAt : undefined,
       })),
@@ -199,6 +202,18 @@ export const authRoutes = new Elysia({ prefix: '/api' })
     if (['admin', 'badge', 'login', 'uptime', 'incidents', 'monitoring', 'maintenance', 'set-password'].includes(name)) return ResponseHelper.error('This address is reserved. Choose another one.', 400);
     await settingsRepository.updateSettings({ adminPanelPath: `/${name}` });
     return { success: true, path: `/${name}` };
+  })
+
+  // One's own picture; without an image it is removed.
+  .post('/admin/avatar', async ({ env, headers, body, authService }) => {
+    const session = await authService.session(headers.cookie).catch(() => null);
+    if (!session) return ResponseHelper.error('Unauthorized', 401);
+    const { image } = (body || {}) as { image?: unknown };
+    if (image && !isAvatar(image)) return ResponseHelper.error('This picture cannot be used. Choose another one.', 400);
+    const id = session.role === 'owner' ? OWNER : (await findAccount(env.DB, session.name))?.id;
+    if (!id) return ResponseHelper.error('This account no longer exists.', 404);
+    await saveAvatar(env.DB, id, image as string | undefined);
+    return { success: true };
   })
 
   // One's own password, for the owner and for accounts. Needs the current one; signs out other sessions and returns a new token.

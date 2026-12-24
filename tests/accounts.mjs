@@ -132,7 +132,7 @@ try {
   const PUBLIC = new Set(['GET /settings', 'GET /version', 'GET /uptime', 'GET /services', 'GET /services/:id', 'GET /services/:id/hourly', 'GET /services/:id/checks',
     'GET /incidents', 'GET /incidents/history', 'GET /incidents/:id', 'GET /maintenance', 'GET /push/public-key', 'POST /push/visitors', 'DELETE /push/visitors',
     'POST /auth/login', 'POST /auth/verify-2fa', 'POST /auth/set-password', 'GET /auth/verify', 'ALL /heartbeat/:token']);
-  const NEEDS = { viewer: ['POST /admin/password', 'GET /admin/settings', 'GET /admin/incidents', 'GET /admin/maintenance', 'GET /admin/ssl', 'GET /admin/export/csv'],
+  const NEEDS = { viewer: ['POST /admin/password', 'POST /admin/avatar', 'GET /admin/settings', 'GET /admin/incidents', 'GET /admin/maintenance', 'GET /admin/ssl', 'GET /admin/export/csv'],
     editor: ['POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check', 'PUT /admin/monitoring/:id',
       'DELETE /admin/monitoring/:id/history/:scope', 'PUT /admin/service-order', 'PUT /admin/groups', 'PUT /admin/maintenance', 'POST /incidents', 'PUT /incidents/:id',
       'DELETE /incidents/:id', 'POST /incidents/:id/updates', 'PUT /incidents/:id/updates/:updateId', 'PUT /admin/settings', 'POST /admin/settings'],
@@ -209,6 +209,22 @@ try {
   assert.ok((await (await call(PANEL, { cookie: owner })).text()).includes('"me":{"role":"owner","name":"boss"'));
   assert.equal((await add({ username: 'boss', role: 'viewer' })).status, 400);
   await ok(await add({ username: 'admin', role: 'viewer' }));
+
+  // One's own picture: any level, small images only, shown to its owner and on the admins page.
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  const picture = (cookie, image) => call('/api/admin/avatar', { cookie, method: 'POST', json: { image } });
+  const eddy = (await accounts()).find((a) => a.username === 'eddy');
+  for (const bad of ['https://e.com/a.png', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,"><script>', 'data:image/png;base64,' + 'A'.repeat(60_000), 7]) assert.equal((await picture(editor, bad)).status, 400);
+  assert.equal((await picture(undefined, PNG)).status, 401);
+  await ok(await picture(editor, PNG));
+  assert.ok((await (await call(PANEL, { cookie: editor })).text()).includes(`"avatar":"${PNG}"`));
+  assert.ok(!(await (await call(PANEL, { cookie: owner })).text()).includes('"avatar"'));
+  assert.equal((await accounts()).find((a) => a.username === 'eddy').avatar, PNG);
+  await ok(await picture(owner, PNG));
+  assert.equal((await ok(await call('/api/admin/accounts', { cookie: owner }))).ownerAvatar, PNG);
+  assert.ok(!JSON.stringify(await (await call('/api/settings')).json()).includes('avatar'));
+  await ok(await picture(owner, ''));
+  assert.equal((await db.prepare("SELECT group_concat(key) AS k FROM settings WHERE key GLOB 'avatar:*'").first()).k, 'avatar:' + eddy.id);
 
   // The panel's address: owner and password only, a safe free name, and it cannot be set around its route.
   const move = (json, cookie = owner) => call('/api/admin/panel-path', { cookie, method: 'POST', json });

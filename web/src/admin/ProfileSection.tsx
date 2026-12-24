@@ -1,20 +1,16 @@
 import { useState } from 'react';
 import { Popover } from '@cloudflare/kumo';
-import { CaretDownIcon, SignOutIcon, UserIcon } from '@phosphor-icons/react';
-import { boot, can, type Role } from '../api';
+import { CameraIcon, CaretDownIcon, SignOutIcon, UserIcon } from '@phosphor-icons/react';
+import { api, boot, can, errorMessage, type Role } from '../api';
 import { timeAgo } from '../components/common';
 import { locale } from '../format';
 import { ROLES, roleName } from './AccountsSection';
 import type { SettingsProps } from './AdminApp';
 import { PasswordSection, SignInSection, UsernameSection } from './SecuritySection';
-import { PageHeader } from './ui';
+import { Avatar, PageHeader, useToast } from './ui';
 import { t } from '../i18n';
 
 const LEVELS: Role[] = ['viewer', 'editor', 'admin', 'owner'];
-
-function Avatar({ className }: { className: string }) {
-  return <span aria-hidden className={`grid shrink-0 place-items-center font-medium uppercase ${className}`}>{boot.me!.name[0]}</span>;
-}
 
 const ITEM = 'flex h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-sm text-kumo-default no-underline transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-kumo-brand';
 
@@ -28,13 +24,13 @@ export function AccountMenu({ active, onSignOut }: { active: boolean; onSignOut:
     <Popover open={open} onOpenChange={setOpen}>
       <Popover.Trigger aria-label={`${t('Account')}: ${me.name}`}
         className={`flex h-10 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border border-kumo-line bg-transparent ps-1 pe-3 text-kumo-default transition-colors hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kumo-brand max-sm:pe-1 ${active || open ? 'bg-kumo-fill' : ''}`}>
-        <Avatar className="size-8 rounded-md bg-kumo-contrast text-sm text-kumo-inverse" />
+        <Avatar name={me.name} src={me.avatar} className="size-8 bg-kumo-contrast text-sm text-kumo-inverse" />
         <bdi className="max-w-36 truncate text-sm font-medium max-sm:hidden">{me.name}</bdi>
         <CaretDownIcon size={12} aria-hidden className={`shrink-0 text-kumo-subtle transition-transform max-sm:hidden ${open ? 'rotate-180' : ''}`} />
       </Popover.Trigger>
       <Popover.Content align="end" className="w-64 p-0">
         <div className="flex items-center gap-3 border-b border-kumo-line p-4">
-          <Avatar className="size-10 rounded-lg bg-kumo-contrast text-kumo-inverse" />
+          <Avatar name={me.name} src={me.avatar} className="size-10 bg-kumo-contrast text-kumo-inverse" />
           <span className="grid min-w-0 gap-0.5">
             <Popover.Title className="truncate text-sm font-medium"><bdi>{me.name}</bdi></Popover.Title>
             <span className="text-[13px] text-kumo-subtle">{roleName(me.role)}</span>
@@ -51,6 +47,58 @@ export function AccountMenu({ active, onSignOut }: { active: boolean; onSignOut:
   );
 }
 
+const SIZE = 192;
+
+/** The middle square of a picture, small enough to store. */
+async function shrink(file: File): Promise<string> {
+  const picture = await createImageBitmap(file);
+  const side = Math.min(picture.width, picture.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SIZE;
+  const c = canvas.getContext('2d')!;
+  // JPEG has no transparency; without this a clear background turns black.
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, SIZE, SIZE);
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, SIZE, SIZE);
+  picture.close();
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+/** One's own picture: a click chooses a new one, and it is saved at once. */
+function Picture({ onChanged }: { onChanged: () => Promise<void> }) {
+  const toast = useToast();
+  const me = boot.me!;
+  const [busy, setBusy] = useState(false);
+
+  async function save(file?: File) {
+    setBusy(true);
+    try {
+      const image = file && await shrink(file).catch(() => { throw new Error('This picture cannot be used. Choose another one.'); });
+      await api('/api/admin/avatar', { method: 'POST', json: { image: image ?? '' } });
+      me.avatar = image;
+      toast.success(image ? t('Profile picture saved') : t('Profile picture removed'));
+      await onChanged();
+    } catch (err) {
+      toast.error(t('Could not save the picture'), t(errorMessage(err)));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid justify-items-center gap-2">
+      <label title={t('Choose a profile picture')} className={`relative cursor-pointer rounded-full has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-white ${busy ? 'animate-pulse' : ''}`}>
+        <Avatar name={me.name} src={me.avatar} className="size-20 bg-white text-3xl text-[#0a0a0a]" />
+        <span aria-hidden className="absolute -end-0.5 -bottom-0.5 grid size-7 place-items-center rounded-full border-2 border-[#0a0a0a] bg-[#2b2b2b]"><CameraIcon size={14} /></span>
+        <input type="file" aria-label={t('Choose a profile picture')} accept="image/*" className="sr-only" disabled={busy}
+          onChange={(e) => { const file = e.target.files?.[0]; if (file) void save(file); e.target.value = ''; }} />
+      </label>
+      {me.avatar && <button type="button" disabled={busy} onClick={() => save()} className="cursor-pointer rounded border-0 bg-transparent px-1 text-xs text-white/60 hover:text-white focus-visible:outline-2 focus-visible:outline-white">{t('Remove picture')}</button>}
+    </div>
+  );
+}
+
 /** Who is signed in, and everything about signing in: only the password for accounts, the rest for the owner too. */
 export function ProfileSection({ settings, reload }: SettingsProps) {
   const me = boot.me!;
@@ -61,7 +109,7 @@ export function ProfileSection({ settings, reload }: SettingsProps) {
       <PageHeader title={t('Profile')} description={t('The account you are signed in with.')} />
       <div className="grid gap-7 rounded-2xl border border-white/10 bg-[#0a0a0a] p-5 text-white sm:p-7">
         <div className="flex items-center gap-4">
-          <Avatar className="size-16 rounded-xl bg-white text-2xl text-[#0a0a0a]" />
+          <Picture onChanged={reload} />
           <div className="grid min-w-0 gap-1">
             <p className="truncate text-2xl font-medium"><bdi>{me.name}</bdi></p>
             <p className="text-sm text-white/60">{roleName(me.role)}</p>

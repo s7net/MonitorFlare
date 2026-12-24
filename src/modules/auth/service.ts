@@ -3,7 +3,7 @@ import { matchesHash } from './password';
 import { getAccount } from './accounts';
 
 export type Role = 'viewer' | 'editor' | 'admin' | 'owner';
-export interface Session { role: Role; name: string; since?: string }
+export interface Session { role: Role; name: string; since?: string; avatar?: string }
 
 export class AuthService {
   public adminPasswordHash?: string;

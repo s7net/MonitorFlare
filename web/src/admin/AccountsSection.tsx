@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Banner, Button, Input, Loader, Tooltip } from '@cloudflare/kumo';
-import { KeyIcon, PencilSimpleIcon, PlusIcon, TrashIcon, UserIcon } from '@phosphor-icons/react';
+import { PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { api, errorMessage, type Role } from '../api';
 import { timeAgo } from '../components/common';
-import { ConfirmButton, CurrentPassword, NOT_A_LOGIN, PageHeader, Section, useToast } from './ui';
+import { Avatar, ConfirmButton, CurrentPassword, NOT_A_LOGIN, PageHeader, Section, useToast } from './ui';
 import { confirmDelete, t } from '../i18n';
 
-interface Account { id: string; username: string; role: Role; lastLoginAt?: string; hasPassword: boolean; linkExpiresAt?: number }
-interface Data { owner: string; accounts: Account[] }
+interface Account { id: string; username: string; role: Role; avatar?: string; lastLoginAt?: string; hasPassword: boolean; linkExpiresAt?: number }
+interface Data { owner: string; ownerAvatar?: string; accounts: Account[] }
 
 export const ROLES: { id: Role; name: string; can: string }[] = [
   { id: 'viewer', name: 'Viewer', can: 'Sees services, groups, announcements and maintenance. Changes nothing.' },
@@ -156,14 +156,14 @@ export function AccountsSection() {
         <div className="grid gap-4">
           <ul dir="ltr" className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
             <li className="flex items-center gap-4 px-4 py-4 sm:px-5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-kumo-fill"><KeyIcon size={20} /></span>
+              <Avatar name={data.owner} src={data.ownerAvatar} className="size-10 bg-kumo-fill" />
               <span className="min-w-0 flex-1 truncate font-medium"><bdi>{data.owner}</bdi></span>
               <span className="text-sm">{roleName('owner')}</span>
               <span className="w-52 max-sm:hidden" />
             </li>
             {data.accounts.map((a) => (
               <li key={a.id} className="mf-row flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-kumo-fill"><UserIcon size={20} /></span>
+                <Avatar name={a.username} src={a.avatar} className="size-10 bg-kumo-fill" />
                 <div className="grid min-w-0 flex-1 gap-0.5">
                   <span className="truncate font-medium"><bdi>{a.username}</bdi></span>
                   <span className="text-[13px] text-kumo-subtle"><bdi>{accountState(a)}</bdi></span>

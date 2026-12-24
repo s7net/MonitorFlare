@@ -60,12 +60,11 @@ const ALL_SECTIONS: SectionDef[] = [
   { id: 'tester', min: 'editor', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
   { id: 'notifications', min: 'admin', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
   { id: 'templates', min: 'admin', label: t('Alert templates'), icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
+  { id: 'profile', label: 'Profile', icon: UserIcon, group: 'System', render: (p) => <ProfileSection {...p} /> },
   { id: 'appearance', min: 'admin', label: 'Settings', icon: GearSixIcon, group: 'System', render: (p) => <AppearanceSection {...p} /> },
   { id: 'accounts', min: 'owner', label: 'Admins', icon: UsersThreeIcon, group: 'System', render: () => <AccountsSection /> },
   { id: 'backup', min: 'owner', label: t('Backup and restore'), icon: DatabaseIcon, group: 'System', render: (p) => <BackupSection {...p} /> },
   { id: 'updates', min: 'owner', label: 'Updates', icon: CloudArrowDownIcon, group: 'System', render: (p) => <UpdatesSection {...p} /> },
-  // Opened from the header, not listed in the sidebar.
-  { id: 'profile', label: 'Profile', icon: UserIcon, group: 'Account', render: (p) => <ProfileSection {...p} /> },
 ];
 const SECTIONS = ALL_SECTIONS.filter((s) => can(s.min ?? 'viewer'));
 /** Shown for a section above the signed-in account's level. */
@@ -169,7 +168,7 @@ export function AdminApp() {
   if (settings) rememberBrand(settings);
   const brand = settings ?? cachedBrand();
   const current = SECTIONS.find((s) => s.id === active) ?? FORBIDDEN;
-  const groups = [...new Set(SECTIONS.map((s) => s.group))].filter((g) => g !== 'Account');
+  const groups = [...new Set(SECTIONS.map((s) => s.group))];
 
   return (
     <Sidebar.Provider collapsible="icon" peekable={false} side={isFa ? "right" : "left"} className="mf-admin h-svh bg-kumo-base"
@@ -229,10 +228,11 @@ export function AdminApp() {
         </header>
         {/* List pages grow with the window (e.g. when the sidebar collapses); forms keep a readable width. */}
         <main className={`mx-auto w-full flex-1 px-4 py-8 md:px-8 md:py-10 ${WIDE.has(current.id) ? 'max-w-[1536px]' : 'max-w-4xl'}`}>
-          {settings && !can('editor') && current !== FORBIDDEN && <Banner className="mb-6" size="sm" description={t('You can look around, but your access level does not allow changes.')} />}
+          {settings && !can('editor') && current !== FORBIDDEN && current.id !== 'profile' && <Banner className="mb-6" size="sm" description={t('You can look around, but your access level does not allow changes.')} />}
           {settings ? (
             // A disabled fieldset turns off every button and field inside it; the server refuses the change as well.
-            <fieldset disabled={!can('editor')} className="contents">{current.render({ settings, save, reload, update })}</fieldset>
+            // One's own profile is everyone's to change.
+            <fieldset disabled={!can('editor') && current.id !== 'profile'} className="contents">{current.render({ settings, save, reload, update })}</fieldset>
           ) : (
             <div className="flex justify-center py-20"><Loader /></div>
           )}

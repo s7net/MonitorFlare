@@ -13,8 +13,8 @@ const RULES: [methods: string, path: RegExp, role: Role][] = [
   ['GET', /^\/api\/incidents\/[\w-]+$/, 'viewer'],
   ['GET', /^\/api\/admin\/(settings|incidents|maintenance|ssl|export\/csv)$/, 'viewer'],
   ['POST', /^\/api\/auth\/(login|verify-2fa|set-password)$/, 'viewer'],
-  // Everyone's own password; the route checks the current one.
-  ['POST', /^\/api\/admin\/password$/, 'viewer'],
+  // Everyone's own password, where the route checks the current one, and picture.
+  ['POST', /^\/api\/admin\/(password|avatar)$/, 'viewer'],
   ['POST DELETE', /^\/api\/push\/visitors$/, 'viewer'],
   ['GET POST PUT PATCH DELETE', /^\/api\/heartbeat\/[^/]+$/, 'viewer'],
 

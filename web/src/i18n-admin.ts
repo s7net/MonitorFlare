@@ -392,4 +392,10 @@ export const FA_ADMIN: Record<string, string> = {
   'Replaced with the real values when the alert is sent:': 'موقع ارسال با مقدار واقعی جایگزین می‌شوند:',
   'System': 'سیستم',
   'The domain, the panel address, branding and custom code.': 'دامنه، آدرس پنل، برندینگ و کد سفارشی.',
+  'Choose a profile picture': 'انتخاب عکس پروفایل',
+  'Profile picture saved': 'عکس پروفایل ذخیره شد',
+  'Profile picture removed': 'عکس پروفایل حذف شد',
+  'Could not save the picture': 'عکس ذخیره نشد',
+  'Remove picture': 'حذف عکس',
+  'This picture cannot be used. Choose another one.': 'این عکس قابل استفاده نیست. یکی دیگر انتخاب کنید.',
 };

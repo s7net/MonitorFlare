@@ -1,0 +1,185 @@
+// Servers that run monitorflare-node: reports, questions, alerts and the panel. Run with node tests/nodes.mjs /path/to/wrangler-dry-run/index.js
+import assert from 'node:assert/strict';
+import { createCipheriv, createHmac, randomBytes } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createServer as createHttp } from 'node:http';
+import { createServer } from 'node:net';
+import { Miniflare, Response } from 'miniflare';
+
+let alerts = [], mf, db, worker, cookie;
+const cron = () => worker.scheduled({ cron: '* * * * *' });
+const fetch = (path, method = 'GET', body, headers = {}) => mf.dispatchFetch('http://localhost' + path, { method, headers, body });
+const api = async (path, method, body) => {
+  const response = await fetch('/api' + path, method, body && JSON.stringify(body), { ...(body && { 'Content-Type': 'application/json' }), cookie });
+  return { status: response.status, body: await response.json() };
+};
+
+/** Alerts go to `hook`. With `outboundService` nothing leaves this machine, but the Worker cannot open a TCP connection either. */
+async function start(hook, outboundService) {
+  mf = new Miniflare({
+    modules: [{ type: 'ESModule', path: 'index.js', contents: readFileSync(process.argv[2], 'utf8') }],
+    compatibilityDate: '2024-09-23', compatibilityFlags: ['nodejs_compat_v2'], d1Databases: ['DB'], bindings: { ADMIN_PASSWORD: 'local-test-only' }, outboundService,
+  });
+  db = await mf.getD1Database('DB');
+  for (const name of readdirSync('migrations').filter((n) => n.endsWith('.sql')).sort()) {
+    for (const stmt of readFileSync('migrations/' + name, 'utf8').replace(/--.*$/gm, '').split(';')) if (stmt.trim()) await db.prepare(stmt).run();
+  }
+  await db.prepare("INSERT INTO notifications(id,type,config,enabled,created_at) VALUES ('h','webhook',?,1,unixepoch())").bind(JSON.stringify({ webhookUrl: hook })).run();
+  worker = await mf.getWorker();
+  cookie = '';
+  cookie = 'auth=' + (await api('/auth/login', 'POST', { username: 'admin', password: 'local-test-only' })).body.token;
+}
+
+const now = () => Math.floor(Date.now() / 1000);
+const minute = () => Math.floor(now() / 60);
+const point = (m, cpu = 10, disk = 40) => [m, cpu, cpu + 5, 50, 0, 0.5, 1000, 2000, disk];
+const report = (points, more = {}) => JSON.stringify({ v: '0.1.0', now: now(), host: 'web', os: 'Debian', kernel: '6', cpu: 'x', arch: 'x86_64', cores: 2, up: 9, mem: 100, swap: 0, disks: [['/', 100, 40]], hot: [], p: points, ...more });
+const send = async (token, body) => {
+  const response = await fetch('/api/node/report', 'POST', body, { authorization: 'Bearer ' + token, 'cf-connecting-ip': '127.0.0.1' });
+  return [response.status, await response.text()];
+};
+const node = async (id) => (await api('/admin/nodes')).body.nodes.find((n) => n.id === id);
+const titles = () => alerts.splice(0).map((a) => `${a.event} ${a.title} | ${a.details}`);
+const add = async (data) => { const { status, body } = await api('/admin/nodes', 'POST', data); assert.equal(status, 200, JSON.stringify(body)); return body; };
+
+async function push() {
+  for (const bad of [{}, { name: ' ' }, { name: 'x', mode: 'ssh' }, { name: 'x', every: 2 }, { name: 'x', port: 80 }, { name: 'x', port: '9797' }, { name: 'x', limits: [1, 2] }, { name: 'x', limits: [1, 2, 101] }, { name: 'x', address: 'a b' }]) {
+    assert.equal((await api('/admin/nodes', 'POST', bad)).status, 400, JSON.stringify(bad));
+  }
+  const { id, token } = await add({ name: 'web', limits: [90, 85, 0] });
+  // Only a hash is kept, and neither it nor the token reaches the panel.
+  const secret = token.split('.')[1];
+  assert.ok(!JSON.stringify(await db.prepare('SELECT * FROM nodes').all()).includes(secret));
+  assert.ok(!/token|pull_?key/i.test(JSON.stringify((await api('/admin/nodes')).body)));
+
+  const m = minute();
+  assert.deepEqual(await send(token, report([])), [200, '5 90 85 0 0']);
+  assert.equal((await node(id)).state, 'up');
+  assert.deepEqual([(await send(`${id}.wrong`, report([])))[0], (await send('none.' + secret, report([])))[0], (await send('x', report([])))[0]], [401, 410, 401]);
+  for (const bad of ['', '[]', '{}', 'null', report([['x']]), report([[m, 1]]), report([point(m).with(1, -1)]), report([], { now: 'x' }), report([], { host: 'x'.repeat(70000) })]) assert.equal((await send(token, bad))[0], 400, bad.slice(0, 80));
+
+  // Two hours at once, with repeated, future and very old minutes left out; whole hours become rows of their own.
+  const from = m - 100;
+  await send(token, report(Array.from({ length: 100 }, (_, i) => point(from + i))));
+  await send(token, report([point(from + 98, 77), point(from + 99, 77), point(m, 77), point(m + 50, 77), point(5, 77)], { host: '<b>', disks: [['/', 1, 1], 'x', [5]] }));
+  const read = async (hours) => (await api(`/admin/nodes/${id}?hours=${hours}`)).body;
+  let { points, node: seen } = await read(24);
+  assert.deepEqual(points.map((p) => p[0]), Array.from({ length: 101 }, (_, i) => from + i));
+  assert.deepEqual([points.at(-2)[1], points.at(-1)[1], seen.info.host, seen.info.disks.length], [10, 77, '<b>', 2]);
+  const rows = (await db.prepare('SELECT hour, points FROM node_hours WHERE node_id = ? ORDER BY hour').bind(id).all()).results;
+  assert.deepEqual(rows.map((r) => r.hour), [...new Set(points.map((p) => Math.floor(p[0] / 60)))].slice(0, -1));
+
+  // A server whose clock is three hours behind lands in the right hour.
+  const late = await add({ name: 'late' });
+  await send(late.token, report([point(m - 180)], { now: now() - 3 * 3600 }));
+  assert.equal((await node(late.id)).last[0], m);
+  await api('/admin/nodes/' + late.id, 'DELETE');
+  assert.equal((await send(late.token, report([])))[0], 410);
+
+  // Limits: once when it starts, once when it ends, nothing while it lasts or when the server cannot tell yet.
+  assert.deepEqual(titles(), []);
+  const hot = (list) => send(token, report([], { hot: list, p: [] }));
+  await hot(['cpu']); await hot(['cpu', 'mem', 'bad']); await hot(null); await hot(['mem']); await hot([]);
+  assert.deepEqual(titles().map((t) => t.split('|')[0].trim()), ['server.problem سرور web از حد مجاز گذشت', 'server.problem سرور web از حد مجاز گذشت', 'server.ok سرور web به حالت عادی برگشت', 'server.ok سرور web به حالت عادی برگشت']);
+
+  // Two reports at the same moment lose nothing and alert once.
+  await Promise.all([hot(['disk']), hot(['disk']), send(token, report([point(m + 1)], { hot: ['disk'] }))]);
+  assert.equal(titles().length, 1);
+  assert.equal((await node(id)).last[0], m + 1);
+  await hot([]); titles();
+
+  // Down after two missed reports, told once, and up again with the next one.
+  const silent = (s) => db.prepare('UPDATE nodes SET seen_at = ? WHERE id = ?').bind(now() - s, id).run();
+  await silent(640); await cron(); assert.deepEqual(titles(), []);
+  await silent(680); await cron(); await cron();
+  assert.deepEqual([titles(), (await node(id)).state], [['server.problem سرور web قطع شد | ۱۱ دقیقه است که گزارشی نرسیده.'], 'down']);
+  await send(token, report([]));
+  assert.deepEqual([titles(), (await node(id)).state], [['server.ok سرور web دوباره در دسترس است | ۱۱ دقیقه از سرور خبری نبود.'], 'up']);
+
+  // A new token ends the old one, without an outage for it.
+  const { body: { token: next } } = await api(`/admin/nodes/${id}/token`, 'POST');
+  assert.deepEqual([(await send(token, report([])))[0], (await send(next, report([])))[0]], [401, 200]);
+  await api('/admin/nodes/' + id, 'PUT', { name: 'web 2', every: 1, limits: [50, 0, 0] });
+  assert.deepEqual(await send(next, report([])), [200, '1 50 0 0 0']);
+  await api('/admin/nodes/' + id, 'DELETE');
+  assert.equal(await db.prepare('SELECT count(*) AS n FROM node_hours').first('n'), 0);
+}
+
+async function pull() {
+  // Speaks like the program: src/pull.rs in monitorflare-node.
+  const hmac = (key, text) => createHmac('sha256', key).update(text).digest();
+  let key, answer = () => report([]), questions = [];
+  const server = createServer((socket) => {
+    socket.on('error', () => {});
+    socket.once('data', (data) => {
+      const [, text, tag] = /^(.*) (\w+)\n$/.exec(String(data));
+      if (hmac(hmac(key, 'ask'), text).toString('hex') !== tag) return socket.destroy();
+      questions.push(text.split(' '));
+      const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', hmac(key, 'answer'), iv).setAAD(Buffer.from(answer.nonce ?? text.split(' ')[1]));
+      socket.end(Buffer.concat([iv, cipher.update(answer()), cipher.final(), cipher.getAuthTag()]));
+    });
+  });
+  const listen = (port = 0) => new Promise((done) => server.listen(port, '127.0.0.1', () => done(server.address().port)));
+  const port = await listen();
+  const { id, token } = await add({ name: 'db', mode: 'pull', every: 1, port, limits: [90, 90, 0] });
+  key = hmac(token.split('.')[1], 'monitorflare pull');
+  await cron();
+  assert.equal(questions.length, 0, 'nothing to ask before the server said hello');
+  const m = minute();
+  assert.deepEqual(await send(token, report([point(m - 3)])), [200, `1 90 90 0 ${port}`]);
+  assert.equal((await node(id)).state, 'new', 'saying hello does not prove that the port is open');
+
+  answer = () => report([point(m - 2), point(m - 1)]);
+  await cron();
+  let n = await node(id);
+  assert.deepEqual([n.state, n.closed, n.last[0], questions[0].slice(2)], ['up', false, m - 1, [String(m - 4), '90', '90', '0']]);
+  await cron();
+  assert.equal(questions.length, 1, 'not before its minute');
+
+  // Wrong answers and a closed port: down after three, told once; its own reports do not bring it back.
+  const due = () => db.prepare('UPDATE nodes SET asked_at = 0 WHERE id = ?').bind(id).run();
+  answer.nonce = 'other';
+  await due(); await cron();
+  assert.deepEqual([(await node(id)).closed, (await node(id)).state], [true, 'up']);
+  await new Promise((done) => server.close(done));
+  for (let i = 0; i < 3; i++) { await due(); await cron(); }
+  assert.equal((await send(token, report([point(m)])))[0], 200);
+  n = await node(id);
+  assert.deepEqual([titles().map((t) => t.split(' | ')[1]), n.state, n.last[0]], [['۳ بار پشت سر هم به درخواست جواب نداد.'], 'down', m]);
+  await listen(port); answer = () => report([], { hot: ['mem'] });
+  await due(); await cron();
+  assert.deepEqual([titles().length, (await node(id)).state, (await node(id)).closed], [2, 'up', false]);
+
+  // Changing to the other way needs no new command.
+  await api('/admin/nodes/' + id, 'PUT', { name: 'db', mode: 'push', port });
+  assert.deepEqual([(await node(id)).state, (await send(token, report([])))[1], (await node(id)).state, titles().length], ['new', '5 90 90 90 0', 'up', 1]);
+  server.close();
+}
+
+async function downloads() {
+  const script = await (await fetch('/node.sh')).text();
+  assert.equal(script, "MF_URL='http://localhost'\nexport MF_URL\nfile install.sh");
+  assert.equal(await (await fetch('/node/monitorflare-node-x86_64.sha256')).text(), 'file monitorflare-node-x86_64.sha256');
+  for (const bad of ['install.sh', 'monitorflare-node-mips', 'monitorflare-node-x86_64%2F..%2Fx']) assert.equal((await fetch('/node/' + bad)).status, 404);
+}
+
+await start('https://hook.example/x', async (request) => {
+  const { hostname, pathname } = new URL(request.url);
+  if (hostname === 'hook.example') { alerts.push(await request.json()); return new Response('ok'); }
+  if (hostname === 'github.com') return new Response(pathname.includes('/releases/download/v') ? 'file ' + pathname.split('/').pop() : '', { status: 200 });
+  return new Response('', { status: 500 });
+});
+await downloads();
+await push();
+await mf.dispose();
+
+const hook = createHttp((request, response) => {
+  let body = '';
+  request.on('data', (part) => (body += part)).on('end', () => { alerts.push(JSON.parse(body)); response.end('ok'); });
+});
+await new Promise((done) => hook.listen(0, '127.0.0.1', done));
+await start(`http://127.0.0.1:${hook.address().port}/`);
+await pull();
+console.log('Server checks passed');
+await mf.dispose();
+process.exit(0);

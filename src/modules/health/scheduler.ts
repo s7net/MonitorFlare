@@ -11,6 +11,7 @@ import { NotificationService } from '../notifications/service';
 import type { Env } from '@/shared/types';
 import { updateToken, updateWorkerFromGithub } from '../settings/update';
 import { listWindows } from '../maintenance';
+import { NodesService } from '../nodes/service';
 import { checkCertificates } from './ssl';
 import { claimPeriodic } from '@/shared/kv';
 import { CHECK_BUDGET, SSL_REQUESTS, checkCost, planRounds } from '@/shared/budget';
@@ -90,6 +91,15 @@ export class HealthScheduler {
       } catch (err) {
         console.error('[CRON] SSL check failed:', err);
       }
+    }
+
+    // Servers. Only the ones that are asked cost requests, and a failure here must not stop what follows.
+    try {
+      const nodes = new NodesService(this.env.DB, notificationService, settings.baseUrl || '');
+      left = Math.max(0, left - (await nodes.tick(Math.max(1, Math.min(left, settings.workersPlan === 'paid' ? 50 : 8)))));
+      if (minute % 60 === 23) await nodes.cleanup();
+    } catch (err) {
+      console.error('[CRON] Servers failed:', err);
     }
 
     // Check auto-backup to Telegram if enabled

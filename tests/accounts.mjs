@@ -132,9 +132,9 @@ try {
   // Every route in the source, for every role. Public ones stay open; the rest need at least the role written here.
   const PUBLIC = new Set(['GET /settings', 'GET /version', 'GET /uptime', 'GET /services', 'GET /services/:id', 'GET /services/:id/hourly', 'GET /services/:id/checks',
     'GET /incidents', 'GET /incidents/history', 'GET /incidents/:id', 'GET /maintenance', 'GET /push/public-key', 'POST /push/visitors', 'DELETE /push/visitors',
-    'POST /auth/login', 'POST /auth/verify-2fa', 'POST /auth/passkey', 'POST /auth/passkey/options', 'POST /auth/set-password', 'GET /auth/verify', 'ALL /heartbeat/:token']);
-  const NEEDS = { viewer: ['POST /auth/renew', 'POST /admin/password', 'POST /admin/avatar', 'GET /admin/settings', 'GET /admin/incidents', 'GET /admin/maintenance', 'GET /admin/ssl', 'GET /admin/export/csv'],
-    editor: ['POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check', 'PUT /admin/monitoring/:id',
+    'POST /auth/login', 'POST /auth/verify-2fa', 'POST /auth/passkey', 'POST /auth/passkey/options', 'POST /auth/set-password', 'GET /auth/verify', 'ALL /heartbeat/:token', 'POST /node/report']);
+  const NEEDS = { viewer: ['POST /auth/renew', 'POST /admin/password', 'POST /admin/avatar', 'GET /admin/settings', 'GET /admin/incidents', 'GET /admin/maintenance', 'GET /admin/ssl', 'GET /admin/export/csv', 'GET /admin/nodes', 'GET /admin/nodes/:id'],
+    editor: ['POST /admin/nodes', 'PUT /admin/nodes/:id', 'DELETE /admin/nodes/:id', 'POST /admin/nodes/:id/token', 'POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check', 'PUT /admin/monitoring/:id',
       'DELETE /admin/monitoring/:id/history/:scope', 'PUT /admin/service-order', 'PUT /admin/groups', 'PUT /admin/maintenance', 'POST /incidents', 'PUT /incidents/:id',
       'DELETE /incidents/:id', 'POST /incidents/:id/updates', 'PUT /incidents/:id/updates/:updateId', 'PUT /admin/settings', 'POST /admin/settings'],
     admin: ['GET /notifications', 'POST /notifications', 'PATCH /notifications/:id', 'DELETE /notifications/:id', 'POST /notifications/:id/test', 'GET /push/key', 'POST /push/subscribe'] };
@@ -162,7 +162,7 @@ try {
   }
   // A custom account gets exactly the sections opened for it, at the level opened, and nothing of the others.
   const OPEN = {
-    services: [['GET /admin/ssl', 'GET /admin/export/csv'], ['POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check',
+    services: [['GET /admin/ssl', 'GET /admin/export/csv', 'GET /admin/nodes', 'GET /admin/nodes/:id'], ['POST /admin/nodes', 'PUT /admin/nodes/:id', 'DELETE /admin/nodes/:id', 'POST /admin/nodes/:id/token', 'POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check',
       'PUT /admin/monitoring/:id', 'DELETE /admin/monitoring/:id/history/:scope', 'PUT /admin/service-order', 'PUT /admin/settings', 'POST /admin/settings']],
     groups: [[], ['PUT /admin/groups']],
     incidents: [['GET /admin/incidents'], ['POST /incidents', 'PUT /incidents/:id', 'DELETE /incidents/:id', 'POST /incidents/:id/updates', 'PUT /incidents/:id/updates/:updateId']],

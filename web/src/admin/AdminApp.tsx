@@ -8,6 +8,7 @@ import {
   FlaskIcon,
   FoldersIcon,
   GearSixIcon,
+  HardDrivesIcon,
   MegaphoneIcon,
   PulseIcon,
   ShieldCheckIcon,
@@ -25,6 +26,7 @@ import { useToast } from './ui';
 import { GroupsSection } from './GroupsSection';
 import { ServicesSection } from './ServicesSection';
 import { TesterSection } from './TesterSection';
+import { NodesSection } from './NodesSection';
 import { NotificationsSection } from './NotificationsSection';
 import { IncidentsSection } from './IncidentsSection';
 import { MaintenanceSection } from './MaintenanceSection';
@@ -57,6 +59,7 @@ type SectionDef = {
 const ALL_SECTIONS: SectionDef[] = [
   { id: 'services', area: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: (p) => <ServicesSection settings={p.settings} save={p.save} reload={p.reload} /> },
   { id: 'groups', area: 'groups', label: 'Groups', icon: FoldersIcon, group: 'Monitoring', render: (p) => <GroupsSection {...p} /> },
+  { id: 'nodes', area: 'services', label: 'Servers', icon: HardDrivesIcon, group: 'Monitoring', render: () => <NodesSection /> },
   { id: 'incidents', area: 'incidents', label: 'Announcements', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
   { id: 'maintenance', area: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
   { id: 'tester', area: 'services', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
@@ -75,7 +78,7 @@ const FORBIDDEN: SectionDef = { id: 'forbidden', label: 'No access', icon: Shiel
 
 // 'Monitoring' is also an announcement stage («زیر نظر»); the nav group means «پایش».
 const navGroup = (group: string) => (isFa && group === 'Monitoring' ? 'پایش' : t(group));
-const WIDE = new Set(['services', 'groups', 'incidents', 'maintenance', 'tester', 'notifications']);
+const WIDE = new Set(['services', 'groups', 'nodes', 'incidents', 'maintenance', 'tester', 'notifications']);
 const sectionFromHash = () => ALL_SECTIONS.find((s) => `#${s.id}` === location.hash)?.id ?? SECTIONS[0].id;
 
 let audio: AudioContext | undefined;

@@ -6,6 +6,8 @@ import { authRoutes } from '@/modules/auth';
 import { settingsRoutes } from '@/modules/settings/routes';
 import { incidentRoutes } from '@/modules/incidents/routes';
 import { uiRoutes } from '@/modules/ui';
+import { nodeRoutes } from '@/modules/nodes/routes';
+import { nodeDownloads } from '@/modules/nodes/download';
 import { maintenanceRoutes } from '@/modules/maintenance';
 import type { Env } from '@/shared/types';
 import { ensureStorage } from '@/shared/database/storage';
@@ -30,4 +32,6 @@ export const createApp = (env: Env) =>
     .use(settingsRoutes)
     .use(incidentRoutes)
     .use(maintenanceRoutes)
+    .use(nodeRoutes)
+    .use(nodeDownloads)
     .use(uiRoutes);

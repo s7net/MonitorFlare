@@ -174,6 +174,42 @@ export class NotificationService {
     }
   }
 
+  /** News about a server, to every enabled destination. */
+  async sendNotice(notice: { bad: boolean; title: string; details: string; server: { id: string; name: string } }, baseUrl: string): Promise<void> {
+    const { bad, details, server } = notice;
+    const title = `${bad ? '🔴' : '🟢'} ${notice.title}`;
+    const text = `${title}\n${details}`;
+    const telegram = (botToken: string, chatId: string) => TelegramProvider.sendMessage(botToken, chatId, text, baseUrl, undefined, undefined, { title, error: details, brand: brandOf(this.settings) });
+    const post = async (url: string, body: object, headers = {}) => {
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    };
+    let sent = 0;
+    for (const { id, type, config, enabled } of await this.repository.getAllNotifications()) {
+      if (!enabled) continue;
+      try {
+        if (type === 'telegram' && config?.botToken && config?.chatId) await telegram(config.botToken, config.chatId);
+        else if (type === 'slack' && config?.webhookUrl) await post(config.webhookUrl, { text });
+        else if (type === 'discord' && config?.webhookUrl) await post(config.webhookUrl, { embeds: [{ title, description: details, color: bad ? 15548997 : 2067276 }] });
+        else if (type === 'webhook' && config?.webhookUrl) {
+          await post(config.webhookUrl, { event: bad ? 'server.problem' : 'server.ok', timestamp: new Date().toISOString(), server, title: notice.title, details },
+            config.secretHeader?.trim() ? { 'X-MonitorFlare-Secret': config.secretHeader.trim() } : {});
+        } else if (type === 'webpush' && config?.endpoint && this.env?.DB) {
+          const result = await WebPushProvider.send(this.env.DB, config as any, {
+            title: brandOf(this.settings), body: text, icon: iconOf(this.settings), url: baseUrl || undefined, urgent: bad,
+          }, vapidSubject(baseUrl));
+          if (result === 'gone') { await this.repository.deleteNotification(id); continue; }
+        } else continue;
+        sent++;
+      } catch (err) {
+        console.error(`[NOTIFICATION] Failed to send to ${type} integration:`, err);
+      }
+    }
+    if (!sent && this.env?.TELEGRAM_BOT_TOKEN && this.env.TELEGRAM_CHAT_ID) {
+      await telegram(this.env.TELEGRAM_BOT_TOKEN, this.env.TELEGRAM_CHAT_ID).catch((err) => console.error('[NOTIFICATION] Failed to send alert via env telegram secrets:', err));
+    }
+  }
+
   async sendBackupToTelegram(
     backupJson: string,
     filename: string = 'monitorflare-backup.json'

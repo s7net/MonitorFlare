@@ -2,23 +2,10 @@ import { connect } from 'cloudflare:sockets';
 import { ValidationError } from '@/shared/errors';
 import { tcpTarget } from '@/shared/validation';
 import { faDuration } from '../notifications/providers/telegram';
+import { COL, COLUMNS, METRICS, isPercent, type Metric, type NodeInfo, type Point } from '@/shared/node-metrics';
 import type { NotificationService } from '../notifications/service';
 
-export const METRICS = ['cpu', 'mem', 'disk'] as const;
-type Metric = (typeof METRICS)[number];
 const FA: Record<Metric, string> = { cpu: 'پردازنده', mem: 'حافظه', disk: 'دیسک' };
-
-/** [minute, cpu, highest cpu, memory %, swap %, load, bytes in per second, bytes out, disk %] */
-export type Point = number[];
-const FIELDS = 9;
-
-export interface NodeInfo {
-  v: string; host: string; os: string; kernel: string; cpu: string; arch: string;
-  cores: number; up: number; mem: number; swap: number;
-  disks: [mount: string, total: number, used: number][];
-  /** Minutes the server's clock is behind ours. */
-  skew: number;
-}
 
 interface NodeRow {
   id: string; name: string; mode: 'push' | 'pull'; token_hash: string; pull_key: string | null;
@@ -46,6 +33,7 @@ async function hmac(key: Uint8Array<ArrayBuffer>, text: string) {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '').slice(0, 120);
 const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.min(value, Number.MAX_SAFE_INTEGER) : 0);
+const lists = (value: unknown, max: number): unknown[][] => (Array.isArray(value) ? value : []).slice(0, max).filter(Array.isArray);
 
 export interface Report { info: NodeInfo; hot: Metric[] | null; points: Point[] }
 
@@ -59,17 +47,19 @@ export function parseReport(body: string, now = seconds()): Report | undefined {
   const skew = Math.abs(off) > 90 ? Math.round(off / 60) : 0;
   const points: Point[] = [];
   for (const p of raw.p.slice(0, 200)) {
-    if (!Array.isArray(p) || p.length !== FIELDS || !p.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) return;
+    if (!Array.isArray(p) || p.length !== COLUMNS.length || !p.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) return;
     const minute = Math.floor(p[0]) + skew;
     const last = points.at(-1)?.[0] ?? 0;
     if (minute <= last || minute > now / 60 + 2 || minute < now / 60 - 180) continue;
-    points.push([minute, ...p.slice(1).map((n, i) => ([4, 5, 6].includes(i) ? count(n) : Math.min(n, 100)))]);
+    points.push([minute, ...p.slice(1).map((n, i) => (isPercent(i + 1) ? Math.min(n, 100) : count(n)))]);
   }
   return {
     info: {
       v: text(raw.v), host: text(raw.host), os: text(raw.os), kernel: text(raw.kernel), cpu: text(raw.cpu), arch: text(raw.arch),
       cores: count(raw.cores), up: count(raw.up), mem: count(raw.mem), swap: count(raw.swap), skew,
-      disks: (Array.isArray(raw.disks) ? raw.disks : []).slice(0, 8).filter(Array.isArray).map((d: unknown[]) => [text(d[0]), count(d[1]), count(d[2])]),
+      disks: lists(raw.disks, 8).map((d) => [text(d[0]), count(d[1]), count(d[2]), count(d[3])]),
+      busy: (Array.isArray(raw.busy) ? raw.busy : []).slice(0, 256).map(count),
+      top: lists(raw.top, 12).map((d) => [text(d[0]), count(d[1]), count(d[2]), count(d[3])]),
     },
     hot: Array.isArray(raw.hot) ? METRICS.filter((m) => raw.hot.includes(m)) : null,
     points,
@@ -213,7 +203,7 @@ export class NodesService {
     if (node.state === 'down' && state === 'up') {
       await this.alert(node, false, 'دوباره در دسترس است', `${faDuration(Math.max(0, Math.floor((now - node.seen_at) / 60)))} از سرور خبری نبود.`);
     }
-    const value = (m: Metric) => report.points.at(-1)?.[{ cpu: 1, mem: 3, disk: 8 }[m]];
+    const value = (m: Metric) => report.points.at(-1)?.[COL[m]];
     const say = (list: Metric[]) => list.map((m) => FA[m] + (value(m) === undefined ? '' : ` ${Math.round(value(m)!).toLocaleString('fa-IR')}٪`)).join('، ');
     const rose = hot.filter((m) => !before.includes(m)), fell = before.filter((m) => !hot.includes(m));
     if (rose.length) await this.alert(node, true, 'از حد مجاز گذشت', say(rose));

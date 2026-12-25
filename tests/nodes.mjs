@@ -32,8 +32,8 @@ async function start(hook, outboundService) {
 
 const now = () => Math.floor(Date.now() / 1000);
 const minute = () => Math.floor(now() / 60);
-const point = (m, cpu = 10, disk = 40) => [m, cpu, cpu + 5, 50, 0, 0.5, 1000, 2000, disk];
-const report = (points, more = {}) => JSON.stringify({ v: '0.1.0', now: now(), host: 'web', os: 'Debian', kernel: '6', cpu: 'x', arch: 'x86_64', cores: 2, up: 9, mem: 100, swap: 0, disks: [['/', 100, 40]], hot: [], p: points, ...more });
+const point = (m, cpu = 10) => [m, cpu, cpu + 5, 6, 3, 0, 1, 50, 20, 0, 0.5, 0.4, 0.3, 1000, 2000, 0, 5e6, 6e6, 12, 40, 30, 200];
+const report = (points, more = {}) => JSON.stringify({ v: '0.1.0', now: now(), host: 'web', os: 'Debian', kernel: '6', cpu: 'x', arch: 'x86_64', cores: 2, up: 9, mem: 100, swap: 0, disks: [['/', 100, 40, 3]], busy: [5, 15], top: [['nginx', 2, 1.5, 1000]], hot: [], p: points, ...more });
 const send = async (token, body) => {
   const response = await fetch('/api/node/report', 'POST', body, { authorization: 'Bearer ' + token, 'cf-connecting-ip': '127.0.0.1' });
   return [response.status, await response.text()];
@@ -61,11 +61,12 @@ async function push() {
   // Two hours at once, with repeated, future and very old minutes left out; whole hours become rows of their own.
   const from = m - 100;
   await send(token, report(Array.from({ length: 100 }, (_, i) => point(from + i))));
-  await send(token, report([point(from + 98, 77), point(from + 99, 77), point(m, 77), point(m + 50, 77), point(5, 77)], { host: '<b>', disks: [['/', 1, 1], 'x', [5]] }));
+  await send(token, report([point(from + 98, 77), point(from + 99, 77), point(m, 77), point(m + 50, 77), point(5, 77)], { host: '<b>', disks: [['/', 1, 1], 'x', [5]], busy: 'x', top: [[1, 2]] }));
   const read = async (hours) => (await api(`/admin/nodes/${id}?hours=${hours}`)).body;
   let { points, node: seen } = await read(24);
   assert.deepEqual(points.map((p) => p[0]), Array.from({ length: 101 }, (_, i) => from + i));
-  assert.deepEqual([points.at(-2)[1], points.at(-1)[1], seen.info.host, seen.info.disks.length], [10, 77, '<b>', 2]);
+  assert.deepEqual([points.at(-2)[1], points.at(-1)[1], seen.info.host, seen.info.disks, seen.info.busy, seen.info.top], [10, 77, '<b>', [['/', 1, 1, 0], ['', 0, 0, 0]], [], [['', 2, 0, 0]]]);
+  assert.deepEqual(points[0], point(from), 'speeds above 100 are not percent');
   const rows = (await db.prepare('SELECT hour, points FROM node_hours WHERE node_id = ? ORDER BY hour').bind(id).all()).results;
   assert.deepEqual(rows.map((r) => r.hour), [...new Set(points.map((p) => Math.floor(p[0] / 60)))].slice(0, -1));
 

@@ -31,6 +31,12 @@ The status page and admin panel are in Persian (right to left, Jalali dates) and
 - All integrations, or only the ones you choose for a service
 - Editable message templates and repeated "still down" reminders
 
+**Servers**
+- Numbers from the server itself, through [monitorflare-node](https://github.com/s7net/monitorflare-node), installed with one command
+- CPU and each core, memory, swap, disk space and speed, network, load, and the busiest processes
+- Charts from 1 hour to 7 days, and alerts when a server goes silent or passes a limit you set
+- The server sends its numbers, with no open port, or MonitorFlare asks for them
+
 **Admin panel**
 - Hidden behind a path you choose at installation; `/admin` answers 404
 - Sign in with a passkey alone, or with the password and an authenticator app code
@@ -143,7 +149,7 @@ Download a backup first. Once you have signed in on a version with salted passwo
 | 50 external requests per run | Checks use at most 40. Extra services are split into rounds, so each one is checked less often. The Services page shows this |
 | 100,000 D1 rows written per day | Each minute's results go into one row, which is written to the history every 15 minutes |
 | 5 million D1 rows read per day | Uptime totals are saved, and public answers are reused for 30 seconds |
-| 100,000 requests per day | An open status page makes about one request a minute, and none while its tab is hidden |
+| 100,000 requests per day | An open status page makes about one request a minute, and none while its tab is hidden. A server that reports every 5 minutes makes about 290 a day |
 
 Failed checks are also stored one by one, so long outages write more. History is kept for 30 days. If you have the paid Workers plan, select it on the Services page to raise the limit on checks per run.
 

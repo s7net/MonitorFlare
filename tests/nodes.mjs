@@ -83,8 +83,8 @@ async function push() {
   await hot(['cpu']); await hot(['cpu', 'mem', 'bad']); await hot(null); await hot(['mem']); await hot([]);
   assert.deepEqual(titles().map((t) => t.split('|')[0].trim()), ['server.problem سرور web از حد مجاز گذشت', 'server.problem سرور web از حد مجاز گذشت', 'server.ok سرور web به حالت عادی برگشت', 'server.ok سرور web به حالت عادی برگشت']);
 
-  // Two reports at the same moment lose nothing and alert once.
-  await Promise.all([hot(['disk']), hot(['disk']), send(token, report([point(m + 1)], { hot: ['disk'] }))]);
+  // Reports at the same moment lose nothing and alert once.
+  assert.deepEqual((await Promise.all([hot(['disk']), hot(['disk']), hot(['disk']), send(token, report([point(m + 1)], { hot: ['disk'] }))])).map((r) => r[0]), [200, 200, 200, 200]);
   assert.equal(titles().length, 1);
   assert.equal((await node(id)).last[0], m + 1);
   await hot([]); titles();

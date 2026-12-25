@@ -166,12 +166,13 @@ export class NodesService {
     if (!report) return { status: 400, text: 'Invalid report' };
     // Only now is the secret here, so this is when the key for asking is made from it.
     if (node.mode === 'pull' && !node.pull_key) node.pull_key = hex(await hmac(enc.encode(secret), 'monitorflare pull'));
-    await this.store(node, report, node.mode === 'pull', ip);
+    // The server keeps what was not accepted and sends it again.
+    if (!(await this.store(node, report, node.mode === 'pull', ip))) return { status: 503, text: 'Busy' };
     return { status: 200, text: `${node.every} ${JSON.parse(node.limits).join(' ')} ${node.mode === 'pull' ? node.port : 0}` };
   }
 
-  /** `aside`: sent by a server that is asked. Its numbers count, but only an answer proves that its port is open. */
-  private async store(node: NodeRow, report: Report, aside: boolean, ip?: string, again = true): Promise<void> {
+  /** False when other reports of the same server kept getting in between. `aside`: sent by a server that is asked. Its numbers count, but only an answer proves that its port is open. */
+  private async store(node: NodeRow, report: Report, aside: boolean, ip?: string, tries = 5): Promise<boolean> {
     const now = seconds();
     const old: Point[] = JSON.parse(node.points);
     const last = old.at(-1)?.[0] ?? 0;
@@ -191,9 +192,8 @@ export class NodesService {
       .bind(JSON.stringify(hours.get(open) ?? []), JSON.stringify(report.info), JSON.stringify(hot), state, aside ? node.fails : 0,
         Math.max(now, node.seen_at + 1), ip || node.ip, node.pull_key, aside ? node.asked_at : now, node.id, node.seen_at, node.state, node.hot).run();
     if (!meta.changes) {
-      const fresh = again ? await this.row(node.id) : null;
-      if (fresh) await this.store({ ...fresh, pull_key: node.pull_key }, report, aside, ip, false);
-      return;
+      const fresh = tries > 1 ? await this.row(node.id) : null;
+      return fresh ? this.store({ ...fresh, pull_key: node.pull_key }, report, aside, ip, tries - 1) : false;
     }
     const done = [...hours].filter(([hour]) => hour !== open);
     if (done.length) {
@@ -208,6 +208,7 @@ export class NodesService {
     const rose = hot.filter((m) => !before.includes(m)), fell = before.filter((m) => !hot.includes(m));
     if (rose.length) await this.alert(node, true, 'از حد مجاز گذشت', say(rose));
     if (fell.length) await this.alert(node, false, 'به حالت عادی برگشت', say(fell));
+    return true;
   }
 
   private async alert(node: NodeRow, bad: boolean, title: string, details: string) {

@@ -30,5 +30,6 @@ export function RichTextBody({ text }: { text: string }) {
 }
 
 export function RichText({ text, className = '' }: { text: string; className?: string }) {
-  return <div dir="auto" className={`${RICH_TEXT} ${className}`}><RichTextBody text={text} /></div>;
+  // min-w-0: in a grid a wide table would stretch the page instead of scrolling in its own box.
+  return <div dir="auto" className={`min-w-0 ${RICH_TEXT} ${className}`}><RichTextBody text={text} /></div>;
 }

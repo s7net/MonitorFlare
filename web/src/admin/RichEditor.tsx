@@ -281,7 +281,7 @@ export function RichEditor({ label, initial, ready, placeholder, optional, autoF
           ))}
         </div>
       )}
-      <div className="relative">
+      <div className="relative min-w-0">
         {empty && <p aria-hidden className="pointer-events-none absolute inset-x-0 top-0 px-4 py-3.5 text-[15px] leading-7 text-kumo-subtle">{placeholder ?? t('Write what happened and what you are doing about it…')}</p>}
         <div ref={box} role="textbox" aria-multiline aria-label={label} aria-required={!optional} dir={typed ? 'auto' : undefined} contentEditable suppressContentEditableWarning
           className={`max-h-[28rem] min-h-48 overflow-y-auto px-4 py-3.5 text-[15px] leading-7 outline-none ${RICH_TEXT}`}

@@ -94,7 +94,7 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
           </Section>
         </form>
 
-        {isOwner && <PanelPathSection />}
+        {isOwner && <PanelPathSection settings={settings} save={save} />}
 
         {isOwner && <form onSubmit={async (e) => { await submit('session', { sessionHours: Number(sessionHours) })(e); void keepSession(true); }}>
           <Section title={t('Staying signed in')}

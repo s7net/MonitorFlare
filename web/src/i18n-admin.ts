@@ -184,7 +184,7 @@ export const FA_ADMIN: Record<string, string> = {
   'Too many failed login attempts. Please wait 15 minutes.': 'تلاش ناموفق زیاد بود. ۱۵ دقیقه دیگر دوباره امتحان کنید.',
   'Too many failed attempts. Try again later.': 'تلاش ناموفق زیاد بود. کمی بعد دوباره امتحان کنید.',
   'Verification failed or expired. Sign in again.': 'تأیید انجام نشد یا منقضی شد. دوباره وارد شوید.',
-  'Sign in to the panel': 'ورود به پنل مدیریت', 'Verify code': 'تأیید کد', 'Sign in': 'ورود', 'Sign in with a passkey': 'ورود با کلید عبور',
+  'Sign in to the panel': 'ورود به پنل مدیریت', 'Verify code': 'تأیید کد', 'Sign in with a passkey': 'ورود با کلید عبور',
 
   // Admin accounts
   'Back to services': 'بازگشت به سرویس‌ها',
@@ -674,4 +674,6 @@ export const FA_ADMIN: Record<string, string> = {
   'These need a newer version. Update the panel first, then run this on each:': 'این‌ها نسخه‌ی جدیدتری لازم دارند. اول پنل را به‌روز کنید، بعد این دستور را روی هر کدام بزنید:',
   'Select a service to see the vote of each agent. What is off is checked from Cloudflare.': 'روی هر سرویس بزنید تا رأی هر عامل را ببینید. سرویس‌های خاموش را کلادفلر چک می‌کند.',
   'Could not copy': 'کپی نشد',
+  'Sign-in button on the status page': 'دکمه‌ی ورود در صفحه‌ی وضعیت',
+  'Every visitor can then find this address. Whoever is signed in always sees a button to the dashboard, even when this is off.': 'با روشن کردنش، هر بازدیدکننده‌ای آدرس پنل را می‌بیند. کسی که وارد شده باشد همیشه دکمه‌ی داشبورد را دارد، حتی وقتی این خاموش است.',
 };

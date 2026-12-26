@@ -60,6 +60,7 @@ function writable(body: unknown) {
   if ('globalpingToken' in copy) copy.globalpingToken = String(copy.globalpingToken ?? '').trim();
   if ('sessionHours' in copy) copy.sessionHours = cleanSessionHours(copy.sessionHours);
   if ('confirmDown' in copy) copy.confirmDown = Boolean(copy.confirmDown);
+  if ('showLogin' in copy) copy.showLogin = Boolean(copy.showLogin);
   if ('checkInterval' in copy) copy.checkInterval = CHECK_INTERVALS.includes(Number(copy.checkInterval)) ? Number(copy.checkInterval) : 1;
   return copy;
 }

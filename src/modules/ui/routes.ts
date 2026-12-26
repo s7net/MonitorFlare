@@ -29,9 +29,12 @@ const HEAL = `addEventListener('load', async () => {
 
 const PRIVATE = new Set<View>(['admin', 'login', 'password']);
 
+/** The header button on public pages: to the panel for someone signed in, to the sign-in page for the others. */
+interface Panel { path: string; signedIn: boolean }
+
 // The UI is a React app (web/) embedded as strings; every page is the same shell with a boot payload.
-function shell(view: View, adminPath: string, title: string, id?: string, extra?: { me?: Session; passkey?: boolean }) {
-  // The panel's address is only told to someone who already opened it.
+function shell(view: View, adminPath: string, title: string, id?: string, extra?: { me?: Session; passkey?: boolean; panel?: Panel }) {
+  // The panel's address is only told to someone who already opened it, unless the owner shows the sign-in button.
   const boot = JSON.stringify({ view, adminPath: view === 'admin' || view === 'login' ? adminPath : undefined, [view === 'incident' ? 'incidentId' : 'serviceId']: id, build: BUILD_ID, ...extra }).replace(/</g, '\\u003c');
   const html = `<!doctype html>
 <html lang="en" dir="ltr">
@@ -148,11 +151,17 @@ export const uiRoutes = new Elysia({ aot: false })
     const title = settings.brandName || 'Status';
     const cleanPath = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
 
-    if (cleanPath === '/') return shell('status', adminPath, title);
+    const page = async (view: View, id?: string) => {
+      // Visitors have no cookie, so they cost no extra reads.
+      const signedIn = /(?:^|;\s*)auth=/.test(headers.cookie ?? '') && Boolean(await new AuthService(env).session(headers.cookie).catch(() => null));
+      return shell(view, adminPath, title, id, { panel: signedIn ? { path: adminPath, signedIn } : settings.showLogin ? { path: loginPath, signedIn } : undefined });
+    };
+
+    if (cleanPath === '/') return page('status');
 
     const serviceMatch = cleanPath.match(/^\/monitoring\/([^/]+)$/);
     if (serviceMatch) {
-      try { return shell('service', adminPath, title, decodeURIComponent(serviceMatch[1])); }
+      try { return await page('service', decodeURIComponent(serviceMatch[1])); }
       catch { return notFound(path, headers.accept); }
     }
 
@@ -177,9 +186,9 @@ export const uiRoutes = new Elysia({ aot: false })
 
     // The code is after the #, which browsers do not send, so it stays out of logs.
     if (cleanPath === '/set-password') return shell('password', '', 'Set password');
-    if (cleanPath === '/uptime') return shell('uptime', adminPath, title);
-    if (cleanPath === '/incidents') return shell('incidents', adminPath, title);
+    if (cleanPath === '/uptime') return page('uptime');
+    if (cleanPath === '/incidents') return page('incidents');
     const incidentMatch = cleanPath.match(/^\/incidents\/([0-9a-f-]{36})$/i);
-    if (incidentMatch) return shell('incident', adminPath, title, incidentMatch[1]);
+    if (incidentMatch) return page('incident', incidentMatch[1]);
     return notFound(path, headers.accept);
   });

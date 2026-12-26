@@ -382,6 +382,15 @@ try {
   assert.equal((await move({ path: 'new-panel', password: PASSWORD }, admin)).status, 403);
   assert.equal((await move({ path: 'new-panel', password: 'wrong' })).status, 403);
   for (const path of ['', 'abc', 'a/bcd', 'a b c d', 'Admin', '/uptime', 'set-password', '../x-y-z', 'پنل-من', undefined]) assert.equal((await move({ path, password: PASSWORD })).status, 400, String(path));
+  // The header button: always for someone signed in, for visitors only when the owner turns it on.
+  const button = async (cookie) => JSON.parse((await (await call('/', { cookie })).text()).match(/__MF__=(\{.*?\});/)[1]).panel;
+  assert.deepEqual([await button(), await button('auth=wrong'), await button(owner), await button(admin)],
+    [undefined, undefined, { path: PANEL, signedIn: true }, { path: PANEL, signedIn: true }]);
+  assert.equal(await save(admin, { showLogin: true }), 403);
+  assert.equal(await save(owner, { showLogin: true }), 200);
+  assert.deepEqual([await button(), await button(owner)], [{ path: PANEL + '/login', signedIn: false }, { path: PANEL, signedIn: true }]);
+  assert.equal(await save(owner, { showLogin: false }), 200);
+  assert.equal(await button(), undefined);
   await save(owner, { adminPanelPath: '/sneaky' });
   assert.equal((await call(PANEL, { cookie: owner })).status, 200);
   assert.equal((await ok(await move({ path: '/New-Panel', password: PASSWORD }))).path, '/new-panel');

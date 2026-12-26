@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { renderSVG } from 'uqr';
-import { Badge, Banner, Button, ClipboardText, Input, LayerDialog, Text } from '@cloudflare/kumo';
+import { Badge, Banner, Button, ClipboardText, Input, LayerDialog, Switch, Text } from '@cloudflare/kumo';
 import { ShieldCheckIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { Passkeys } from './Passkeys';
@@ -55,7 +55,7 @@ export function UsernameSection({ reload }: { reload: () => Promise<void> }) {
 }
 
 /** Where the panel opens; on the settings page. */
-export function PanelPathSection() {
+export function PanelPathSection({ settings, save }: Pick<SettingsProps, 'settings' | 'save'>) {
   const saved = boot.adminPath.slice(1);
   const [path, setPath] = useState(saved);
   const [password, setPassword] = useState('');
@@ -91,6 +91,10 @@ export function PanelPathSection() {
             <p id="panel-path-help" className="text-sm text-kumo-subtle">{t('Use 4 to 40 English letters, digits, - or _.')}</p>
           </div>
           <CurrentPassword label={t('Current password')} value={password} onChange={setPassword} />
+        </div>
+        <div className="grid gap-1.5 border-t border-kumo-line pt-5">
+          <Switch label={t('Sign-in button on the status page')} checked={Boolean(settings.showLogin)} onCheckedChange={(v) => void save({ showLogin: Boolean(v) })} />
+          <p className="text-sm text-kumo-subtle">{t('Every visitor can then find this address. Whoever is signed in always sees a button to the dashboard, even when this is off.')}</p>
         </div>
       </Section>
     </form>

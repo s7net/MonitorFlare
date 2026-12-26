@@ -134,4 +134,6 @@ const FA: Record<string, string> = {
   'Announcement not found': 'اطلاعیه پیدا نشد',
   'Switch to English': 'English',
   'Switch theme': 'تغییر پوسته',
+  'Dashboard': 'داشبورد',
+  'Sign in': 'ورود',
 };

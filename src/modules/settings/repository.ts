@@ -91,6 +91,7 @@ export class SettingsRepository {
       recoveryTemplate: map.get('recovery_template') || DEFAULT_SETTINGS.recoveryTemplate,
       checkInterval: parseInt(map.get('check_interval') || '1', 10) || 1,
       confirmDown: map.get('confirm_down') !== 'false',
+      showLogin: map.get('show_login') === 'true',
       workersPlan: map.get('workers_plan') === 'paid' ? 'paid' : 'free',
       autoBackupTelegram: map.get('auto_backup_telegram') === 'true' || map.get('auto_backup_telegram') === '1',
       autoBackupIntervalDays: parseFloat(map.get('auto_backup_interval_days') || '1'),
@@ -156,6 +157,7 @@ export class SettingsRepository {
       autoUpdateGithub: 'auto_update_github',
       reminderMinutes: 'reminder_minutes',
       confirmDown: 'confirm_down',
+      showLogin: 'show_login',
       globalpingToken: 'globalping_token',
       alertTargets: 'alert_targets',
     };

@@ -157,6 +157,8 @@ export interface SystemSettings {
   reminderMinutes?: number;
   /** Alert only when two more checks, 20 seconds apart, fail as well. */
   confirmDown?: boolean;
+  /** A sign-in button on the public pages; it tells every visitor where the panel is. */
+  showLogin?: boolean;
   globalpingToken?: string;
   /** HTTP status of Globalping's last refusal, '0' without an answer, '' when it works. Written by the cron. */
   globalpingError?: string;

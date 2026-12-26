@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Banner, Empty, Loader } from '@cloudflare/kumo';
 import { IncidentCard } from '../components/Incidents';
-import { ArrowLeftIcon, ClockCounterClockwiseIcon, MegaphoneIcon, PulseIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ClockCounterClockwiseIcon, GaugeIcon, MegaphoneIcon, PulseIcon, SignInIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, boot, poll } from '../api';
 import { Alerts, Connection, OverallUptime, ServiceList } from '../components/StatusTools';
 import type { Incident, MaintenanceWindow, PublicSettings, Service } from '../types';
@@ -77,6 +77,12 @@ export function PublicHeader({ settings: loaded }: { settings: PublicSettings | 
           <span aria-hidden className="mx-1 h-4 w-px bg-kumo-line" />
           <LangToggle className={TOOL} />
           <ThemeToggle className={TOOL} />
+          {boot.panel && (
+            <a href={boot.panel.path} title={t(boot.panel.signedIn ? 'Dashboard' : 'Sign in')} className={`${LINK} ms-1.5 border border-kumo-line font-medium text-kumo-default sm:px-3`}>
+              {boot.panel.signedIn ? <GaugeIcon size={16} /> : <SignInIcon size={16} className="rtl:-scale-x-100" />}
+              <span className="max-sm:sr-only">{t(boot.panel.signedIn ? 'Dashboard' : 'Sign in')}</span>
+            </a>
+          )}
         </nav>
       </div>
     </header>

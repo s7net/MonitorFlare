@@ -294,7 +294,7 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
   return (
     <div ref={page} className="mf-dash grid gap-5">
       <div className="grid gap-5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Button icon={<ArrowRightIcon className="ltr:-scale-x-100" />} onClick={onClose}>{t('Back to servers')}</Button>
           {canEdit('services') && (
             <div className="flex flex-wrap gap-2">
@@ -305,11 +305,11 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
                 description={t('Its history is deleted and the program on the server stops by itself. This cannot be undone.')}>{t('Remove')}</ConfirmButton>
             </div>
           )}
-          {/* Names of servers are mostly English, so they stand on the left in Persian too. */}
-          <div className="min-w-0 max-md:w-full md:ms-auto ltr:md:order-first ltr:md:ms-0 ltr:md:me-auto"><div dir="ltr" className="grid gap-1">
-            <h1 className="text-3xl font-semibold break-words"><bdi>{node.name}</bdi></h1>
-            <span><Status node={node} /></span>
-          </div></div>
+        </div>
+        {/* The name decides the side: English on the left, Persian on the right, and the state across from it. */}
+        <div dir="auto" className="flex items-center justify-between gap-4 border-b border-kumo-line pb-5">
+          <h1 className="min-w-0 text-3xl leading-snug font-semibold break-words">{node.name}</h1>
+          <span dir={isFa ? 'rtl' : 'ltr'} className="shrink-0"><Status node={node} /></span>
         </div>
         {node.closed && node.state !== 'down' && (
           <Notice>

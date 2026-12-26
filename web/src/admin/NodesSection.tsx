@@ -207,11 +207,11 @@ export function NodesSection() {
                 <button type="button" dir="ltr" onClick={() => setView({ kind: 'details', id: n.id })}
                   className="grid w-full cursor-pointer items-center gap-x-8 gap-y-4 px-5 py-4 text-start transition-colors hover:bg-kumo-fill/40 focus-visible:outline-2 focus-visible:-outline-offset-2 lg:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1.4fr)]">
                   <span className="grid min-w-0 gap-1">
-                    <span className="truncate text-lg font-medium"><bdi>{n.name}</bdi></span>
-                    <span className="truncate text-sm text-kumo-subtle">{n.info.os ? <bdi dir="ltr">{n.info.os}</bdi> : t('Not installed yet')}
+                    <span dir="auto" className="truncate text-lg font-medium lg:text-left">{n.name}</span>
+                    <span dir="auto" className="truncate text-sm text-kumo-subtle lg:text-left">{n.info.os ? <bdi>{n.info.os}</bdi> : t('Not installed yet')}
                       {n.info.v && n.info.v !== data.version && <> · {t('Update available')}</>}</span>
                   </span>
-                  <span dir={isFa ? 'rtl' : 'ltr'} className="grid gap-1 max-lg:justify-self-start"><Status node={n} />{n.seenAt > 0 && <span className="text-[13px] text-kumo-subtle">{n.last ? timeAgo(n.seenAt * 1000) : t('Collecting the first data')}</span>}</span>
+                  <span dir={isFa ? 'rtl' : 'ltr'} className="grid gap-1 max-lg:justify-self-end"><Status node={n} />{n.seenAt > 0 && <span className="text-[13px] text-kumo-subtle">{n.last ? timeAgo(n.seenAt * 1000) : t('Collecting the first data')}</span>}</span>
                   <span dir={isFa ? 'rtl' : 'ltr'} className="grid grid-cols-3 gap-5"><Meters node={n} /></span>
                 </button>
               </li>

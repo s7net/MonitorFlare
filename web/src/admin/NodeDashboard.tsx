@@ -3,7 +3,7 @@ import { Button, Empty, Loader } from '@cloudflare/kumo';
 import { ArrowRightIcon, CaretDownIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { COL, NODE_VERSION, average, isPercent, type Column, type Point } from '../../../src/shared/node-metrics';
 import { api, canEdit, errorMessage, poll } from '../api';
-import { formatTime, timeAgo } from '../components/common';
+import { timeAgo } from '../components/common';
 import { locale, num } from '../format';
 import { isFa, t } from '../i18n';
 import { Status, type Node } from './NodesSection';
@@ -69,12 +69,12 @@ function times(from: number, to: number) {
 }
 
 interface Series { label: string; column: Column }
-interface Frame { points: Point[]; from: number; to: number; gap: number; hours: number; at: number | null; onAt: (minute: number | null) => void }
+interface Frame { points: Point[]; from: number; to: number; gap: number; at: number | null; /** The reading under the pointer. */ here?: Point; onAt: (minute: number | null) => void }
 const W = 1000, H = 100;
 const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
 
-/** `stack` puts the series on top of each other. All charts of the page share the moment under the pointer. */
+/** A row's drawing with its axes. `stack` puts the series on top of each other. The numbers are in the row itself. */
 function Chart({ frame, title, series, format, stack, full }: { frame: Frame; title: string; series: Series[]; format: (n: number) => string; stack?: boolean; full?: boolean }) {
   const { from, to, gap, at, onAt } = frame;
   const size = gap / 3;
@@ -92,7 +92,7 @@ function Chart({ frame, title, series, format, stack, full }: { frame: Frame; ti
   const levels = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
   const { every, list: moments } = times(from, to);
   const x = (minute: number) => ((minute - from) / (to - from)) * W;
-  // Drawn once per reading: the pointer moves over some thirty charts at a time.
+  // Drawn once per reading: the pointer moves over all rows of the page at a time.
   const drawing = useMemo(() => {
     const y = (v: number) => H - (Math.min(v, top) / top) * H;
     const place = (n: number, v: number) => `${x(points[n][0]).toFixed(1)},${y(v).toFixed(2)}`;
@@ -111,28 +111,11 @@ function Chart({ frame, title, series, format, stack, full }: { frame: Frame; ti
       {!stack && columns && !flat && <path d={column(peak, 0)} fill={FLARE} />}
     </>;
   }, [points, from, to, top]);
-  if (points.length < 2) return null;
-
   const near = at === null ? -1 : points.reduce((best, p, n) => (Math.abs(p[0] - at) < Math.abs(points[best][0] - at) ? n : best), 0);
   const left = near < 0 ? 0 : (x(points[near][0] - (columns ? size / 2 : 0)) / W) * 100;
-  const value = (n: number, s: Series) => format(points[n][COL[s.column]]);
-  const swatch = (i: number) => <span aria-hidden className="h-3.5 w-1 shrink-0 rounded-full" style={{ background: COLORS[i] }} />;
   return (
-    <figure className="mf-panel justify-between">
-      <figcaption>{title}</figcaption>
-      <dl className="flex flex-wrap gap-x-7 gap-y-3 pt-1">
-        {series.map((s, i) => {
-          const values = points.map((p) => p[COL[s.column]]);
-          return (
-            <div key={s.column} className="grid gap-0.5">
-              {series.length > 1 && <dt className="flex items-center gap-2 text-sm text-kumo-subtle">{swatch(i)}{s.label}</dt>}
-              <dd className={`font-semibold whitespace-nowrap ${series.length > 1 ? 'text-xl' : 'text-3xl'}`}>{format(values.at(-1)!)}</dd>
-              <dd className="text-[13px] whitespace-nowrap text-kumo-subtle">{t('Average')} <bdi>{format(values.reduce((a, b) => a + b, 0) / values.length)}</bdi><span className="px-1.5">·</span><span className={series.length > 1 ? '' : 'text-(--g-flare)'}>{t('Highest')} <bdi>{format(Math.max(...values))}</bdi></span></dd>
-            </div>
-          );
-        })}
-      </dl>
-      <div dir="ltr" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 pt-3 text-[13px] text-kumo-subtle">
+    <figure>
+      <div dir="ltr" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 pt-4 text-[13px] text-kumo-subtle">
         <div aria-hidden className="relative h-40 text-end leading-none">
           {/* Out of sight, in the flow: gives the column the width of its longest label. */}
           {levels.map((v) => <bdi key={v} className="invisible block h-0 whitespace-nowrap">{format(v)}</bdi>)}
@@ -140,16 +123,12 @@ function Chart({ frame, title, series, format, stack, full }: { frame: Frame; ti
         </div>
         <div className="relative h-40 min-w-0 cursor-crosshair touch-pan-y"
           onPointerMove={(e) => { const box = e.currentTarget.getBoundingClientRect(); onAt(from + ((e.clientX - box.left) / box.width) * (to - from)); }} onPointerLeave={() => onAt(null)}>
-          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${title}: ${series.map((s) => `${s.label} ${value(points.length - 1, s)}`).join('، ')}`} className="size-full overflow-visible">
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={title} className="size-full overflow-visible">
             {drawing}
           </svg>
           {near >= 0 && <>
             <span aria-hidden className="pointer-events-none absolute inset-y-0 w-px bg-kumo-contrast/60" style={{ left: `${left}%` }} />
             {!columns && series.map((s, i) => <span key={s.column} aria-hidden className="pointer-events-none absolute size-2 -translate-1/2 rounded-full border border-kumo-base" style={{ background: COLORS[i], left: `${left}%`, top: `${100 - (Math.min(rows[near][i], top) / top) * 100}%` }} />)}
-            <div dir={isFa ? 'rtl' : 'ltr'} className="pointer-events-none absolute top-1 z-10 grid gap-1 rounded-lg border border-kumo-line bg-(--g-tip) px-2.5 py-2 text-sm whitespace-nowrap text-kumo-default shadow-lg" style={left > 50 ? { right: `calc(${100 - left}% + 10px)` } : { left: `calc(${left}% + 10px)` }}>
-              <span className="text-kumo-subtle">{formatTime(points[near][0] * 60_000)}</span>
-              {series.map((s, i) => <span key={s.column} className="flex items-center gap-2">{swatch(i)}{s.label}<span className="ms-auto ps-4 font-medium">{value(near, s)}</span></span>)}
-            </div>
           </>}
         </div>
         <span />
@@ -169,34 +148,71 @@ function Strip({ frame, value, limit, top, className }: { frame: Frame; value: (
   const { points, from, to, at, onAt } = frame;
   const cells = useMemo(() => {
     const list: (number | undefined)[] = Array(CELLS).fill(undefined);
-    for (const p of points) { const n = Math.min(CELLS - 1, Math.floor(((p[0] - from) / (to - from || 1)) * CELLS)); list[n] = Math.max(list[n] ?? 0, value(p)); }
+    // An older version of the program does not send every number.
+    for (const p of points) { if (value(p) === undefined) continue; const n = Math.min(CELLS - 1, Math.floor(((p[0] - from) / (to - from || 1)) * CELLS)); list[n] = Math.max(list[n] ?? 0, value(p)); }
     // Fewer readings than cells: each one fills the cells since the one before it, unless readings are missing.
     const reach = Math.ceil((frame.gap / (to - from || 1)) * CELLS);
     for (let n = CELLS - 1, next = -1; n >= 0; n--) { if (list[n] !== undefined) next = n; else if (next > 0 && next - n < reach) list[n] = list[next]; }
     return list;
   }, [points, from, to]);
-  const highest = top ?? (Math.max(...cells.map((c) => c ?? 0)) || 1);
-  const here = at === null ? -1 : Math.min(CELLS - 1, Math.floor(((at - from) / (to - from || 1)) * CELLS));
+  const drawing = useMemo(() => {
+    const highest = top ?? (Math.max(...cells.map((c) => c ?? 0)) || 1);
+    const cell = (n: number, height: number) => `M${n * 10 + 1} 100v-${height.toFixed(1)}h8V100Z`;
+    const paths: Record<string, string> = { 'var(--g-track)': cells.map((_, n) => cell(n, 100)).join('') };
+    cells.forEach((c, n) => { if (c === undefined) return; const color = limit ? level(c, limit) : CALM; paths[color] = (paths[color] ?? '') + cell(n, Math.max(4, Math.min(100, (c / highest) * 100))); });
+    return Object.entries(paths).map(([color, d]) => <path key={color} d={d} fill={color} />);
+  }, [cells, top, limit]);
   return (
-    <div aria-hidden dir="ltr" className={`relative flex gap-[2px] ${className}`} onPointerMove={(e) => { const box = e.currentTarget.getBoundingClientRect(); onAt(from + ((e.clientX - box.left) / box.width) * (to - from)); }} onPointerLeave={() => onAt(null)}>
-      {cells.map((c, n) => (
-        <span key={n} className={`flex min-w-0 flex-1 items-end overflow-hidden rounded-[2px] bg-(--g-track) ${here === n ? 'outline-1 outline-kumo-contrast' : ''}`}>
-          {c !== undefined && <span className="block w-full rounded-[2px]" style={{ height: `${Math.max(4, Math.min(100, (c / highest) * 100))}%`, background: limit ? level(c, limit) : CALM }} />}
-        </span>
-      ))}
+    <span aria-hidden dir="ltr" className={`relative block ${className}`} onPointerMove={(e) => { const box = e.currentTarget.getBoundingClientRect(); onAt(from + ((e.clientX - box.left) / box.width) * (to - from)); }} onPointerLeave={() => onAt(null)}>
+      <svg viewBox={`0 0 ${CELLS * 10} 100`} preserveAspectRatio="none" className="block size-full">{drawing}</svg>
       {limit && top && <span className="pointer-events-none absolute inset-x-0 border-t border-dashed border-(--g-red)/70" style={{ bottom: `${(limit / top) * 100}%` }} />}
+      {at !== null && at >= from && at <= to && <span className="pointer-events-none absolute inset-y-0 w-px bg-(--g-flare)" style={{ left: `${((at - from) / (to - from || 1)) * 100}%` }} />}
+    </span>
+  );
+}
+
+const ROW = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 md:grid-cols-[13rem_minmax(0,1fr)_repeat(3,5.75rem)] xl:grid-cols-[18rem_minmax(0,1fr)_repeat(3,7rem)]';
+const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+
+/** One measurement, or a few that belong together, as rows of the section's table. Opens into the full chart. */
+function Metric({ frame, title, series, format, stack, full }: { frame: Frame; title: string; series: Series[]; format: (n: number) => string; stack?: boolean; full?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { points, here } = frame;
+  const several = series.length > 1;
+  const caret = <CaretDownIcon aria-hidden size={12} className={`shrink-0 text-kumo-subtle transition-transform ${open ? 'rotate-180' : ''}`} />;
+  const top = full ? 100 : Math.max(...points.flatMap((p) => series.map((s) => p[COL[s.column]] ?? 0))) || 1;
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="grid w-full cursor-pointer gap-2.5 border-0 bg-transparent px-5 py-3 text-start text-[15px] transition-colors hover:bg-kumo-fill/40 focus-visible:outline-2 focus-visible:-outline-offset-2">
+        {several && <span className="flex items-center gap-2 font-medium">{title}{caret}</span>}
+        {series.map((s, i) => {
+          const c = COL[s.column], values = points.map((p) => p[c]).filter((v) => v !== undefined);
+          const now = here ? here[c] : values.at(-1);
+          return (
+            <span key={s.column} className={ROW}>
+              <span className={`flex items-center gap-2 ${several ? 'text-kumo-subtle' : 'font-medium'}`}>{several && open && <span className="h-3.5 w-1 shrink-0 rounded-full" style={{ background: COLORS[i] }} />}{several ? s.label : <>{title}{caret}</>}</span>
+              <Strip frame={frame} value={(p) => p[c]} top={top} className="h-6 max-md:order-last max-md:col-span-full" />
+              <span className="text-end font-medium whitespace-nowrap">{now === undefined ? '–' : format(now)}</span>
+              <span className="text-end text-sm whitespace-nowrap text-kumo-subtle max-md:hidden">{format(mean(values))}</span>
+              <span className="text-end text-sm whitespace-nowrap text-kumo-subtle max-md:hidden">{format(Math.max(...values))}</span>
+              {open && <span className="order-last col-span-full text-[13px] text-kumo-subtle md:hidden">{t('Average')} <bdi>{format(mean(values))}</bdi> · {t('Highest')} <bdi>{format(Math.max(...values))}</bdi></span>}
+            </span>
+          );
+        })}
+      </button>
+      {open && <div className="px-5 pb-4"><Chart frame={frame} title={title} series={series} format={format} stack={stack} full={full} /></div>}
     </div>
   );
 }
 
-function Vital({ frame, column, title, value, limit, note }: { frame: Frame; column: Column; title: string; value: number; limit: number; note: string }) {
+function Vital({ frame, column, title, value, limit, note }: { frame: Frame; column: Column; title: string; value: number | undefined; limit: number; note: string }) {
   // Off is 0; the colors then change at 90.
   const red = limit || 90;
   return (
     <div className="grid items-center gap-x-8 gap-y-3 p-5 md:grid-cols-[11rem_minmax(0,1fr)]">
       <div className="flex items-end justify-between gap-3 md:grid md:justify-start md:gap-1">
         <h3 className="text-[15px] font-medium">{title}<span className="block text-sm font-normal text-kumo-subtle">{note}</span></h3>
-        <span className="text-4xl leading-tight font-semibold" style={{ color: value >= red * 0.8 ? level(value, red) : undefined }}>{pct(value)}</span>
+        <span className="text-4xl leading-tight font-semibold" style={{ color: value !== undefined && value >= red * 0.8 ? level(value, red) : undefined }}>{value === undefined ? '–' : pct(value)}</span>
       </div>
       <Strip frame={frame} value={(p) => p[COL[column]]} limit={red} top={100} className="h-16" />
     </div>
@@ -211,14 +227,24 @@ const Fact = ({ title, value, note, children }: { title: string; value: string; 
 
 // --- Page ---
 
-const Group = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => (Children.toArray(children).length ? (
+const Group = ({ id, title, frame, children }: { id: string; title: string; frame?: Frame; children: ReactNode }) => (Children.toArray(children).length ? (
   <details open id={'node-' + id} className="group/row scroll-mt-28">
     <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded py-1.5 text-lg font-semibold focus-visible:outline-2 [&::-webkit-details-marker]:hidden"><CaretDownIcon size={14} className="transition-transform group-not-open/row:rotate-90" />{title}</summary>
-    <div className="flex flex-wrap gap-3 pt-2 *:min-w-0 *:grow *:basis-full md:*:basis-[calc(50%-.75rem)] 2xl:*:basis-[calc(33.3%-.75rem)]">{children}</div>
+    <div className="mt-2 divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
+      {frame && (
+        <div aria-hidden className={`${ROW} px-5 py-2.5 text-[13px] text-kumo-subtle max-md:hidden`}>
+          <span />
+          <span dir="ltr" className="flex justify-between">{[frame.from, frame.to].map((m) => <bdi key={m}>{(frame.to - frame.from > 1440 ? day : clock).format(m * 60_000)}</bdi>)}</span>
+          <span className="text-end">{frame.here?.length ? <span className="text-(--g-flare)">{clock.format(frame.here[0] * 60_000)}</span> : t('Now')}</span><span className="text-end">{t('Average')}</span><span className="text-end">{t('Highest')}</span>
+        </div>
+      )}
+      {children}
+    </div>
   </details>
 ) : null);
-const Card = ({ title, wide, full, children }: { title: string; wide?: boolean; full?: boolean; children: ReactNode }) => (
-  <div className={`mf-panel ${full ? 'basis-full!' : wide ? 'md:basis-[calc(66%-.75rem)]!' : ''}`}><h3>{title}</h3><div className="grid content-start gap-4 pt-1">{children}</div></div>
+/** A list in a section's table, with its title in the column of the row names. */
+const Block = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="grid gap-x-5 gap-y-3 px-5 py-4 md:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]"><h3 className="text-[15px] font-medium">{title}</h3><div className="grid min-w-0 content-start gap-4">{children}</div></div>
 );
 /** The first column is the name. */
 const Table = ({ head, rows }: { head: string[]; rows: [ReactNode, ...ReactNode[]][] }) => (
@@ -276,17 +302,22 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
   const { info, last } = node;
   // The mf-node command came with 0.3.
   const hasCommand = Boolean(info.v) && !/^0\.[12]\./.test(info.v!);
+  const closest = at === null || !points.length ? undefined : points.reduce((best, p) => (Math.abs(p[0] - at) < Math.abs(best[0] - at) ? p : best));
+  // Between two readings, but not in a stretch without any.
+  const here = at === null ? undefined : closest && Math.abs(closest[0] - at) <= width(data.hours) * 3 ? closest : [];
   // A new server's charts begin with its first reading.
-  const frame: Frame = { points, from: Math.max(now - data.hours * 60, (points[0]?.[0] ?? 0) - width(data.hours)), to: now, gap: width(data.hours) * 3, hours: data.hours, at, onAt: setAt };
+  const frame: Frame = { points, from: Math.max(now - data.hours * 60, (points[0]?.[0] ?? 0) - width(data.hours)), to: now, gap: width(data.hours) * 3, at, here, onAt: setAt };
   const s = (column: Column, label: string): Series => ({ column, label: t(label) });
   const chart = (title: string, format: (n: number) => string, series: Series[], stack = false, full = isPercent(COL[series[0].column])) => (
-    // Directly here and not inside Chart, so an empty chart takes no place in the grid.
-    points.filter((p) => p[COL[series.at(-1)!.column]] !== undefined).length > 1 && <Chart frame={frame} title={t(title)} format={format} series={series} stack={stack} full={full} />
+    // Directly here and not inside Metric, so a section with nothing in it is left out.
+    points.filter((p) => p[COL[series.at(-1)!.column]] !== undefined).length > 1 && <Metric frame={frame} title={t(title)} format={format} series={series} stack={stack} full={full} />
   );
   /** Not every server has a sensor or uses its swap. */
   const any = (...columns: Column[]) => points.some((p) => columns.some((c) => p[COL[c]] > 0));
 
   const now_ = (column: Column) => last?.[COL[column]] ?? 0;
+  const pick = (column: Column): number | undefined => (here ? here[COL[column]] : now_(column));
+  const show = (n: number | undefined, format: (n: number) => string) => (n === undefined || Number.isNaN(n) ? '–' : format(n));
   const facts: [string, ReactNode][] = [
     ['Host name', info.host], ['Operating system', info.os], ['Kernel', info.kernel], ['Processor', info.cpu || info.arch], ['Address', node.address || node.ip], ['Node version', info.v],
     ['Processor speed', now_('speed') ? hertz(now_('speed')) : ''], ['Restart needed for updates', info.restart === undefined ? '' : t(info.restart ? 'Yes' : 'No')],
@@ -334,12 +365,12 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
       {!node.seenAt ? <Empty title={t('Waiting for the server')} description={t('Run the command on the server. If you no longer have it, make a new one.')} /> : <>
         {last && (
           <div className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
-            <Vital frame={frame} column="cpu" title={t('CPU')} value={now_('cpu')} limit={node.limits[0]} note={info.cores ? (isFa ? `${num(info.cores)} هسته` : `${info.cores} cores`) : ''} />
-            <Vital frame={frame} column="mem" title={t('Memory')} value={now_('mem')} limit={node.limits[1]} note={info.mem ? (isFa ? `از ${bytes(info.mem)}` : `of ${bytes(info.mem)}`) : ''} />
-            <Vital frame={frame} column="disk" title={t('Fullest disk')} value={now_('disk')} limit={node.limits[2]} note={info.disks?.length ? (isFa ? `${num(info.disks.length)} دیسک` : `${info.disks.length} mounted`) : ''} />
+            <Vital frame={frame} column="cpu" title={t('CPU')} value={pick('cpu')} limit={node.limits[0]} note={info.cores ? (isFa ? `${num(info.cores)} هسته` : `${info.cores} cores`) : ''} />
+            <Vital frame={frame} column="mem" title={t('Memory')} value={pick('mem')} limit={node.limits[1]} note={info.mem ? (isFa ? `از ${bytes(info.mem)}` : `of ${bytes(info.mem)}`) : ''} />
+            <Vital frame={frame} column="disk" title={t('Fullest disk')} value={pick('disk')} limit={node.limits[2]} note={info.disks?.length ? (isFa ? `${num(info.disks.length)} دیسک` : `${info.disks.length} mounted`) : ''} />
             <div className="grid divide-kumo-line max-md:divide-y md:grid-cols-3 md:divide-x">
-              <Fact title={t('Load')} value={plain(now_('load1'))} note={t('Last minute')}><Strip frame={frame} value={(p) => p[COL.load1]} className="h-8" /></Fact>
-              <Fact title={t('Network')} value={bytes(now_('received') + now_('sent'))} note={t('In and out, per second')}><Strip frame={frame} value={(p) => p[COL.received] + p[COL.sent]} className="h-8" /></Fact>
+              <Fact title={t('Load')} value={show(pick('load1'), plain)} note={t('Last minute')}><Strip frame={frame} value={(p) => p[COL.load1]} className="h-8" /></Fact>
+              <Fact title={t('Network')} value={show(here ? here[COL.received] + here[COL.sent] : now_('received') + now_('sent'), bytes)} note={t('In and out, per second')}><Strip frame={frame} value={(p) => p[COL.received] + p[COL.sent]} className="h-8" /></Fact>
               <Fact title={t('Up for')} value={info.up ? uptime(info.up) : '–'} note={isFa ? `آخرین گزارش ${timeAgo(node.seenAt * 1000)}` : `Last report ${timeAgo(node.seenAt * 1000)}`} />
             </div>
           </div>
@@ -357,22 +388,22 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
           </nav>
         </div>
 
-        <Group id="cpu" title={t('CPU')}>
+        <Group id="cpu" frame={frame} title={t('CPU')}>
           {chart('What uses it', pct, [s('user', 'Programs'), s('system', 'System'), s('wait', 'Waiting for disk'), s('steal', 'Taken by the host')], true)}
           {chart('Average and peak of each minute', pct, [s('cpu', 'Average'), s('peak', 'Peak')])}
           {chart('Load', plain, [s('load1', '1 minute'), s('load5', '5 minutes'), s('load15', '15 minutes')])}
-          {info.busy && info.busy.length > 0 && (
-            <Card title={t('Cores, last minute')}>
-              <ol className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-x-5 gap-y-3 text-[15px]">
-                {info.busy.map((v, i) => <li key={i} className="grid gap-1.5"><span className="flex justify-between"><span className="text-kumo-subtle">{num(i + 1)}</span><span>{pct(v)}</span></span><Bar value={v} /></li>)}
-              </ol>
-            </Card>
-          )}
           {chart('Time programs waited for a resource', pct, [s('cpuPressure', 'For CPU'), s('memoryPressure', 'For memory'), s('diskPressure', 'For disk')], false, false)}
           {any('temperature') && chart('Processor temperature', degrees, [s('temperature', 'Temperature')], false, true)}
           {any('speed') && chart('Processor speed', hertz, [s('speed', 'Average of the cores')])}
+          {info.busy && info.busy.length > 0 && (
+            <Block title={t('Cores, last minute')}>
+              <ol className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-x-5 gap-y-3 text-[15px]">
+                {info.busy.map((v, i) => <li key={i} className="grid gap-1.5"><span className="flex justify-between"><span className="text-kumo-subtle">{num(i + 1)}</span><span>{pct(v)}</span></span><Bar value={v} /></li>)}
+              </ol>
+            </Block>
+          )}
         </Group>
-        <Group id="memory" title={t('Memory')}>
+        <Group id="memory" frame={frame} title={t('Memory')}>
           {chart('Used and cache', pct, [s('mem', 'Used'), s('cache', 'Cache, freed when needed')], true)}
           {chart('Promised to programs', pct, [s('committed', 'Of memory and swap')])}
           {chart('Kernel and shared memory', pct, [s('slab', 'Kernel'), s('shared', 'Shared by programs')], false, false)}
@@ -382,15 +413,15 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
           {any('faults') && chart('Pages read from disk per second', plain, [s('faults', 'Pages')])}
           {any('killed') && chart('Programs ended because memory was full', plain, [s('killed', 'Programs')])}
         </Group>
-        <Group id="disk" title={t('Disk')}>
+        <Group id="disk" frame={frame} title={t('Disk')}>
           {chart('Read and written per second', bytes, [s('read', 'Read'), s('written', 'Written')])}
           {chart('Operations per second', plain, [s('reads', 'Reads'), s('writes', 'Writes')])}
           {chart('Time the disk was busy', pct, [s('busy', 'Busiest disk')])}
           {chart('How long each operation takes', millis, [s('latency', 'Slowest disk')])}
           {chart('Space used', pct, [s('disk', 'Fullest disk')])}
           {info.disks && info.disks.length > 0 && (
-            <Card title={t('Disks')}>
-              <ul className="grid gap-4 text-[15px]">
+            <Block title={t('Disks')}>
+              <ul className="grid gap-5 text-[15px]">
                 {info.disks.map(([mount, total, used, inodes, kind]) => (
                   <li key={mount} dir="ltr" className="grid gap-1.5">
                     <span className="flex justify-between gap-3"><bdi dir="ltr" className="min-w-0 truncate font-mono">{mount}{kind && <span className="text-kumo-subtle"> {kind}</span>}</bdi><span className="shrink-0">{pct(total ? (used / total) * 100 : 0)}</span></span>
@@ -399,15 +430,15 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
                   </li>
                 ))}
               </ul>
-            </Card>
+            </Block>
           )}
           {info.io && info.io.length > 0 && (
-            <Card wide title={t('Each disk, last minute')}>
+            <Block title={t('Each disk, last minute')}>
               <Table head={['Name', 'Read', 'Written', 'Operations', 'Delay', 'Busy']} rows={info.io.map(([name, read, written, reads, writes, latency, busy]) => [<Code>{name}</Code>, bytes(read), bytes(written), plain(reads + writes), millis(latency), pct(busy)])} />
-            </Card>
+            </Block>
           )}
         </Group>
-        <Group id="network" title={t('Network')}>
+        <Group id="network" frame={frame} title={t('Network')}>
           {chart('Traffic per second', bytes, [s('received', 'Received'), s('sent', 'Sent')])}
           {chart('Packets per second', plain, [s('packetsIn', 'Received'), s('packetsOut', 'Sent')])}
           {chart('Open TCP connections', plain, [s('connections', 'Connections')])}
@@ -417,13 +448,13 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
           {chart('UDP packets per second', plain, [s('udp', 'Packets')])}
           {chart('Failed and dropped packets, per minute', plain, [s('errors', 'Packets')])}
           {info.cards && info.cards.length > 0 && (
-            <Card wide title={t('Network cards, last minute')}>
+            <Block title={t('Network cards, last minute')}>
               <Table head={['Name', 'Received', 'Sent', 'Failed', 'Total received', 'Total sent', 'Link speed']}
                 rows={info.cards.map(([name, up, speed, received, sent, , , errors, totalIn, totalOut]) => [<Code>{name}</Code>, bytes(received), bytes(sent), plain(errors), bytes(totalIn), bytes(totalOut), !up ? t('Off') : speed ? <bdi dir="ltr">{speed >= 1000 ? `${speed / 1000} Gb/s` : `${speed} Mb/s`}</bdi> : t('On')])} />
-            </Card>
+            </Block>
           )}
           {info.ports && info.ports.length > 0 && (
-            <Card title={t('Ports that programs listen on')}>
+            <Block title={t('Ports that programs listen on')}>
               {([[1, 'Reachable from outside, unless a firewall blocks them'], [0, 'Only from the server itself']] as const).map(([open, label]) => {
                 const list = info.ports!.filter((p) => p[1] === open);
                 return list.length > 0 && (
@@ -433,42 +464,40 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
                   </div>
                 );
               })}
-            </Card>
+            </Block>
           )}
         </Group>
-        <Group id="programs" title={t('Services and processes')}>
-          {info.units && info.units.length > 0 && (
-            <Card title={t('Services and containers, last minute')}>
-              <Table head={['Name', 'CPU', 'Memory']} rows={info.units.map(([name, cpu, memory]) => [<Code>{name}</Code>, pct(cpu), bytes(memory)])} />
-            </Card>
-          )}
-          {info.top && info.top.length > 0 && (
-            <Card title={t('Largest and busiest, last minute')}>
-              <Table head={['Name', 'CPU', 'Memory', 'Threads']} rows={info.top.map(([name, count, cpu, memory, threads]) => [<><Code>{name}</Code>{count > 1 && <span className="text-kumo-subtle"> ×{num(count)}</span>}</>, pct(cpu), bytes(memory), threads ? num(threads) : '–'])} />
-            </Card>
-          )}
+        <Group id="programs" frame={frame} title={t('Services and processes')}>
           {chart('Number of processes', plain, [s('processes', 'Processes')])}
           {chart('Number of threads', plain, [s('threads', 'Threads')])}
           {chart('Running and waiting processes', plain, [s('running', 'Running or waiting for CPU'), s('blocked', 'Waiting for disk')])}
+          {info.units && info.units.length > 0 && (
+            <Block title={t('Services and containers, last minute')}>
+              <Table head={['Name', 'CPU', 'Memory']} rows={info.units.map(([name, cpu, memory]) => [<Code>{name}</Code>, pct(cpu), bytes(memory)])} />
+            </Block>
+          )}
+          {info.top && info.top.length > 0 && (
+            <Block title={t('Largest and busiest, last minute')}>
+              <Table head={['Name', 'CPU', 'Memory', 'Threads']} rows={info.top.map(([name, count, cpu, memory, threads]) => [<><Code>{name}</Code>{count > 1 && <span className="text-kumo-subtle"> ×{num(count)}</span>}</>, pct(cpu), bytes(memory), threads ? num(threads) : '–'])} />
+            </Block>
+          )}
         </Group>
-        <Group id="kernel" title={t('System kernel')}>
+        <Group id="kernel" frame={frame} title={t('System kernel')}>
           {chart('Switches between programs per second', plain, [s('switches', 'Switches')])}
           {chart('Interrupts per second', plain, [s('interrupts', 'Interrupts')])}
           {chart('New processes per second', plain, [s('forks', 'New')])}
           {chart('Open files', plain, [s('files', 'Files')])}
         </Group>
         <Group id="system" title={t('System')}>
-          <dl className="mf-panel basis-full! grid! gap-3! p-4! text-[15px] xl:grid-cols-2 xl:gap-x-12!">
-            {facts.filter(([, value]) => value).map(([label, value]) => (
-              <div key={label} className="flex justify-between gap-4"><dt className="shrink-0 text-kumo-subtle">{t(label)}</dt><dd className="min-w-0 break-words text-end"><bdi dir="ltr">{value}</bdi></dd></div>
-            ))}
-          </dl>
+          {facts.filter(([, value]) => value).map(([label, value]) => (
+            <Block key={label} title={t(label)}><bdi dir="ltr" className="text-[15px] break-words text-kumo-subtle text-left">{value}</bdi></Block>
+          ))}
           {hasCommand && (
-            <Card full title={t('Commands on the server')}>
-              <dl className="grid gap-x-12 gap-y-3 text-[15px] xl:grid-cols-2">
+            <Block title={t('Commands on the server')}>
+              <dl className="grid gap-x-12 gap-y-3 text-[15px]">
                 {COMMANDS.map(([command, what]) => <div key={command} dir="ltr" className="flex items-center justify-between gap-4"><dt><code dir="ltr" className="rounded-md bg-(--g-track) px-2 py-1 whitespace-nowrap select-all">mf-node {command}</code></dt><dd className="text-right text-kumo-subtle">{t(what)}</dd></div>)}
               </dl>
-            </Card>
+            </Block>
           )}
         </Group>
       </>}

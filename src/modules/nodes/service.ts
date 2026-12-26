@@ -20,8 +20,8 @@ const REPORT_BYTES = 128 * 1024;
 /** Failed questions in a row before a server that is asked counts as down. */
 const FAILS = 3;
 const ASK_MS = 8000;
-/** A server's page asks every 5 seconds; this long after the last time nobody is looking any more. */
-const WATCH_SECONDS = 30;
+/** This long after a page asked for the last time, nobody is looking any more. A page may skip one turn. */
+const watched = (every: number) => Math.max(30, every * 2 + 10);
 /** How often and how many times a waiting server's request looks for a viewer: 90 seconds, within D1's 50 queries. */
 const KNOCK_MS = 6000;
 const KNOCKS = 15;
@@ -179,15 +179,15 @@ export class NodesService {
       this.db.prepare('DELETE FROM nodes WHERE id = ?').bind(id),
       this.db.prepare('DELETE FROM node_hours WHERE node_id = ?').bind(id),
       this.db.prepare('DELETE FROM node_long WHERE node_id = ?').bind(id),
-      this.db.prepare('DELETE FROM node_live WHERE node_id = ?').bind(id),
+      this.db.prepare('DELETE FROM node_watch WHERE node_id = ?').bind(id),
     ]);
   }
 
   /**
    * The newest reading for an open page. A server that is asked is asked now; one that sends is told that someone
-   * is looking, and its readings wait in node_live. Nothing of it reaches the history.
+   * is looking, and its readings wait in node_watch. Nothing of it reaches the history.
    */
-  async live(id: string): Promise<{ supported: boolean; at?: number; info?: NodeInfo; point?: Point } | undefined> {
+  async live(id: string, every = 5): Promise<{ supported: boolean; at?: number; info?: NodeInfo; point?: Point } | undefined> {
     const node = await this.row(id);
     if (!node) return;
     const { v } = JSON.parse(node.info) as Partial<NodeInfo>;
@@ -197,11 +197,11 @@ export class NodesService {
       return { supported: true, ...(report?.points.length && { at: Date.now() / 1000, info: report.info, point: report.points[0] }) };
     }
     const now = seconds();
-    const row = await this.db.prepare('SELECT until, at, report FROM node_live WHERE node_id = ?').bind(id).first<{ until: number; at: number; report: string | null }>();
-    if (!row || row.until < now + WATCH_SECONDS / 2) {
-      await this.db.prepare('INSERT INTO node_live (node_id, until) VALUES (?1, ?2) ON CONFLICT (node_id) DO UPDATE SET until = ?2').bind(id, now + WATCH_SECONDS).run();
+    const row = await this.db.prepare('SELECT until, every, at, report FROM node_watch WHERE node_id = ?').bind(id).first<{ until: number; every: number; at: number; report: string | null }>();
+    if (!row || row.every !== every || row.until < now + watched(every) / 2) {
+      await this.db.prepare('INSERT INTO node_watch (node_id, until, every) VALUES (?1, ?2, ?3) ON CONFLICT (node_id) DO UPDATE SET until = ?2, every = ?3').bind(id, now + watched(every), every).run();
     }
-    return { supported: true, ...(row?.report && now - row.at < WATCH_SECONDS && { at: row.at, ...JSON.parse(row.report) }) };
+    return { supported: true, ...(row?.report && now - row.at < watched(every) && { at: row.at, ...JSON.parse(row.report) }) };
   }
 
   // --- Servers ---
@@ -223,13 +223,16 @@ export class NodesService {
       const report = body.length <= REPORT_BYTES ? parseReport(body) : undefined;
       if (!report?.points.length) return { status: 400, text: 'Invalid report' };
       const now = seconds();
-      const { meta } = await this.db.prepare('UPDATE node_live SET at = ?1, report = ?2 WHERE node_id = ?3 AND until >= ?1')
-        .bind(now, JSON.stringify({ info: report.info, point: report.points[0] }), id).run();
-      return { status: 200, text: meta.changes ? '1' : '0 0' };
+      const every = await this.db.prepare('UPDATE node_watch SET at = ?1, report = ?2 WHERE node_id = ?3 AND until >= ?1 RETURNING every')
+        .bind(now, JSON.stringify({ info: report.info, point: report.points[0] }), id).first<number>('every');
+      if (!every) return { status: 200, text: '0 0' };
+      // The program waits 5 seconds after the answer, so a slower pace is the answer coming later.
+      await new Promise((r) => setTimeout(r, (every - 5) * 1000));
+      return { status: 200, text: '1' };
     }
     const total = await this.db.prepare('SELECT count(*) AS n FROM nodes').first<number>('n') ?? 1;
     for (let i = 0; i < KNOCKS; i++) {
-      const until = await this.db.prepare('SELECT until FROM node_live WHERE node_id = ?').bind(id).first<number>('until');
+      const until = await this.db.prepare('SELECT until FROM node_watch WHERE node_id = ?').bind(id).first<number>('until');
       if (until && until >= seconds()) return { status: 200, text: '1' };
       await new Promise((r) => setTimeout(r, KNOCK_MS));
     }

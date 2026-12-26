@@ -8,7 +8,7 @@ import { AppError } from '@/shared/errors';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
 import { NodesService } from './service';
-import { NODE_VERSION } from '@/shared/node-metrics';
+import { LIVE_SECONDS, NODE_VERSION } from '@/shared/node-metrics';
 
 const signedIn = (store: unknown, cookie?: string) => new AuthService(store as Env).verifyCookie(cookie);
 const nodes = (store: unknown) => new NodesService((store as Env).DB);
@@ -47,9 +47,9 @@ export const nodeRoutes = new Elysia({ prefix: '/api' })
     return history ? new Response(history, { headers: { 'Content-Type': 'application/json' } }) : ResponseHelper.error('Server not found', 404);
   })
 
-  .get('/admin/nodes/:id/live', async ({ store, headers, params }) => {
+  .get('/admin/nodes/:id/live', async ({ store, headers, params, query }) => {
     if (!(await signedIn(store, headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
-    return (await nodes(store).live(params.id)) ?? ResponseHelper.error('Server not found', 404);
+    return (await nodes(store).live(params.id, LIVE_SECONDS.find((s) => s === Number(query.every)))) ?? ResponseHelper.error('Server not found', 404);
   })
 
   .post('/admin/nodes', async ({ store, headers, body }) => {

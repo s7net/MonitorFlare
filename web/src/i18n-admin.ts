@@ -616,7 +616,6 @@ export const FA_ADMIN: Record<string, string> = {
   'Start it again': 'راه‌اندازی دوباره',
   'Remove it from the server': 'حذف کامل از سرور',
   'Overview': 'نمای کلی',
-  'Live, every 5 seconds': 'زنده، هر ۵ ثانیه',
   'Asking the server for live numbers. The first ones take up to ten seconds.': 'از سرور عددهای زنده را خواستیم. اولین‌ها تا ده ثانیه‌ی دیگر می‌رسند.',
   'One of your servers': 'یکی از سرورهای شما',
   'Server': 'سرور',
@@ -628,4 +627,6 @@ export const FA_ADMIN: Record<string, string> = {
   'Also count it as down while CPU, memory or disk is over its limit': 'وقتی پردازنده، حافظه یا دیسک از حد مجاز گذشت هم قطع حساب شود',
   'The server was removed from the panel': 'سرور از پنل حذف شده است',
   'No data from the server': 'داده‌ای از سرور نمی‌رسد',
+  'Refresh now': 'همین حالا تازه کن',
+  'Time between live numbers': 'فاصله‌ی عددهای زنده',
 };

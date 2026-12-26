@@ -130,7 +130,11 @@ async function push() {
   assert.deepEqual([await knock(report([point(minute(), 33)], { host: 'live' })), await knock('{}')], ['1', 'Invalid report']);
   const seenLive = await live();
   assert.deepEqual([seenLive.point[1], seenLive.info.host, (await read(24)).points.length, (await node(id)).info.host], [33, 'live', before, 'web']);
-  await db.prepare('UPDATE node_live SET until = 0').run();
+  // A slower pace: the answer that lets the server send again comes later.
+  assert.equal((await api(`/admin/nodes/${id}/live?every=10`)).body.point[1], 33);
+  const started = Date.now();
+  assert.deepEqual([await knock(report([point(minute(), 34)])), Date.now() - started > 4900], ['1', true]);
+  await db.prepare('UPDATE node_watch SET until = 0').run();
   assert.equal(await knock(report([point(minute())])), '0 0');
   assert.equal((await fetch('/api/node/live', 'POST', '', { authorization: `Bearer ${id}.wrong` })).status, 401);
   assert.equal((await api('/admin/nodes/none/live')).status, 404);

@@ -184,3 +184,16 @@ input[dir="ltr"], textarea[dir="ltr"] { font-family: ui-sans-serif, system-ui, -
 [dir="rtl"] :is(input.words-hint, .words-hint input):placeholder-shown { direction: rtl; text-align: right; }
 /* Addresses read left to right in Persian too. */
 input[type="url"] { direction: ltr; text-align: left; }
+
+/* The server dashboard: dense dark panels with thin lines and the color order people know from Grafana. */
+.mf-dash {
+  --g-panel: light-dark(#fff, #181b1f); --g-tip: light-dark(#fff, #22252b); --g-line: light-dark(#dfe1e6, #2c3036);
+  --g-grid: light-dark(rgb(36 41 46 / .1), rgb(204 204 220 / .1)); --g-track: light-dark(#eceef1, #272b31);
+  --g-green: light-dark(#37872d, #73bf69); --g-yellow: light-dark(#b07d00, #f2cc0c); --g-blue: light-dark(#1f60c4, #6e9fff);
+  --g-orange: light-dark(#c4500a, #ff9830); --g-red: light-dark(#c4162a, #f2495c);
+}
+.mf-panel {
+  display: flex; flex-direction: column; gap: .5rem; min-width: 0; padding: .625rem .75rem .75rem;
+  border: 1px solid var(--g-line); border-radius: 3px; background: var(--g-panel);
+}
+.mf-panel > :is(h3, figcaption) { font-size: 13px; font-weight: 500; line-height: 1.5; }

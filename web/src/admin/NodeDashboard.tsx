@@ -1,6 +1,6 @@
-import { Children, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Children, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Empty, Loader } from '@cloudflare/kumo';
-import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
+import { CaretDownIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { COL, NODE_VERSION, average, isPercent, type Column, type Point } from '../../../src/shared/node-metrics';
 import { api, canEdit, errorMessage, poll } from '../api';
 import { formatTime, timeAgo } from '../components/common';
@@ -46,14 +46,28 @@ function thin(points: Point[], hours: number): Point[] {
   return [...groups].map(([key, list]) => average(key * size, list));
 }
 
-/** The next round number above, so the axis reads 50, 100 and not 47, 94. */
-function ceiling(n: number, base: number) {
-  const unit = base ** Math.floor(Math.log(Math.max(n, 1e-9)) / Math.log(base));
-  const steps = base === 1024 ? [1, 2, 5, 10, 20, 50, 100, 200, 500, 1024] : [1, 2, 5, 10];
-  return unit * steps.find((s) => s * unit >= n)!;
+/** Round steps for an axis of at most five lines, like 0, 25, 50, 75, 100 and never 0, 23.5, 47. */
+function axis(highest: number, base: number): { top: number; step: number } {
+  if (!highest) return { top: 1, step: 1 };
+  const rough = highest / 4, unit = base ** Math.floor(Math.log(rough) / Math.log(base));
+  const steps = base === 1024 ? [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024] : [1, 2, 2.5, 5, 10];
+  const step = unit * steps.find((s) => s * unit >= rough * 0.999)!;
+  return { step, top: Math.ceil(highest / step - 0.001) * step };
 }
 
-const COLORS = ['light-dark(#0f766e, #2dd4bf)', 'light-dark(#c2410c, #fb923c)', 'light-dark(#1d4ed8, #7aa2ff)', 'light-dark(#a21caf, #e07bf0)'];
+const GREEN = 'var(--g-green)', YELLOW = 'var(--g-yellow)', BLUE = 'var(--g-blue)', ORANGE = 'var(--g-orange)', RED = 'var(--g-red)';
+const COLORS = [GREEN, YELLOW, BLUE, ORANGE];
+const EVERY = [1, 2, 5, 10, 15, 30, 60, 120, 240, 360, 720, 1440, 2880, 7200];
+
+/** Round local times, at most about six of them. */
+function times(from: number, to: number) {
+  const every = EVERY.find((e) => (to - from) / e <= 6) ?? 7200;
+  const zone = new Date(to * 60_000).getTimezoneOffset();
+  const list = [];
+  for (let m = Math.ceil((from - zone) / every) * every + zone; m <= to; m += every) list.push(m);
+  return { every, list };
+}
+
 interface Series { label: string; column: Column }
 interface Frame { points: Point[]; from: number; to: number; gap: number; hours: number; at: number | null; onAt: (minute: number | null) => void }
 const W = 1000, H = 100;
@@ -61,8 +75,9 @@ const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digi
 const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
 
 /** `stack` puts the series on top of each other. All charts of the page share the moment under the pointer. */
-function Chart({ frame, title, series, format, stack, top: fixed }: { frame: Frame; title: string; series: Series[]; format: (n: number) => string; stack?: boolean; top?: number }) {
-  const { from, to, gap, hours, at, onAt } = frame;
+function Chart({ frame, title, series, format, stack, full }: { frame: Frame; title: string; series: Series[]; format: (n: number) => string; stack?: boolean; full?: boolean }) {
+  const { from, to, gap, at, onAt } = frame;
+  const fill = useId().replace(/\W/g, '');
   // An older version of the program does not send every number.
   const points = useMemo(() => frame.points.filter((p) => series.every((s) => p[COL[s.column]] !== undefined)), [frame.points]);
   const rows = useMemo(() => points.map((p) => {
@@ -70,7 +85,10 @@ function Chart({ frame, title, series, format, stack, top: fixed }: { frame: Fra
     return series.map((s) => { const v = p[COL[s.column]]; sum += v; return stack ? sum : v; });
   }), [points]);
   const highest = Math.max(...rows.flat(), 0);
-  const top = fixed ?? (highest ? ceiling(highest, format === bytes ? 1024 : 10) : 1);
+  // `full` is 0 to 100. Otherwise the axis follows the numbers, but not so closely that noise near zero looks like a mountain.
+  const { top, step } = full ? { top: 100, step: 25 } : axis(highest && Math.max(highest, format === pct ? 2 : format === bytes ? 4 : 0.04), format === bytes ? 1024 : 10);
+  const levels = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+  const { every, list: moments } = times(from, to);
   const x = (minute: number) => ((minute - from) / (to - from)) * W;
   // Drawn once per reading: the pointer moves over some thirty charts at a time.
   const drawing = useMemo(() => {
@@ -83,9 +101,11 @@ function Chart({ frame, title, series, format, stack, top: fixed }: { frame: Fra
     const line = (i: number) => runs.map(([a, b]) => 'M' + range(a, b).map((n) => place(n, rows[n][i])).join('L')).join('');
     const area = (i: number) => runs.map(([a, b]) => `M${range(a, b).map((n) => place(n, rows[n][i])).join('L')}L${range(a, b).reverse().map((n) => place(n, stack && i ? rows[n][i - 1] : 0)).join('L')}Z`).join('');
     return <>
-      {[0, 0.5, 1].map((n) => <line key={n} x1={0} x2={W} y1={H * n} y2={H * n} className="stroke-kumo-line" vectorEffect="non-scaling-stroke" />)}
-      {series.map((s, i) => (stack || series.length === 1) && <path key={s.column} d={area(i)} fill={COLORS[i]} opacity={stack ? 0.35 : 0.12} />)}
-      {series.map((s, i) => <path key={s.column} d={line(i)} fill="none" stroke={COLORS[i]} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />)}
+      <defs><linearGradient id={fill} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={COLORS[0]} stopOpacity={0.35} /><stop offset="1" stopColor={COLORS[0]} stopOpacity={0.03} /></linearGradient></defs>
+      {levels.map((v) => <line key={v} x1={0} x2={W} y1={y(v)} y2={y(v)} stroke="var(--g-grid)" vectorEffect="non-scaling-stroke" />)}
+      {moments.map((m) => <line key={m} x1={x(m)} x2={x(m)} y1={0} y2={H} stroke="var(--g-grid)" vectorEffect="non-scaling-stroke" />)}
+      {series.map((s, i) => (stack || series.length === 1) && <path key={s.column} d={area(i)} fill={stack ? COLORS[i] : `url(#${fill})`} opacity={stack ? 0.3 : 1} />)}
+      {series.map((s, i) => <path key={s.column} d={line(i)} fill="none" stroke={COLORS[i]} strokeWidth={1.25} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
     </>;
   }, [points, from, to, top]);
   if (points.length < 2) return null;
@@ -93,39 +113,44 @@ function Chart({ frame, title, series, format, stack, top: fixed }: { frame: Fra
   const near = at === null ? -1 : points.reduce((best, p, n) => (Math.abs(p[0] - at) < Math.abs(points[best][0] - at) ? n : best), 0);
   const left = near < 0 ? 0 : (x(points[near][0]) / W) * 100;
   const value = (n: number, s: Series) => format(points[n][COL[s.column]]);
-  const ticks = [0, 1, 2, 3].map((i) => from + ((to - from) * i) / 3);
+  const swatch = (i: number) => <span aria-hidden className="h-[3px] w-3.5 shrink-0 rounded-full" style={{ background: COLORS[i] }} />;
   return (
-    <figure className="grid min-w-0 content-start gap-3 rounded-xl border border-kumo-line bg-kumo-base p-4 sm:p-5">
-      <figcaption className="text-sm font-medium">{title}</figcaption>
-      <div dir="ltr" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 text-[11px] text-kumo-subtle">
-        <div aria-hidden className="flex h-40 min-w-9 flex-col items-end justify-between leading-none">
-          {[top, top / 2, 0].map((v) => <bdi key={v} className="whitespace-nowrap">{format(v)}</bdi>)}
+    <figure className="mf-panel">
+      <figcaption>{title}</figcaption>
+      <div dir="ltr" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 pt-1.5 text-[11px] text-kumo-subtle">
+        <div aria-hidden className="relative h-44 text-end leading-none">
+          {/* Out of sight, in the flow: gives the column the width of its longest label. */}
+          {levels.map((v) => <bdi key={v} className="invisible block h-0 whitespace-nowrap">{format(v)}</bdi>)}
+          {levels.map((v) => <bdi key={'at' + v} className="absolute end-0 -translate-y-1/2 whitespace-nowrap" style={{ top: `${100 - (v / top) * 100}%` }}>{format(v)}</bdi>)}
         </div>
-        <div className="relative h-40 min-w-0 touch-pan-y"
+        <div className="relative h-44 min-w-0 cursor-crosshair touch-pan-y"
           onPointerMove={(e) => { const box = e.currentTarget.getBoundingClientRect(); onAt(from + ((e.clientX - box.left) / box.width) * (to - from)); }} onPointerLeave={() => onAt(null)}>
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${title}: ${series.map((s) => `${s.label} ${value(points.length - 1, s)}`).join('، ')}`} className="size-full overflow-visible">
             {drawing}
           </svg>
           {near >= 0 && <>
-            <span aria-hidden className="pointer-events-none absolute inset-y-0 w-px bg-kumo-contrast/50" style={{ left: `${left}%` }} />
-            <div dir={isFa ? 'rtl' : 'ltr'} className="pointer-events-none absolute top-1 z-10 grid gap-1 rounded-lg border border-kumo-line bg-kumo-base px-3 py-2 text-xs whitespace-nowrap text-kumo-default shadow-lg" style={left > 50 ? { right: `calc(${100 - left}% + 10px)` } : { left: `calc(${left}% + 10px)` }}>
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 border-s border-dashed border-kumo-contrast/60" style={{ left: `${left}%` }} />
+            {series.map((s, i) => <span key={s.column} aria-hidden className="pointer-events-none absolute size-2 -translate-1/2 rounded-full border border-kumo-base" style={{ background: COLORS[i], left: `${left}%`, top: `${100 - (Math.min(rows[near][i], top) / top) * 100}%` }} />)}
+            <div dir={isFa ? 'rtl' : 'ltr'} className="pointer-events-none absolute top-1 z-10 grid gap-1 rounded-[3px] border border-(--g-line) bg-(--g-tip) px-2.5 py-2 text-xs whitespace-nowrap text-kumo-default shadow-lg" style={left > 50 ? { right: `calc(${100 - left}% + 10px)` } : { left: `calc(${left}% + 10px)` }}>
               <span className="text-kumo-subtle">{formatTime(points[near][0] * 60_000)}</span>
-              {series.map((s, i) => <span key={s.column} className="flex items-center gap-2"><span className="size-2 rounded-[2px]" style={{ background: COLORS[i] }} />{s.label}<span className="ms-auto ps-4 font-medium">{value(near, s)}</span></span>)}
+              {series.map((s, i) => <span key={s.column} className="flex items-center gap-2">{swatch(i)}{s.label}<span className="ms-auto ps-4 font-medium">{value(near, s)}</span></span>)}
             </div>
           </>}
         </div>
         <span />
-        <div aria-hidden className="flex justify-between">{ticks.map((m) => <bdi key={m}>{(hours > 24 ? day : clock).format(m * 60_000)}</bdi>)}</div>
+        <div aria-hidden className="relative h-5">
+          {moments.map((m) => { const at = (x(m) / W) * 100; return at > 3 && at < 97 && <bdi key={m} className="absolute top-1.5 -translate-x-1/2 whitespace-nowrap" style={{ left: `${at}%` }}>{(every >= 1440 ? day : clock).format(m * 60_000)}</bdi>; })}
+        </div>
       </div>
-      <table className="w-full text-[13px]">
-        <thead className="sr-only sm:not-sr-only"><tr className="text-xs text-kumo-subtle"><th className="bg-transparent!" /><th className="bg-transparent! w-24 pb-1 text-end font-normal">{t('Now')}</th><th className="bg-transparent! w-24 pb-1 text-end font-normal">{t('Average')}</th><th className="bg-transparent! w-24 pb-1 text-end font-normal">{t('Highest')}</th></tr></thead>
+      <table className="w-full text-xs">
+        <thead className="sr-only sm:not-sr-only"><tr>{['', t('Average'), t('Highest'), t('Now')].map((h, i) => <th key={i} className={`bg-transparent! pb-0.5 text-end font-normal text-(--g-blue)! ${i ? 'w-20' : ''}`}>{h}</th>)}</tr></thead>
         <tbody>
           {series.map((s, i) => {
             const values = points.map((p) => p[COL[s.column]]);
             return (
               <tr key={s.column}>
-                <th scope="row" className="bg-transparent! py-0.5 text-start font-normal"><span className="inline-flex items-center gap-2"><span aria-hidden className="size-2 shrink-0 rounded-[2px]" style={{ background: COLORS[i] }} />{s.label}</span></th>
-                {[values.at(-1)!, values.reduce((a, b) => a + b, 0) / values.length, Math.max(...values)].map((v, n) => <td key={n} className={`py-0.5 text-end whitespace-nowrap ${n ? 'text-kumo-subtle max-sm:hidden' : ''}`}>{format(v)}</td>)}
+                <th scope="row" className="bg-transparent! py-0.5 text-start font-normal"><span className="inline-flex items-center gap-2">{swatch(i)}{s.label}</span></th>
+                {[values.reduce((a, b) => a + b, 0) / values.length, Math.max(...values), values.at(-1)!].map((v, n) => <td key={n} className={`py-0.5 text-end whitespace-nowrap ${n < 2 ? 'text-kumo-subtle max-sm:hidden' : ''}`}>{format(v)}</td>)}
               </tr>
             );
           })}
@@ -135,24 +160,66 @@ function Chart({ frame, title, series, format, stack, top: fixed }: { frame: Fra
   );
 }
 
+const level = (value: number, limit: number) => (value >= limit ? RED : value >= limit * 0.8 ? ORANGE : GREEN);
+
+/** The thin outer ring shows where the limit that alerts is. */
+function Gauge({ title, value, limit, note }: { title: string; value: number; limit: number; note: string }) {
+  const arc = (r: number) => { const [x, y] = [r * Math.cos(Math.PI / 6), r * Math.sin(Math.PI / 6)]; return `M${60 - x} ${58 + y}A${r} ${r} 0 1 1 ${60 + x} ${58 + y}`; };
+  const part = (r: number, from: number, to: number, color: string, width: number) => <path d={arc(r)} pathLength={100} fill="none" stroke={color} strokeWidth={width} strokeDasharray={`0 ${from} ${Math.max(0, to - from)} 200`} />;
+  // Off is 0; the colors then change at 90.
+  const red = limit || 90;
+  return (
+    <div className="mf-panel">
+      <h3>{title}</h3>
+      <div className="relative mx-auto w-full max-w-44">
+        <svg aria-hidden viewBox="0 0 120 90" className="block w-full">
+          {part(44, 0, 100, 'var(--g-track)', 13)}{part(44, 0, Math.min(100, value), level(value, red), 13)}
+          {part(54, 0, red * 0.8, GREEN, 2.5)}{part(54, red * 0.8, red, ORANGE, 2.5)}{part(54, red, 100, RED, 2.5)}
+        </svg>
+        <div className="absolute inset-x-0 top-[44%] grid justify-items-center"><span className="text-2xl font-semibold" style={{ color: level(value, red) }}>{pct(value)}</span></div>
+      </div>
+      <p className="-mt-2 text-center text-xs text-kumo-subtle">{note}</p>
+    </div>
+  );
+}
+
+function Stat({ title, value, note, color, line }: { title: string; value: string; note: string; color: string; line?: number[] }) {
+  const top = Math.max(...(line ?? []), 0) || 1;
+  const path = line && line.length > 1 ? line.map((v, i) => `${((i / (line.length - 1)) * W).toFixed(1)},${(H - (v / top) * 90).toFixed(1)}`).join('L') : '';
+  return (
+    <div className="mf-panel relative overflow-hidden">
+      <h3>{title}</h3>
+      <div className="relative z-1 grid flex-1 content-center justify-items-center gap-1 pb-8"><span className="text-2xl font-semibold whitespace-nowrap" style={{ color }}>{value}</span><span className="text-xs text-kumo-subtle">{note}</span></div>
+      {path && (
+        <svg aria-hidden viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-12 w-full">
+          <path d={`M${path}L${W},${H}L0,${H}Z`} fill={color} opacity={0.18} /><path d={`M${path}`} fill="none" stroke={color} strokeWidth={1.25} vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
+    </div>
+  );
+}
+
 // --- Page ---
 
 const Group = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => (Children.toArray(children).length ? (
-  <section id={'node-' + id} className="grid scroll-mt-32 gap-3"><h2 className="text-base font-semibold">{title}</h2><div className="grid items-stretch gap-4 xl:grid-cols-2 xl:[&>:last-child:nth-child(odd)]:col-span-2">{children}</div></section>
+  <details open id={'node-' + id} className="group/row scroll-mt-28">
+    <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded py-1.5 text-[15px] font-semibold focus-visible:outline-2 [&::-webkit-details-marker]:hidden"><CaretDownIcon size={14} className="transition-transform group-not-open/row:rotate-90" />{title}</summary>
+    <div className="flex flex-wrap gap-2 pt-1 *:min-w-0 *:grow *:basis-full md:*:basis-[calc(50%-.5rem)] 2xl:*:basis-[calc(33.3%-.5rem)]">{children}</div>
+  </details>
 ) : null);
-const Card = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="grid min-w-0 content-start gap-4 rounded-xl border border-kumo-line bg-kumo-base p-4 sm:p-5"><h3 className="text-sm font-medium">{title}</h3>{children}</div>
+const Card = ({ title, wide, full, children }: { title: string; wide?: boolean; full?: boolean; children: ReactNode }) => (
+  <div className={`mf-panel ${full ? 'basis-full!' : wide ? 'md:basis-[calc(66%-.5rem)]!' : ''}`}><h3>{title}</h3><div className="grid content-start gap-4 pt-1">{children}</div></div>
 );
 /** The first column is the name. */
 const Table = ({ head, rows }: { head: string[]; rows: [ReactNode, ...ReactNode[]][] }) => (
-  <div className="-mx-4 overflow-x-auto px-4 sm:-mx-5 sm:px-5" tabIndex={0}>
+  <div className="max-h-72 overflow-auto" tabIndex={0}>
     <table className="w-full text-[13px]">
-      <thead><tr className="text-xs text-kumo-subtle">{head.map((h, i) => <th key={h} className={`bg-transparent! pb-2 font-normal whitespace-nowrap ${i ? 'ps-4 text-end' : 'text-start'}`}>{t(h)}</th>)}</tr></thead>
+      <thead><tr className="text-xs">{head.map((h, i) => <th key={h} className={`sticky top-0 bg-(--g-panel)! pb-2 font-normal whitespace-nowrap text-(--g-blue)! ${i ? 'ps-4 text-end' : 'text-start'}`}>{t(h)}</th>)}</tr></thead>
       <tbody>
         {rows.map(([name, ...values], n) => (
-          <tr key={n} className="border-t border-kumo-line">
-            <th scope="row" className="bg-transparent! py-2 text-start font-normal whitespace-nowrap">{name}</th>
-            {values.map((v, i) => <td key={i} className="py-2 ps-4 text-end whitespace-nowrap">{v}</td>)}
+          <tr key={n} className="border-t border-(--g-line)">
+            <th scope="row" className="bg-transparent! py-1.5 text-start font-normal whitespace-nowrap">{name}</th>
+            {values.map((v, i) => <td key={i} className="py-1.5 ps-4 text-end whitespace-nowrap">{v}</td>)}
           </tr>
         ))}
       </tbody>
@@ -164,11 +231,12 @@ const PORTS: Record<number, string> = {
   21: 'FTP', 22: 'SSH', 25: 'SMTP', 53: 'DNS', 80: 'HTTP', 110: 'POP3', 143: 'IMAP', 443: 'HTTPS', 465: 'SMTPS', 587: 'SMTP', 993: 'IMAPS', 995: 'POP3S', 2375: 'Docker', 3306: 'MySQL',
   5432: 'PostgreSQL', 5672: 'RabbitMQ', 6379: 'Redis', 8080: 'HTTP', 8443: 'HTTPS', 9090: 'Prometheus', 9200: 'Elasticsearch', 11211: 'Memcached', 27017: 'MongoDB',
 };
+const COMMANDS = [['status', 'Is it running, and its last messages'], ['update', 'Install the newest version'], ['test', 'Check the connection to this panel'], ['logs', 'Follow its messages'], ['restart', 'Start it again'], ['uninstall', 'Remove it from the server']];
 const SECTIONS: [id: string, title: string][] = [['cpu', 'CPU'], ['memory', 'Memory'], ['disk', 'Disk'], ['network', 'Network'], ['programs', 'Services and processes'], ['kernel', 'System kernel'], ['system', 'System']];
-const Notice = ({ children }: { children: ReactNode }) => <p role="status" className="rounded-xl border border-kumo-line bg-kumo-base px-5 py-4 text-sm leading-7">{children}</p>;
+const Notice = ({ children }: { children: ReactNode }) => <p role="status" className="mf-panel block! px-4! py-3! text-sm leading-7">{children}</p>;
 
-const Bar = ({ value, hot }: { value: number; hot?: boolean }) => (
-  <span aria-hidden className="block h-1.5 overflow-hidden rounded-full bg-kumo-fill"><span className={`block h-full rounded-full ${hot ? 'bg-kumo-danger' : 'bg-kumo-contrast'}`} style={{ width: `${Math.min(100, value)}%` }} /></span>
+const Bar = ({ value }: { value: number }) => (
+  <span aria-hidden className="block h-2 overflow-hidden rounded-[2px] bg-(--g-track)"><span className="block h-full" style={{ width: `${Math.min(100, value)}%`, background: level(value, 90) }} /></span>
 );
 
 export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: string; onClose: () => void; onEdit: (n: Node) => void; onToken: (n: Node) => Promise<void>; onRemove: (n: Node) => Promise<void> }) {
@@ -195,33 +263,27 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
 
   if (!data) return <div ref={page} className="grid place-items-center py-24"><Loader /></div>;
   const { node, now } = data;
-  const { info, last, hot } = node;
+  const { info, last } = node;
+  // The mf-node command came with 0.3.
+  const hasCommand = Boolean(info.v) && !/^0\.[12]\./.test(info.v!);
   // A new server's charts begin with its first reading.
   const frame: Frame = { points, from: Math.max(now - data.hours * 60, points[0]?.[0] ?? 0), to: now, gap: width(data.hours) * 3, hours: data.hours, at, onAt: setAt };
   const s = (column: Column, label: string): Series => ({ column, label: t(label) });
-  const chart = (title: string, format: (n: number) => string, series: Series[], stack = false, top = isPercent(COL[series[0].column]) ? 100 : undefined) => (
+  const chart = (title: string, format: (n: number) => string, series: Series[], stack = false, full = isPercent(COL[series[0].column])) => (
     // Directly here and not inside Chart, so an empty chart takes no place in the grid.
-    points.filter((p) => p[COL[series.at(-1)!.column]] !== undefined).length > 1 && <Chart frame={frame} title={t(title)} format={format} series={series} stack={stack} top={top} />
+    points.filter((p) => p[COL[series.at(-1)!.column]] !== undefined).length > 1 && <Chart frame={frame} title={t(title)} format={format} series={series} stack={stack} full={full} />
   );
   /** Not every server has a sensor or uses its swap. */
   const any = (...columns: Column[]) => points.some((p) => columns.some((c) => p[COL[c]] > 0));
-  const auto = (columns: Column[]) => Math.min(100, ceiling(Math.max(1, ...points.flatMap((p) => columns.map((c) => p[COL[c]] ?? 0))), 10));
 
   const now_ = (column: Column) => last?.[COL[column]] ?? 0;
-  const tiles: [string, string, ReactNode, boolean?][] = !last ? [] : [
-    ['CPU', pct(now_('cpu')), info.cores ? (isFa ? `${num(info.cores)} هسته` : `${info.cores} cores`) : '', hot.includes('cpu')],
-    ['Memory', pct(now_('mem')), info.mem ? (isFa ? `از ${bytes(info.mem)}` : `of ${bytes(info.mem)}`) : '', hot.includes('mem')],
-    ['Fullest disk', pct(now_('disk')), info.disks?.length ? (isFa ? `${num(info.disks.length)} دیسک` : `${info.disks.length} mounted`) : '', hot.includes('disk')],
-    ['Load', plain(now_('load1')), t('Last minute')],
-    ['Network', bytes(now_('received') + now_('sent')), t('In and out, per second')],
-    ['Up for', info.up ? uptime(info.up) : '–', timeAgo(node.seenAt * 1000)],
-  ];
+  const trend = (...columns: Column[]) => points.map((p) => columns.reduce((sum, c) => sum + (p[COL[c]] ?? 0), 0));
   const facts: [string, ReactNode][] = [
     ['Host name', info.host], ['Operating system', info.os], ['Kernel', info.kernel], ['Processor', info.cpu || info.arch], ['Address', node.address || node.ip], ['Node version', info.v],
     ['Processor speed', now_('speed') ? hertz(now_('speed')) : ''], ['Restart needed for updates', info.restart === undefined ? '' : t(info.restart ? 'Yes' : 'No')],
   ];
   return (
-    <div ref={page} className="grid gap-8">
+    <div ref={page} className="mf-dash grid gap-4">
       <div className="grid gap-5">
         <FormHeader back={t('Back to servers')} title={node.name} disabled={false} onClose={onClose} />
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -251,29 +313,30 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
         )}
         {info.v && info.v !== NODE_VERSION && (
           <Notice>
-            {t('A newer version of the program shows more numbers. To update, run this on the server:')} <code dir="ltr" className="rounded bg-kumo-fill px-1.5 py-0.5 text-[13px] break-all select-all">curl -fsSL {location.origin}/node.sh | sh</code>
+            {t('There is a newer version of the program. To update, run this on the server:')} <code dir="ltr" className="rounded bg-kumo-fill px-1.5 py-0.5 text-[13px] break-all select-all">{hasCommand ? 'mf-node update' : `curl -fsSL ${location.origin}/node.sh | sh`}</code>
           </Notice>
         )}
       </div>
 
       {!node.seenAt ? <Empty title={t('Waiting for the server')} description={t('Run the command on the server. If you no longer have it, make a new one.')} /> : <>
         {last && (
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-kumo-line bg-kumo-line md:grid-cols-3 2xl:grid-cols-6">
-            {tiles.map(([label, value, note, over]) => (
-              <div key={label} className="grid content-start gap-1 bg-kumo-base px-4 py-4 sm:px-5">
-                <dt className="text-[13px] text-kumo-subtle">{t(label)}</dt>
-                <dd className={`text-xl font-semibold ${over ? 'text-kumo-danger' : ''}`}>{value}</dd>
-                <dd className="text-xs text-kumo-subtle">{note}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+            <Gauge title={t('CPU')} value={now_('cpu')} limit={node.limits[0]} note={info.cores ? (isFa ? `${num(info.cores)} هسته` : `${info.cores} cores`) : ''} />
+            <Gauge title={t('Memory')} value={now_('mem')} limit={node.limits[1]} note={info.mem ? (isFa ? `از ${bytes(info.mem)}` : `of ${bytes(info.mem)}`) : ''} />
+            <Gauge title={t('Fullest disk')} value={now_('disk')} limit={node.limits[2]} note={info.disks?.length ? (isFa ? `${num(info.disks.length)} دیسک` : `${info.disks.length} mounted`) : ''} />
+            <Stat title={t('Load')} value={plain(now_('load1'))} note={t('Last minute')} color={level(now_('load1'), info.cores || 1)} line={trend('load1')} />
+            <Stat title={t('Network')} value={bytes(now_('received') + now_('sent'))} note={t('In and out, per second')} color={BLUE} line={trend('received', 'sent')} />
+            <Stat title={t('Up for')} value={info.up ? uptime(info.up) : '–'} note={timeAgo(node.seenAt * 1000)} color={GREEN} />
+          </div>
         )}
 
-        <div role="group" aria-label={t('Time range')} className="sticky top-14 z-10 -my-3 flex flex-wrap items-center gap-2 bg-kumo-base/90 py-3 backdrop-blur-md">
+        <div role="group" aria-label={t('Time range')} className="sticky top-14 z-10 flex flex-wrap items-center gap-4 bg-kumo-base/90 py-2 backdrop-blur-md">
+          <div className="flex overflow-hidden rounded-[3px] border border-(--g-line) bg-(--g-panel)">
           {RANGES.map(([h, label]) => (
             <button key={h} type="button" aria-pressed={hours === h} onClick={() => { setAt(null); setHours(h); }}
-              className="h-8 cursor-pointer rounded-lg border border-kumo-line px-3 text-[13px] transition-colors hover:bg-kumo-fill/50 focus-visible:outline-2 aria-pressed:border-kumo-contrast aria-pressed:bg-kumo-contrast aria-pressed:text-kumo-inverse">{t(label)}</button>
+              className="h-8 cursor-pointer border-0 border-e border-(--g-line) bg-transparent px-3 text-[13px] text-kumo-subtle transition-colors last:border-e-0 hover:text-kumo-default focus-visible:outline-2 focus-visible:-outline-offset-2 aria-pressed:bg-(--g-track) aria-pressed:font-medium aria-pressed:text-(--g-orange)">{t(label)}</button>
           ))}
+          </div>
           <nav aria-label={t('Sections')} className="ms-auto flex gap-4 text-[13px] max-xl:hidden">
             {SECTIONS.map(([key, title]) => <button key={key} type="button" className="cursor-pointer border-0 bg-transparent p-0 text-kumo-subtle hover:text-kumo-default focus-visible:outline-2" onClick={() => document.getElementById('node-' + key)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>{t(title)}</button>)}
           </nav>
@@ -286,18 +349,18 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
           {info.busy && info.busy.length > 0 && (
             <Card title={t('Cores, last minute')}>
               <ol className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-x-5 gap-y-3 text-[13px]">
-                {info.busy.map((v, i) => <li key={i} className="grid gap-1.5"><span className="flex justify-between"><span className="text-kumo-subtle">{num(i + 1)}</span><span>{pct(v)}</span></span><Bar value={v} hot={v >= 90} /></li>)}
+                {info.busy.map((v, i) => <li key={i} className="grid gap-1.5"><span className="flex justify-between"><span className="text-kumo-subtle">{num(i + 1)}</span><span>{pct(v)}</span></span><Bar value={v} /></li>)}
               </ol>
             </Card>
           )}
-          {chart('Time programs waited for a resource', pct, [s('cpuPressure', 'For CPU'), s('memoryPressure', 'For memory'), s('diskPressure', 'For disk')], false, auto(['cpuPressure', 'memoryPressure', 'diskPressure']))}
-          {any('temperature') && chart('Processor temperature', degrees, [s('temperature', 'Temperature')], false, 100)}
+          {chart('Time programs waited for a resource', pct, [s('cpuPressure', 'For CPU'), s('memoryPressure', 'For memory'), s('diskPressure', 'For disk')], false, false)}
+          {any('temperature') && chart('Processor temperature', degrees, [s('temperature', 'Temperature')], false, true)}
           {any('speed') && chart('Processor speed', hertz, [s('speed', 'Average of the cores')])}
         </Group>
         <Group id="memory" title={t('Memory')}>
           {chart('Used and cache', pct, [s('mem', 'Used'), s('cache', 'Cache, freed when needed')], true)}
           {chart('Promised to programs', pct, [s('committed', 'Of memory and swap')])}
-          {chart('Kernel and shared memory', pct, [s('slab', 'Kernel'), s('shared', 'Shared by programs')], false, auto(['slab', 'shared']))}
+          {chart('Kernel and shared memory', pct, [s('slab', 'Kernel'), s('shared', 'Shared by programs')], false, false)}
           {chart('Waiting to be written to disk', bytes, [s('dirty', 'Unwritten')])}
           {info.swap ? chart('Swap', pct, [s('swap', 'Swap')]) : null}
           {any('swapIn', 'swapOut') && chart('Swap traffic per second', bytes, [s('swapIn', 'From swap'), s('swapOut', 'To swap')])}
@@ -324,7 +387,7 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
             </Card>
           )}
           {info.io && info.io.length > 0 && (
-            <Card title={t('Each disk, last minute')}>
+            <Card wide title={t('Each disk, last minute')}>
               <Table head={['Name', 'Read', 'Written', 'Operations', 'Delay', 'Busy']} rows={info.io.map(([name, read, written, reads, writes, latency, busy]) => [<Code>{name}</Code>, bytes(read), bytes(written), plain(reads + writes), millis(latency), pct(busy)])} />
             </Card>
           )}
@@ -339,7 +402,7 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
           {chart('UDP packets per second', plain, [s('udp', 'Packets')])}
           {chart('Failed and dropped packets, per minute', plain, [s('errors', 'Packets')])}
           {info.cards && info.cards.length > 0 && (
-            <Card title={t('Network cards, last minute')}>
+            <Card wide title={t('Network cards, last minute')}>
               <Table head={['Name', 'Received', 'Sent', 'Failed', 'Total received', 'Total sent', 'Link speed']}
                 rows={info.cards.map(([name, up, speed, received, sent, , , errors, totalIn, totalOut]) => [<Code>{name}</Code>, bytes(received), bytes(sent), plain(errors), bytes(totalIn), bytes(totalOut), !up ? t('Off') : speed ? <bdi dir="ltr">{speed >= 1000 ? `${speed / 1000} Gb/s` : `${speed} Mb/s`}</bdi> : t('On')])} />
             </Card>
@@ -351,7 +414,7 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
                 return list.length > 0 && (
                   <div key={open} className="grid gap-2">
                     <p className="text-[13px] text-kumo-subtle">{t(label)}</p>
-                    <ul dir="ltr" className="flex flex-wrap gap-2 text-[13px] rtl:justify-end">{list.map(([port]) => <li key={port} className="rounded-md border border-kumo-line px-2 py-1 font-mono">{port}{PORTS[port] && <span className="text-kumo-subtle"> {PORTS[port]}</span>}</li>)}</ul>
+                    <ul dir="ltr" className="flex flex-wrap gap-2 text-[13px] rtl:justify-end">{list.map(([port]) => <li key={port} className="rounded-[3px] border border-(--g-line) bg-(--g-track) px-2 py-1 font-mono">{port}{PORTS[port] && <span className="text-kumo-subtle"> {PORTS[port]}</span>}</li>)}</ul>
                   </div>
                 );
               })}
@@ -380,11 +443,18 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
           {chart('Open files', plain, [s('files', 'Files')])}
         </Group>
         <Group id="system" title={t('System')}>
-          <dl className="grid gap-3 rounded-xl border border-kumo-line bg-kumo-base p-4 text-[13px] sm:p-5 xl:col-span-2 xl:grid-cols-2 xl:gap-x-12">
+          <dl className="mf-panel basis-full! grid! gap-2.5! p-4! text-[13px] xl:grid-cols-2 xl:gap-x-12!">
             {facts.filter(([, value]) => value).map(([label, value]) => (
               <div key={label} className="flex justify-between gap-4"><dt className="shrink-0 text-kumo-subtle">{t(label)}</dt><dd className="min-w-0 break-words text-end"><bdi dir="ltr">{value}</bdi></dd></div>
             ))}
           </dl>
+          {hasCommand && (
+            <Card full title={t('Commands on the server')}>
+              <dl className="grid gap-x-12 gap-y-2.5 text-[13px] xl:grid-cols-2">
+                {COMMANDS.map(([command, what]) => <div key={command} className="flex items-center justify-between gap-4"><dt><code dir="ltr" className="rounded-[3px] bg-(--g-track) px-2 py-1 whitespace-nowrap select-all">mf-node {command}</code></dt><dd className="text-end text-kumo-subtle">{t(what)}</dd></div>)}
+              </dl>
+            </Card>
+          )}
         </Group>
       </>}
     </div>

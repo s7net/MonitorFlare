@@ -1,5 +1,5 @@
 /** The published version of the program that servers run: github.com/s7net/monitorflare-node */
-export const NODE_VERSION = '0.2.0';
+export const NODE_VERSION = '0.3.0';
 
 /**
  * One minute of a server, in the order monitorflare-node sends it (COLUMNS in its src/state.rs).

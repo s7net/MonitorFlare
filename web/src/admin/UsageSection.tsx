@@ -20,7 +20,7 @@ const CARD = 'rounded-xl border border-kumo-line bg-kumo-base';
 const share = (used: number, limit: number) => (used / limit) * 100;
 const pct = (n: number) => (n > 0 && n < 1 ? (isFa ? 'کمتر از ۱٪' : 'under 1%') : isFa ? `${num(Math.round(n))}٪` : `${Math.round(n)}%`);
 const tone = (n: number) => (n >= 90 ? 'bg-[#e5000e]' : n >= 70 ? 'bg-[#e08a00]' : 'bg-[#0a9c63]');
-const megabytes = (n: number) => `${(n / 1e6).toLocaleString('en-US', { maximumFractionDigits: n < 10e6 ? 1 : 0 })} MB`;
+const megabytes = (n: number) => `${(n / 1e6).toLocaleString(locale, { maximumFractionDigits: n < 10e6 ? 1 : 0 })} ${isFa ? 'مگابایت' : 'MB'}`;
 const weekday = (date: string) => new Date(date + 'T12:00:00Z').toLocaleDateString(locale, { weekday: 'long', timeZone: 'UTC' });
 
 function Meter({ title, used, limit, text, note }: { title: string; used: number; limit: number; text: string; note?: string }) {
@@ -89,7 +89,7 @@ export function UsageSection({ settings }: SettingsProps) {
             <Meter title={t('Database rows read today')} used={today.read} limit={limits.read} text={of(today.read, limits.read)} />
           </>}
           {data.size > 0 && <Meter title={t('Database size')} used={data.size} limit={paid ? PAID_DATABASE : FREE_DATABASE}
-            text={isFa ? `\u2066${megabytes(data.size)}\u2069 از \u2066${megabytes(paid ? PAID_DATABASE : FREE_DATABASE)}\u2069` : `${megabytes(data.size)} of ${megabytes(paid ? PAID_DATABASE : FREE_DATABASE)}`} />}
+            text={isFa ? `${megabytes(data.size)} از ${megabytes(paid ? PAID_DATABASE : FREE_DATABASE)}` : `${megabytes(data.size)} of ${megabytes(paid ? PAID_DATABASE : FREE_DATABASE)}`} />}
         </div>
 
         {data.days.length > 0 && (

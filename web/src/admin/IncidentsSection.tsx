@@ -374,9 +374,9 @@ export function IncidentsSection() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
                       <StageBadge stage={i.status} large />
-                      <span className="text-sm text-kumo-subtle">
-                        <bdi>{formatTime(latest?.createdAt ?? i.startAt)}</bdi> · <bdi>{num(i.updates.length)} {t(i.updates.length === 1 ? 'update' : 'updates')}</bdi>
-                        {i.endAt ? ` · ${t('resolved')} ` + formatTime(i.endAt) : ''}
+                      <span className="flex flex-wrap gap-x-3 text-sm text-kumo-subtle">
+                        <bdi>{formatTime(latest?.createdAt ?? i.startAt)}</bdi><bdi>{num(i.updates.length)} {t(i.updates.length === 1 ? 'update' : 'updates')}</bdi>
+                        {i.endAt && <bdi>{t('resolved')} {formatTime(i.endAt)}</bdi>}
                       </span>
                     </div>
                     <div className="flex shrink-0 gap-0.5 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle">

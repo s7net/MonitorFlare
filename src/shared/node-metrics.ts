@@ -1,5 +1,5 @@
 /** The published version of the program that servers run: github.com/s7net/monitorflare-node */
-export const NODE_VERSION = '0.4.0';
+export const NODE_VERSION = '0.5.0';
 
 /** Seconds between two readings on an open page. Before 0.5 the program sends every 5 at most. */
 export const LIVE_SECONDS = [1, 2, 5, 10, 15, 30, 60];

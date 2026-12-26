@@ -116,7 +116,42 @@ async function push() {
   assert.deepEqual([(await send(token, report([])))[0], (await send(next, report([])))[0]], [401, 200]);
   await api('/admin/nodes/' + id, 'PUT', { name: 'web 2', every: 1, limits: [50, 0, 0] });
   assert.deepEqual(await send(next, report([])), [200, '1 50 0 0 0']);
+
+  // An open page: the server's waiting request ends when someone looks, and its readings stay out of the history.
+  const live = async () => (await api(`/admin/nodes/${id}/live`)).body;
+  const knock = async (body = '') => (await (await fetch('/api/node/live', 'POST', body, { authorization: 'Bearer ' + next })).text());
+  assert.deepEqual(await live(), { supported: false }, 'version 0.1 has no live numbers');
+  await send(next, report([], { v: '0.4.0' }));
+  assert.equal(await knock(report([point(minute())])), '0 0', 'nobody is looking');
+  const waiting = knock();
+  assert.deepEqual(await live(), { supported: true });
+  assert.equal(await waiting, '1');
+  const before = (await read(24)).points.length;
+  assert.deepEqual([await knock(report([point(minute(), 33)], { host: 'live' })), await knock('{}')], ['1', 'Invalid report']);
+  const seenLive = await live();
+  assert.deepEqual([seenLive.point[1], seenLive.info.host, (await read(24)).points.length, (await node(id)).info.host], [33, 'live', before, 'web']);
+  await db.prepare('UPDATE node_live SET until = 0').run();
+  assert.equal(await knock(report([point(minute())])), '0 0');
+  assert.equal((await fetch('/api/node/live', 'POST', '', { authorization: `Bearer ${id}.wrong` })).status, 401);
+  assert.equal((await api('/admin/nodes/none/live')).status, 404);
+
+  // A service that follows the server: its health, its outage told once by the service, and limits only when chosen.
+  assert.equal((await api('/services', 'POST', { name: 'follow', url: 'https://x.y', checkType: 'node' })).status, 500);
+  const { service } = (await api('/services', 'POST', { name: 'follow', url: 'node:' + id, checkType: 'node' })).body;
+  const health = async () => (await db.prepare('SELECT last_status FROM services WHERE id = ?').bind(service.id).first('last_status'));
+  const check = async (keyword) => (await api('/admin/test-check', 'POST', { url: 'node:' + id, checkType: 'node', keyword })).body;
+  assert.deepEqual([await health(), titles()], ['healthy', []]);
+  await send(next, report([], { v: '0.4.0', hot: ['cpu'] })); titles();
+  assert.deepEqual([(await check('')).isHealthy, (await check('limits')).error], [true, 'Over the limit: CPU']);
+  await send(next, report([], { v: '0.4.0' })); titles();
+  await silent(1000); await cron(); await cron();
+  let told = alerts.splice(0);
+  assert.deepEqual([told.length, await health(), (await node(id)).state, JSON.stringify(told).includes('follow')], [1, 'unhealthy', 'down', true]);
+  await send(next, report([], { v: '0.4.0' })); await cron();
+  told = alerts.splice(0);
+  assert.deepEqual([told.length, await health()], [1, 'healthy']);
   await api('/admin/nodes/' + id, 'DELETE');
+  assert.equal((await check('')).error, 'The server was removed from the panel');
   assert.equal(await db.prepare('SELECT count(*) AS n FROM node_hours').first('n'), 0);
 }
 
@@ -164,6 +199,12 @@ async function pull() {
   await listen(port); answer = () => report([], { hot: ['mem'] });
   await due(); await cron();
   assert.deepEqual([titles().length, (await node(id)).state, (await node(id)).closed], [2, 'up', false]);
+
+  // An open page asks it directly.
+  await send(token, report([], { v: '0.4.0' }));
+  answer = () => report([point(minute(), 44)], { v: '0.4.0' });
+  const { body: now_ } = await api(`/admin/nodes/${id}/live`);
+  assert.deepEqual([now_.supported, now_.point[1], questions.at(-1)[0], questions.at(-1).length], [true, 44, 'LIVE', 2]);
 
   // Changing to the other way needs no new command.
   await api('/admin/nodes/' + id, 'PUT', { name: 'db', mode: 'push', port });

@@ -23,7 +23,7 @@ function clear() {
 export async function withPublicCache(request: Request, handle: () => Promise<Response>): Promise<Response> {
   const url = new URL(request.url);
   // Servers report every few minutes and nothing public shows it.
-  if (url.pathname === '/api/node/report') return handle();
+  if (url.pathname.startsWith('/api/node/')) return handle();
   // A heartbeat ping is a GET that writes.
   if ((request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'OPTIONS') || url.pathname.startsWith('/api/heartbeat/')) {
     clear();

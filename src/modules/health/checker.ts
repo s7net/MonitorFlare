@@ -8,6 +8,7 @@ import type { NotificationService } from '../notifications/service';
 import { GlobalpingClient } from './globalping';
 import { activeWindowFor, type MaintenanceWindow } from '../maintenance';
 import { checkCost } from '@/shared/budget';
+import { nodeHealth } from '../nodes/service';
 
 /** With confirmDown on, a failure must repeat this many times, this far apart, before it counts as an outage. */
 const CONFIRMATIONS = 2;
@@ -19,6 +20,7 @@ interface Suspect { service: Service; stored: number; fails: number; needed: num
 
 export class HealthChecker {
   private suspects: Suspect[] = [];
+  private nodes?: ReturnType<HealthRepository['nodeStates']>;
   /** Globalping's last refusal in this run ('' when it only answered); undefined when it was not asked. */
   globalpingError?: string;
 
@@ -58,7 +60,8 @@ export class HealthChecker {
     // Retries & Consecutive Failures Evaluation
     const maxRetries = service.maxRetries || 1;
     // The word of a single Globalping probe is never enough for an alert, whatever the setting says.
-    const rechecks = service.checkType === 'heartbeat' ? 0 : this.settings.confirmDown ? CONFIRMATIONS : service.checkType === 'globalping' ? 1 : 0;
+    // A heartbeat and a server are down only after a silence, which is a confirmation in itself.
+    const rechecks = service.checkType === 'heartbeat' || service.checkType === 'node' ? 0 : this.settings.confirmDown ? CONFIRMATIONS : service.checkType === 'globalping' ? 1 : 0;
     const confirm = rechecks > 0;
     const needed = maxRetries + rechecks;
     let consecutiveFails = service.consecutiveFails || 0;
@@ -178,6 +181,12 @@ export class HealthChecker {
           ? 'Heartbeat ping never received'
           : `Heartbeat overdue by ${elapsedSec - intervalSec}s (Expected every ${intervalSec}s)`;
       }
+    } else if (service.checkType === 'node') {
+      const health = nodeHealth((await (this.nodes ??= this.healthRepository.nodeStates())).get(service.url), service.keyword === 'limits');
+      if (!health) return null;
+      isHealthy = health.healthy;
+      errorMsg = health.error;
+      region = 'Server';
     } else if (service.checkType === 'tcp') {
       const tcp = await checkTcp(service.url, service.timeout);
       isHealthy = tcp.isHealthy;

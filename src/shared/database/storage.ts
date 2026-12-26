@@ -44,9 +44,13 @@ const NODE_LONG = `CREATE TABLE IF NOT EXISTS node_long (
   node_id TEXT NOT NULL, hour INTEGER NOT NULL, points TEXT NOT NULL,
   PRIMARY KEY (node_id, hour)) WITHOUT ROWID`;
 
+// Only while someone has a server's page open: until when it is watched, and its newest reading.
+const NODE_LIVE = `CREATE TABLE IF NOT EXISTS node_live (
+  node_id TEXT PRIMARY KEY, until INTEGER NOT NULL, at INTEGER NOT NULL DEFAULT 0, report TEXT) WITHOUT ROWID`;
+
 const TABLES = {
   check_slots: SLOTS, check_failures: FAILURES, incident_updates: UPDATES, incident_services: AFFECTED, push_subscribers: PUSH,
-  nodes: NODES, node_hours: NODE_HOURS, node_long: NODE_LONG,
+  nodes: NODES, node_hours: NODE_HOURS, node_long: NODE_LONG, node_live: NODE_LIVE,
 };
 
 // One-time move of the old per-check table; DROP avoids paying a written row per deleted check.

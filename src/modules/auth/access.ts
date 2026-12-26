@@ -22,8 +22,8 @@ const RULES: [methods: string, path: RegExp, need: Need][] = [
   ['GET POST PUT PATCH DELETE', /^\/api\/heartbeat\/[^/]+$/, null],
 
   // A server's report carries its own token.
-  ['POST', /^\/api\/node\/report$/, null],
-  ['GET', /^\/api\/admin\/nodes(\/[\w-]+)?$/, [['services'], 1]],
+  ['POST', /^\/api\/node\/(report|live)$/, null],
+  ['GET', /^\/api\/admin\/nodes(\/[\w-]+(\/live)?)?$/, [['services'], 1]],
   ['POST', /^\/api\/admin\/nodes(\/[\w-]+\/token)?$/, [['services'], 2]],
   ['PUT DELETE', /^\/api\/admin\/nodes\/[\w-]+$/, [['services'], 2]],
 

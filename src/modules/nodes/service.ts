@@ -20,6 +20,13 @@ const REPORT_BYTES = 128 * 1024;
 /** Failed questions in a row before a server that is asked counts as down. */
 const FAILS = 3;
 const ASK_MS = 8000;
+/** A server's page asks every 5 seconds; this long after the last time nobody is looking any more. */
+const WATCH_SECONDS = 30;
+/** How often and how many times a waiting server's request looks for a viewer: 90 seconds, within D1's 50 queries. */
+const KNOCK_MS = 6000;
+const KNOCKS = 15;
+/** Seconds between two waiting requests for each server there is, so all of them together stay near 20,000 requests a day. */
+const KNOCK_SHARE = 4;
 const seconds = () => Math.floor(Date.now() / 1000);
 const enc = new TextEncoder();
 const hex = (bytes: ArrayBuffer | Uint8Array) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -74,6 +81,17 @@ export function parseReport(body: string, now = seconds()): Report | undefined {
 
 /** Seconds of silence after which a server that sends counts as down: two missed reports and a minute. */
 export const silence = (every: number) => (every * 2 + 1) * 60;
+
+export type NodeState = Pick<NodeRow, 'mode' | 'state' | 'seen_at' | 'every' | 'hot'>;
+
+/** For a service that follows a server; null while the server was never heard of, which is no outage. */
+export function nodeHealth(n: NodeState | undefined, limits: boolean, now = seconds()): { healthy: boolean; error?: string } | null {
+  if (!n) return { healthy: false, error: 'The server was removed from the panel' };
+  if (n.state === 'new') return null;
+  if (n.state === 'down' || (n.mode === 'push' && now - n.seen_at > silence(n.every))) return { healthy: false, error: 'No data from the server' };
+  const hot: Metric[] = limits ? JSON.parse(n.hot) : [];
+  return hot.length ? { healthy: false, error: `Over the limit: ${hot.map((m) => ({ cpu: 'CPU', mem: 'memory', disk: 'disk' })[m]).join(', ')}` } : { healthy: true };
+}
 
 function clean(input: unknown) {
   const raw = (input ?? {}) as Record<string, unknown>;
@@ -161,18 +179,68 @@ export class NodesService {
       this.db.prepare('DELETE FROM nodes WHERE id = ?').bind(id),
       this.db.prepare('DELETE FROM node_hours WHERE node_id = ?').bind(id),
       this.db.prepare('DELETE FROM node_long WHERE node_id = ?').bind(id),
+      this.db.prepare('DELETE FROM node_live WHERE node_id = ?').bind(id),
     ]);
+  }
+
+  /**
+   * The newest reading for an open page. A server that is asked is asked now; one that sends is told that someone
+   * is looking, and its readings wait in node_live. Nothing of it reaches the history.
+   */
+  async live(id: string): Promise<{ supported: boolean; at?: number; info?: NodeInfo; point?: Point } | undefined> {
+    const node = await this.row(id);
+    if (!node) return;
+    const { v } = JSON.parse(node.info) as Partial<NodeInfo>;
+    if (!v || /^0\.[0-3]\./.test(v)) return { supported: false };
+    if (node.mode === 'pull' && node.pull_key && !node.fails) {
+      const report = await this.ask(node, true).catch(() => null);
+      return { supported: true, ...(report?.points.length && { at: Date.now() / 1000, info: report.info, point: report.points[0] }) };
+    }
+    const now = seconds();
+    const row = await this.db.prepare('SELECT until, at, report FROM node_live WHERE node_id = ?').bind(id).first<{ until: number; at: number; report: string | null }>();
+    if (!row || row.until < now + WATCH_SECONDS / 2) {
+      await this.db.prepare('INSERT INTO node_live (node_id, until) VALUES (?1, ?2) ON CONFLICT (node_id) DO UPDATE SET until = ?2').bind(id, now + WATCH_SECONDS).run();
+    }
+    return { supported: true, ...(row?.report && now - row.at < WATCH_SECONDS && { at: row.at, ...JSON.parse(row.report) }) };
   }
 
   // --- Servers ---
 
-  /** A report that a server sent itself. Its answer is the plan: `<minutes> <cpu> <memory> <disk> <port>`. */
-  async receive(token: string, body: string, ip: string): Promise<{ status: number; text: string }> {
+  private async known(token: string): Promise<{ node: NodeRow; secret: string } | { status: number; text: string }> {
     const [id, secret] = token.split('.');
     if (!id || !secret || token.length > 200) return { status: 401, text: 'Invalid token' };
     const node = await this.row(id);
     if (!node) return { status: 410, text: 'Removed' };
-    if (node.token_hash !== await hash(secret)) return { status: 401, text: 'Invalid token' };
+    return node.token_hash === await hash(secret) ? { node, secret } : { status: 401, text: 'Invalid token' };
+  }
+
+  /** `1`: someone is looking, send a reading. `0 <seconds>`: nobody is, ask again after that. Without a reading it waits for a viewer. */
+  async receiveLive(token: string, body: string): Promise<{ status: number; text: string }> {
+    const known = await this.known(token);
+    if (!('node' in known)) return known;
+    const { id } = known.node;
+    if (body) {
+      const report = body.length <= REPORT_BYTES ? parseReport(body) : undefined;
+      if (!report?.points.length) return { status: 400, text: 'Invalid report' };
+      const now = seconds();
+      const { meta } = await this.db.prepare('UPDATE node_live SET at = ?1, report = ?2 WHERE node_id = ?3 AND until >= ?1')
+        .bind(now, JSON.stringify({ info: report.info, point: report.points[0] }), id).run();
+      return { status: 200, text: meta.changes ? '1' : '0 0' };
+    }
+    const total = await this.db.prepare('SELECT count(*) AS n FROM nodes').first<number>('n') ?? 1;
+    for (let i = 0; i < KNOCKS; i++) {
+      const until = await this.db.prepare('SELECT until FROM node_live WHERE node_id = ?').bind(id).first<number>('until');
+      if (until && until >= seconds()) return { status: 200, text: '1' };
+      await new Promise((r) => setTimeout(r, KNOCK_MS));
+    }
+    return { status: 200, text: `0 ${Math.max(0, total * KNOCK_SHARE - KNOCKS * KNOCK_MS / 1000)}` };
+  }
+
+  /** A report that a server sent itself. Its answer is the plan: `<minutes> <cpu> <memory> <disk> <port>`. */
+  async receive(token: string, body: string, ip: string): Promise<{ status: number; text: string }> {
+    const known = await this.known(token);
+    if (!('node' in known)) return known;
+    const { node, secret } = known;
     const report = body.length <= REPORT_BYTES ? parseReport(body) : undefined;
     if (!report) return { status: 400, text: 'Invalid report' };
     // Only now is the secret here, so this is when the key for asking is made from it.
@@ -215,7 +283,7 @@ export class NodesService {
       }));
     }
 
-    if (node.state === 'down' && state === 'up') {
+    if (node.state === 'down' && state === 'up' && !(await this.followed(node.id))) {
       await this.alert(node, false, 'دوباره در دسترس است', `${faDuration(Math.max(0, Math.floor((now - node.seen_at) / 60)))} از سرور خبری نبود.`);
     }
     const value = (m: Metric) => report.points.at(-1)?.[COL[m]];
@@ -257,16 +325,21 @@ export class NodesService {
   private async down(n: NodeRow, details: string) {
     // Not when a report arrived in the meantime.
     const { meta } = await this.db.prepare("UPDATE nodes SET state = 'down' WHERE id = ? AND state = 'up' AND seen_at = ?").bind(n.id, n.seen_at).run();
-    if (meta.changes) await this.alert(n, true, 'قطع شد', details);
+    if (meta.changes && !(await this.followed(n.id))) await this.alert(n, true, 'قطع شد', details);
+  }
+
+  /** A service that follows the server tells about its outages, so they are not told twice. */
+  private async followed(id: string) {
+    return Boolean(await this.db.prepare("SELECT 1 AS n FROM services WHERE check_type = 'node' AND url = ? AND COALESCE(last_status, '') != 'paused'").bind('node:' + id).first());
   }
 
   /** Signed question, encrypted answer; see src/pull.rs in monitorflare-node. */
-  private async ask(n: NodeRow): Promise<Report> {
+  private async ask(n: NodeRow, live = false): Promise<Report> {
     const key = unhex(n.pull_key!);
     const nonce = random(16);
     const last: number = (JSON.parse(n.points) as Point[]).at(-1)?.[0] ?? 0;
     const skew = (JSON.parse(n.info) as Partial<NodeInfo>).skew ?? 0;
-    const question = `MF1 ${nonce} ${Math.max(0, last - skew - 1)} ${JSON.parse(n.limits).join(' ')}`;
+    const question = live ? `LIVE ${nonce}` : `MF1 ${nonce} ${Math.max(0, last - skew - 1)} ${JSON.parse(n.limits).join(' ')}`;
     const line = `${question} ${hex(await hmac(await hmac(key, 'ask'), question))}\n`;
 
     const socket = connect({ hostname: n.address.replace(/^\[|\]$/g, '') || n.ip, port: n.port });

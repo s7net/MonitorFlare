@@ -49,6 +49,8 @@ export class Validator {
 
     if (data.checkType === 'tcp') {
       tcpTarget(data.url ?? '');
+    } else if (data.checkType === 'node') {
+      if (!/^node:[\w-]{1,64}$/.test(data.url ?? '')) throw new ValidationError('Choose a server');
     } else if (data.url !== undefined && !this.isValidUrl(data.url)) {
       throw new ValidationError('Invalid target URL or Host format');
     }

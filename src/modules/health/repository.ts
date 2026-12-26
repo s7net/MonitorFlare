@@ -1,5 +1,6 @@
 import type { HealthCheck } from '@/shared/types';
 import { getSetting } from '@/shared/kv';
+import type { NodeState } from '../nodes/service';
 
 export const SLOT = 900;
 
@@ -23,6 +24,12 @@ export interface Slot { time: number; total: number; healthy: number; avg: numbe
 /** Check history: a 15-minute summary per service, plus the failed checks with their errors. */
 export class HealthRepository {
   constructor(private db: D1Database) {}
+
+  /** All servers at once: a query for each service would not fit in the 50 of a run. */
+  async nodeStates(): Promise<Map<string, NodeState>> {
+    const { results } = await this.db.prepare('SELECT id, mode, state, seen_at, every, hot FROM nodes').all<NodeState & { id: string }>();
+    return new Map(results.map((n) => ['node:' + n.id, n]));
+  }
 
   /** Adds counters to a service's quarter-hour; the newest check's status wins. */
   private addToSlot(serviceId: string, slot: number, c: Counters, bufferWas?: string): D1PreparedStatement {

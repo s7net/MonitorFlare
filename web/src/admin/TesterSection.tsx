@@ -21,7 +21,7 @@ type Target = typeof EMPTY;
 interface Run { id: number; target: Target; result: CheckResult }
 
 // A heartbeat waits for the server to call in, so there is nothing to try.
-const ENGINES = ENGINE_CARDS.filter((c) => c.type !== 'heartbeat');
+const ENGINES = ENGINE_CARDS.filter((c) => c.type !== 'heartbeat' && c.type !== 'node');
 const CELLS = 30;
 const details = (r: CheckResult) => [r.statusCode || '', r.region].filter(Boolean).join(' · ');
 

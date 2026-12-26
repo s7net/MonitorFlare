@@ -27,6 +27,14 @@ export const nodeRoutes = new Elysia({ prefix: '/api' })
     return new Response(text, { status });
   }, { parse: 'text' })
 
+  // Held open until someone opens the server's page; then a reading every few seconds. See waitForViewer().
+  .post('/node/live', async ({ store, request, body }) => {
+    const token = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '')?.[1];
+    if (!token) return new Response('Invalid token', { status: 401 });
+    const { status, text } = await nodes(store).receiveLive(token, String(body ?? ''));
+    return new Response(text, { status });
+  }, { parse: 'text' })
+
   .get('/admin/nodes', async ({ store, headers }) => {
     if (!(await signedIn(store, headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
     return { version: NODE_VERSION, now: Math.floor(Date.now() / 1000), nodes: await nodes(store).list() };
@@ -37,6 +45,11 @@ export const nodeRoutes = new Elysia({ prefix: '/api' })
     const hours = [1, 6, 24, 168, 720].find((h) => h === Number(query.hours)) ?? 24;
     const history = await nodes(store).history(params.id, hours);
     return history ? new Response(history, { headers: { 'Content-Type': 'application/json' } }) : ResponseHelper.error('Server not found', 404);
+  })
+
+  .get('/admin/nodes/:id/live', async ({ store, headers, params }) => {
+    if (!(await signedIn(store, headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    return (await nodes(store).live(params.id)) ?? ResponseHelper.error('Server not found', 404);
   })
 
   .post('/admin/nodes', async ({ store, headers, body }) => {

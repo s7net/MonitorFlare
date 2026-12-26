@@ -153,11 +153,14 @@ function Install({ token, node, onClose, onOpen }: { token: string; node?: Node;
   );
 }
 
+/** The open server is in the address, so it can be bookmarked and Back works. */
+const viewFromHash = (): View => { const id = /^#nodes\/([\w-]+)$/.exec(location.hash)?.[1]; return id ? { kind: 'details', id } : { kind: 'list' }; };
+
 type View = { kind: 'list' } | { kind: 'form'; node: Node | null } | { kind: 'install'; id: string; token: string } | { kind: 'details'; id: string };
 
 export function NodesSection() {
   const toast = useToast();
-  const [view, setView] = useState<View>({ kind: 'list' });
+  const [view, setView] = useState<View>(viewFromHash);
   const [data, setData] = useState<{ version: string; nodes: Node[] } | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
@@ -166,20 +169,26 @@ export function NodesSection() {
   // Often while someone waits for a new server, once a minute otherwise.
   const waiting = view.kind === 'install';
   useEffect(() => poll(load, waiting ? 5_000 : 60_000), [load, waiting]);
-  const list = () => { setView({ kind: 'list' }); void load(); };
+  useEffect(() => {
+    const follow = () => { if (/^#nodes(\/|$)/.test(location.hash)) setView(viewFromHash()); };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  const list = () => { setView({ kind: 'list' }); location.hash = 'nodes'; void load(); };
+  const open = (id: string) => { setView({ kind: 'details', id }); location.hash = 'nodes/' + id; };
 
   if (view.kind === 'form') {
-    return <NodeForm node={view.node} onClose={() => (view.node ? setView({ kind: 'details', id: view.node.id }) : list())}
+    return <NodeForm node={view.node} onClose={() => (view.node ? open(view.node.id) : list())}
       onSaved={(created) => {
         if (created) return setView({ kind: 'install', ...created });
         toast.success('Server saved');
-        setView({ kind: 'details', id: view.node!.id });
+        open(view.node!.id);
       }} />;
   }
   if (view.kind === 'install') {
     const node = data?.nodes.find((n) => n.id === view.id);
     // Remounts once the server is in the list, so an earlier report does not count as the new connection.
-    return <Install key={node ? 'known' : 'new'} token={view.token} node={node} onClose={list} onOpen={() => setView({ kind: 'details', id: view.id })} />;
+    return <Install key={node ? 'known' : 'new'} token={view.token} node={node} onClose={list} onOpen={() => open(view.id)} />;
   }
   if (view.kind === 'details') {
     return <NodeDashboard id={view.id} onClose={list} onEdit={(node) => setView({ kind: 'form', node })}
@@ -204,7 +213,7 @@ export function NodesSection() {
           <ul className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
             {data.nodes.map((n) => (
               <li key={n.id}>
-                <button type="button" dir="ltr" onClick={() => setView({ kind: 'details', id: n.id })}
+                <button type="button" dir="ltr" onClick={() => open(n.id)}
                   className="grid w-full cursor-pointer items-center gap-x-8 gap-y-4 px-5 py-4 text-start transition-colors hover:bg-kumo-fill/40 focus-visible:outline-2 focus-visible:-outline-offset-2 lg:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1.4fr)]">
                   <span className="grid min-w-0 gap-1">
                     <span dir="auto" className="truncate text-lg font-medium lg:text-left">{n.name}</span>

@@ -8,7 +8,7 @@ export const SSL_REQUESTS = 11;
 
 /** External requests one check makes at most. */
 export function checkCost(checkType: string): number {
-  if (checkType === 'heartbeat') return 0;
+  if (checkType === 'heartbeat' || checkType === 'node') return 0;
   return checkType === 'globalping' ? 1 + GLOBALPING_POLLS : 1;
 }
 

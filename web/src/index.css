@@ -185,9 +185,9 @@ input[dir="ltr"], textarea[dir="ltr"] { font-family: ui-sans-serif, system-ui, -
 /* Addresses read left to right in Persian too. */
 input[type="url"] { direction: ltr; text-align: left; }
 
-/* The server dashboard: calm columns, and the flare color only for a peak or a number near its limit. */
+/* The server dashboard: one grid of equal panels; red only for a number over its limit. */
 .mf-dash {
-  --g-grid: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .09)); --g-track: light-dark(#f0f0ef, #1c1c1c);
+  --g-tip: light-dark(#fff, #1a1a1a); --g-grid: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .09)); --g-track: light-dark(#f0f0ef, #1c1c1c);
   --g-calm: light-dark(#3f3f3d, #dcdbd7); --g-flare: light-dark(#d9540b, #ff7a2f); --g-steel: light-dark(#8095a8, #7990a5);
   --g-teal: light-dark(#0f8f80, #45b8a8); --g-red: light-dark(#cf2030, #f5424f);
 }

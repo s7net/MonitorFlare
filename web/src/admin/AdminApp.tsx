@@ -79,7 +79,7 @@ const FORBIDDEN: SectionDef = { id: 'forbidden', label: 'No access', icon: Shiel
 // 'Monitoring' is also an announcement stage («زیر نظر»); the nav group means «پایش».
 const navGroup = (group: string) => (isFa && group === 'Monitoring' ? 'پایش' : t(group));
 const WIDE = new Set(['services', 'groups', 'nodes', 'incidents', 'maintenance', 'tester', 'notifications']);
-const sectionFromHash = () => ALL_SECTIONS.find((s) => `#${s.id}` === location.hash)?.id ?? SECTIONS[0].id;
+const sectionFromHash = () => ALL_SECTIONS.find((s) => `#${s.id}` === location.hash.split('/')[0])?.id ?? SECTIONS[0].id;
 
 let audio: AudioContext | undefined;
 // Browsers only allow sound after a click on the page, so the context is unlocked on the first one.

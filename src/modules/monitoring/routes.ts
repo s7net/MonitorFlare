@@ -19,6 +19,7 @@ import { groupTree } from '@/shared/groups';
 import { forgetHistory, uptimeHistory } from './history';
 import { downSince } from '@/shared/outage';
 import { SettingsRepository } from '../settings/repository';
+import { nodeHealth } from '../nodes/service';
 
 /** What visitors may see of a service: never its headers, keyword or heartbeat token. */
 function publicService(s: ServiceRecord) {
@@ -194,6 +195,12 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
         return { success: true, ...result, status: result.isHealthy ? 'healthy' : 'unhealthy', statusCode: null, region: 'TCP' };
       }
 
+      if (checkType === 'node') {
+        const health = nodeHealth((await new HealthRepository((store as unknown as Env).DB).nodeStates()).get(url), (body as any).keyword === 'limits');
+        const error = health ? health.error ?? null : 'Waiting for the server';
+        return { success: true, status: error ? 'unhealthy' : 'healthy', isHealthy: !error, responseTime: 0, statusCode: null, region: 'Server', error };
+      }
+
       if (checkType === 'dns') {
         const dns = await checkDns(url, method, (body as any).keyword, timeout);
         return {
@@ -329,7 +336,7 @@ export const monitoringRoutes = new Elysia({ prefix: '/api' })
           id: s.id, name: s.name, groupName: s.groupName, checkType: s.checkType,
           displayUrl: s.showUrl ? s.url : undefined,
           lastStatus: s.lastStatus ?? check?.status ?? null,
-          latency: s.checkType !== 'heartbeat' && check?.status === 'healthy' ? check.responseTime : null,
+          latency: s.checkType !== 'heartbeat' && s.checkType !== 'node' && check?.status === 'healthy' ? check.responseTime : null,
           lastCheckedAt: s.checkType === 'heartbeat' ? s.lastCheckedAt : check?.at ?? s.lastCheckedAt,
         };
       });

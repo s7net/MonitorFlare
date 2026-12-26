@@ -12,7 +12,7 @@ import {
   Text,
   Tooltip,
 } from '@cloudflare/kumo';
-import { ArrowLeftIcon, BroomIcon, CopyIcon, DotsSixVerticalIcon, EraserIcon, GlobeHemisphereEastIcon, GlobeIcon, HeartbeatIcon, PlugsConnectedIcon, TreeStructureIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, BroomIcon, CopyIcon, DotsSixVerticalIcon, EraserIcon, GlobeHemisphereEastIcon, GlobeIcon, HardDrivesIcon, HeartbeatIcon, PlugsConnectedIcon, TreeStructureIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from "@phosphor-icons/react";
 import { groupTree } from '../../../src/shared/groups';
 import { CHECK_BUDGET, checkCost, planRounds } from '../../../src/shared/budget';
 import { api, errorMessage, canEdit } from '../api';
@@ -32,8 +32,9 @@ export const ENGINES: Record<CheckType, string> = {
   dns: t('DNS record'),
   globalping: t('From many regions (Globalping)'),
   heartbeat: t('Incoming heartbeat (your server calls in)'),
+  node: t('One of your servers'),
 };
-const ENGINE_SHORT: Record<CheckType, string> = { direct: 'HTTP', tcp: 'TCP', globalping: 'Globalping', heartbeat: t('Heartbeat'), dns: 'DNS' };
+const ENGINE_SHORT: Record<CheckType, string> = { direct: 'HTTP', tcp: 'TCP', globalping: 'Globalping', heartbeat: t('Heartbeat'), dns: 'DNS', node: t('Server') };
 export const METHODS = { GET: 'GET', POST: 'POST', HEAD: 'HEAD' };
 /** Globalping sends no request body, so it has no POST. */
 export const GLOBALPING_METHODS = { GET: 'GET', HEAD: 'HEAD' };
@@ -101,6 +102,7 @@ export const ENGINE_CARDS: { type: CheckType; icon: ReactNode; title: string; hi
   { type: 'dns', icon: <TreeStructureIcon size={20} />, title: t('Domain'), hint: t('DNS record') },
   { type: 'globalping', icon: <GlobeHemisphereEastIcon size={20} />, title: t('Many regions'), hint: 'Globalping' },
   { type: 'heartbeat', icon: <HeartbeatIcon size={20} />, title: t('Heartbeat'), hint: t('Your server calls in') },
+  { type: 'node', icon: <HardDrivesIcon size={20} />, title: t('Server'), hint: t('From the Servers section') },
 ];
 
 /** Adds, edits or clones a service. Takes the page's place, so there is room for the fields and a preview. */
@@ -151,12 +153,15 @@ function ServiceForm({
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
   const isHeartbeat = form.checkType === 'heartbeat';
+  const isNode = form.checkType === 'node';
+  const [servers, setServers] = useState<{ id: string; name: string }[] | null>(null);
+  useEffect(() => { if (isNode && !servers) api<{ nodes: { id: string; name: string }[] }>('/api/admin/nodes').then((r) => setServers(r.nodes)).catch(() => setServers([])); }, [isNode, servers]);
   const isPing = form.checkType === 'globalping' && form.globalpingType === 'ping';
   const isDns = form.checkType === 'dns';
   const isGlobalping = form.checkType === 'globalping';
   const methods = isGlobalping ? GLOBALPING_METHODS : METHODS;
   const isTcp = form.checkType === 'tcp';
-  const showHttp = !isTcp && !isHeartbeat && !isPing && !isDns;
+  const showHttp = !isTcp && !isHeartbeat && !isPing && !isDns && !isNode;
 
   const headersInvalid = (() => {
     if (isTcp || !form.headers.trim()) return false;
@@ -178,19 +183,19 @@ function ServiceForm({
     maxRetries: toInt(form.maxRetries, 1),
     checkType: form.checkType,
     globalpingType: form.globalpingType,
-    keyword: isTcp ? '' : form.keyword,
+    keyword: isTcp || (isNode && form.keyword !== 'limits') ? '' : form.keyword,
     headers: isTcp ? '' : form.headers,
     heartbeatInterval: toInt(form.heartbeatInterval, 300),
     checkRegions: form.checkRegions,
-    showUrl: form.showUrl,
-    sslCheck: !isTcp && !isHeartbeat && form.sslCheck,
+    showUrl: form.showUrl && !isNode,
+    sslCheck: !isTcp && !isHeartbeat && !isNode && form.sslCheck,
     // Only once the list has loaded, so a failed load never clears the choice.
     ...(integrations.length > 0 && { alertTo: chosen }),
   });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (headersInvalid) return;
+    if (headersInvalid || (isNode && !form.url.startsWith('node:'))) return;
     setSaving(true);
     setError('');
     try {
@@ -253,10 +258,10 @@ function ServiceForm({
 
       <fieldset>
         <legend className="mb-3 text-sm font-medium">{t('What to monitor')}</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
           {ENGINE_CARDS.map((c) => (
             <label key={c.type} className="grid cursor-pointer content-start gap-3 rounded-xl border border-kumo-line bg-kumo-base p-4 text-kumo-subtle transition-colors hover:bg-kumo-fill/50 has-checked:border-kumo-contrast has-checked:bg-kumo-contrast has-checked:text-kumo-inverse has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-kumo-brand">
-              <input type="radio" name="engine" className="sr-only" checked={form.checkType === c.type} onChange={() => { set('checkType', c.type); setResult(null); }} />
+              <input type="radio" name="engine" className="sr-only" checked={form.checkType === c.type} onChange={() => { if (isNode !== (c.type === 'node')) setForm((f) => ({ ...f, url: '', keyword: '' })); set('checkType', c.type); setResult(null); }} />
               {c.icon}
               <span className="grid gap-0.5">
                 <span className={`text-sm font-medium ${form.checkType === c.type ? '' : 'text-kumo-default'}`}>{c.title}</span>
@@ -269,8 +274,16 @@ function ServiceForm({
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
-          <FormRow title={isHeartbeat ? t('Heartbeat') : t('Address')} hint={isHeartbeat ? t('Your server calls an address; silence means it is down.') : t('What every check connects to.')}>
-            {isHeartbeat ? (
+          <FormRow title={isNode ? t('Server') : isHeartbeat ? t('Heartbeat') : t('Address')} hint={isNode ? t('Its health comes from what the program on it reports; nothing is requested.') : isHeartbeat ? t('Your server calls an address; silence means it is down.') : t('What every check connects to.')}>
+            {isNode ? (
+              <>
+                {servers && !servers.length ? <p className="text-sm text-kumo-subtle">{t('There is no server yet. Add one in the Servers section first.')}</p> : (
+                  <Select label={t('Server')} value={form.url || null} placeholder={servers ? t('Choose a server') : t('Loading…')} items={Object.fromEntries((servers ?? []).map((n) => ['node:' + n.id, n.name]))}
+                    onValueChange={(v) => { const name = servers?.find((n) => 'node:' + n.id === v)?.name ?? ''; setResult(null); setForm((f) => ({ ...f, url: String(v ?? ''), name: !f.name.trim() || servers?.some((n) => n.name === f.name) ? name : f.name })); }} />
+                )}
+                <Checkbox label={t('Also count it as down while CPU, memory or disk is over its limit')} checked={form.keyword === 'limits'} onCheckedChange={(v) => { setResult(null); set('keyword', v ? 'limits' : ''); }} />
+              </>
+            ) : isHeartbeat ? (
               <>
                 <Input label={t('Expected interval (seconds)')} type="number" min={10} dir="ltr"
                   value={form.heartbeatInterval} onChange={(e) => set('heartbeatInterval', e.target.value)}
@@ -327,7 +340,7 @@ function ServiceForm({
             </div>
           </FormRow>
 
-          {!isHeartbeat && (
+          {!isHeartbeat && !isNode && (
             <FormRow title={t('Healthy when')} hint={t('Rules a check must pass, and when to alert')}>
               {!rules ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -383,7 +396,7 @@ function ServiceForm({
             <LogoPicker value={logo} onChange={setLogo} />
             <Input label={t('Country code')} required={false} dir="ltr" className="w-24" placeholder="IR" pattern="[A-Za-z]{2}" maxLength={2}
               value={country} onChange={(e) => setCountry(e.target.value.toUpperCase())} />
-            {!isHeartbeat && <Checkbox
+            {!isHeartbeat && !isNode && <Checkbox
               label={isTcp ? t('Show the host and port on the public status page') : isDns ? t('Show the domain on the public status page') : t('Show the URL on the public status page')}
               checked={form.showUrl}
               onCheckedChange={(v) => set('showUrl', Boolean(v))}
@@ -400,7 +413,7 @@ function ServiceForm({
                 {flag && <span aria-hidden>{flag}</span>}
                 <span className={`truncate text-lg font-medium ${form.name.trim() ? '' : 'text-white/40'}`}><bdi>{form.name.trim() || t('Payments API')}</bdi></span>
               </div>
-              <bdi dir="ltr" className="min-h-4 truncate text-xs text-white/60">{form.showUrl && !isHeartbeat ? address : ''}</bdi>
+              <bdi dir="ltr" className="min-h-4 truncate text-xs text-white/60">{form.showUrl && !isHeartbeat && !isNode ? address : ''}</bdi>
             </div>
             <div aria-hidden dir="ltr" className={`flex h-14 gap-[3px] ${testing ? 'animate-pulse motion-reduce:animate-none' : ''}`}>
               {Array.from({ length: 30 }, (_, i) => <span key={i} style={{ opacity: i === 29 && result ? 1 : 0.2 + 0.8 * (i / 29) ** 2 }}

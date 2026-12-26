@@ -260,7 +260,7 @@ export function OverallUptime({ services, children }: { services: Service[]; chi
   return <section className="grid gap-6 rounded-xl border border-kumo-line p-5 sm:p-6">
     <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
       {children}
-      {total > 0 && <div className="grid justify-items-start gap-0.5 sm:justify-items-end">
+      {total > 0 && <div className="flex w-full flex-row-reverse items-center justify-between gap-4 sm:grid sm:w-auto sm:justify-items-end sm:gap-0.5">
         <span className="text-3xl font-semibold tracking-tight sm:text-4xl">{percent(healthy * 100 / total)}</span>
         <span className="text-xs text-kumo-subtle">{t('Uptime, last 24 hours')}</span>
       </div>}

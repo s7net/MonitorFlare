@@ -6,7 +6,7 @@ import { api, canEdit, errorMessage } from '../api';
 import type { Service } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { ConfirmButton, PageHeader, useGlide, useToast } from './ui';
-import { DOT, groupState } from '../components/StatusTools';
+import { DOT, Identity, groupState } from '../components/StatusTools';
 import { t, tItems, confirmDelete, isFa } from '../i18n';
 
 /** `group` is missing for a new one. */
@@ -123,7 +123,7 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
     const [label, tone] = groupState(everything(group));
     return (
       <div key={group} data-row={group} draggable={drag === group}
-        className={`${depth ? 'border-t border-kumo-line' : 'overflow-hidden rounded-xl border border-kumo-line bg-kumo-base'} ${drag === group ? 'bg-kumo-fill opacity-50' : ''}`}
+        className={`min-w-0 border border-kumo-line ${depth ? 'rounded-lg' : 'rounded-xl bg-kumo-base'} ${drag === group ? 'bg-kumo-fill opacity-50' : ''}`}
         onDragStart={e => { if (drag !== group) return; e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', group); }}
         onDragOver={e => {
           // Bubbles up to the ancestor that shares a parent with the dragged group.
@@ -132,8 +132,7 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
           const next = placed(drag, group, e.clientY > r.top + r.height / 2);
           if (next.join('\n') !== (order ?? saved).join('\n')) setOrder(next);
         }}>
-        <div className="mf-row grid grid-cols-1 items-center gap-x-6 gap-y-2 py-4 pe-3 ps-2 sm:ps-3 md:grid-cols-[minmax(0,1fr)_auto]">
-          <div className="flex min-w-0 items-start gap-2.5" style={{ paddingInlineStart: Math.min(5, depth) * 24 }}>
+        <div className="flex min-w-0 items-center gap-2 py-2 pe-2 ps-2 sm:ps-3">
             <button type="button" disabled={busy} title={t('Drag to reorder')} aria-label={`${t('Drag to reorder, or press the up and down arrow keys')}: ${group}`}
               className="grid size-7 shrink-0 cursor-grab place-items-center rounded-md text-kumo-subtle hover:bg-kumo-fill focus-visible:outline-2 focus-visible:outline-kumo-brand active:cursor-grabbing disabled:cursor-wait"
               onPointerDown={() => setDrag(group)}
@@ -147,25 +146,11 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
               }}>
               <DotsSixVerticalIcon size={20} weight="bold" />
             </button>
-            <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 pt-0.5">
-                <bdi className={`break-words font-medium ${depth ? 'text-[15px]' : 'text-lg'}`}>{group}</bdi>
-                <bdi className={`text-[13px] ${tone || 'text-kumo-subtle'}`}>{everything(group).length ? label : t('Empty, hidden on the status page')}</bdi>
-              </div>
-              {own.length > 0 && (
-                // As many equal columns as fit, so a long list stays aligned on every screen.
-                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(8.5rem,100%),1fr))] gap-x-4 gap-y-1.5 text-[13px] text-kumo-subtle">
-                  {own.map(s => (
-                    <li key={s.id} className="flex min-w-0 items-center gap-1.5">
-                      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${(!s.paused && DOT[s.lastStatus ?? 'pending']) || DOT.pending}`} />
-                      <bdi className="truncate" title={s.name}>{s.name}</bdi>
-                    </li>
-                  ))}
-                </ul>
-              )}
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 py-1">
+              <bdi className={`break-words font-semibold ${depth ? 'text-base' : 'text-lg'}`}>{group}</bdi>
+              <bdi className={`text-sm ${tone || 'text-kumo-subtle'}`}>{everything(group).length ? label : t('Empty, hidden on the status page')}</bdi>
             </div>
-          </div>
-          <div className={`${canEdit('groups') ? 'flex' : 'hidden'} gap-0.5 ps-8 md:ps-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle`}>
+          <div className={`${canEdit('groups') ? 'flex' : 'hidden'} shrink-0 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle`}>
             <Tooltip content={t('Add subgroup')} render={<Button variant="ghost" shape="square" icon={<FolderPlusIcon size={20} />} disabled={busy}
               aria-label={`${t('Add subgroup')}: ${group}`} onClick={() => setEditing({ parent: group })} />} />
             <Tooltip content={t('Edit')} render={<Button variant="ghost" shape="square" icon={<PencilSimpleIcon size={20} />} disabled={busy}
@@ -176,7 +161,19 @@ export function GroupsSection({ settings, reload }: SettingsProps) {
               onConfirm={() => change(group, null).catch(err => toast.error(t('Could not save group'), errorMessage(err)))}>{t('Delete')}</ConfirmButton>
           </div>
         </div>
-        {children(group).map(child => row(child, depth + 1))}
+        {own.length > 0 && (
+          // As many equal tiles as fit, so a long list stays aligned on every screen.
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] px-3 pb-3 sm:px-4 sm:pb-4">
+            {own.map(s => (
+              <li key={s.id} className="flex h-11 min-w-0 items-center gap-2.5 rounded-lg bg-kumo-fill/50 px-3.5 text-[15px]">
+                <Identity service={s} settings={settings} />
+                <bdi className="min-w-0 flex-1 truncate font-medium" title={s.name}>{s.name}</bdi>
+                <span aria-hidden className={`size-2 shrink-0 rounded-full ${(!s.paused && DOT[s.lastStatus ?? 'pending']) || DOT.pending}`} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {children(group).length > 0 && <div className="grid grid-cols-1 gap-3 px-3 pb-3 sm:px-4 sm:pb-4">{children(group).map(child => row(child, depth + 1))}</div>}
       </div>
     );
   }

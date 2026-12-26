@@ -134,8 +134,15 @@ async function push() {
   assert.equal((await api(`/admin/nodes/${id}/live?every=10`)).body.point[1], 33);
   const started = Date.now();
   assert.deepEqual([await knock(report([point(minute(), 34)])), Date.now() - started > 4900], ['1', true]);
-  await db.prepare('UPDATE node_watch SET until = 0').run();
+  // Newer programs are told the pace, and closing the page ends it at once.
+  await send(next, report([], { v: '0.5.0' }));
+  await api(`/admin/nodes/${id}/live?every=1`);
+  assert.equal(await knock(report([point(minute(), 35)])), '1 1');
+  await api(`/admin/nodes/${id}/live?every=0`);
   assert.equal(await knock(report([point(minute())])), '0 0');
+  assert.deepEqual((await api(`/admin/nodes/${id}/live?every=1`)).body, { supported: true });
+  await api(`/admin/nodes/${id}/live?every=0`);
+  await send(next, report([], { v: '0.4.0' }));
   assert.equal((await fetch('/api/node/live', 'POST', '', { authorization: `Bearer ${id}.wrong` })).status, 401);
   assert.equal((await api('/admin/nodes/none/live')).status, 404);
 

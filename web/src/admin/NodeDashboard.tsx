@@ -6,7 +6,7 @@ import { api, canEdit, errorMessage, poll } from '../api';
 import { formatTime, timeAgo } from '../components/common';
 import { locale, num } from '../format';
 import { isFa, t } from '../i18n';
-import { status, type Node } from './NodesSection';
+import { TINT, status, type Node } from './NodesSection';
 import { ConfirmButton, useToast } from './ui';
 
 // --- Numbers ---
@@ -194,8 +194,6 @@ const PORTS: Record<number, string> = {
 };
 const COMMANDS = [['status', 'Is it running, and its last messages'], ['update', 'Install the newest version'], ['test', 'Check the connection to this panel'], ['logs', 'Follow its messages'], ['restart', 'Start it again'], ['uninstall', 'Remove it from the server']];
 const TABS: [id: string, title: string][] = [['overview', 'Overview'], ['cpu', 'CPU'], ['memory', 'Memory'], ['disk', 'Disk'], ['network', 'Network'], ['programs', 'Services and processes'], ['kernel', 'System kernel'], ['system', 'System']];
-/** The header's tint, as on a service's public page, by the color of the state's dot. */
-const CARD: Record<string, string> = { 'bg-[#129578]': 'border-[#129578]/25 bg-[#129578]/[0.06]', 'bg-kumo-danger': 'border-kumo-danger/25 bg-kumo-danger/[0.06]', 'bg-kumo-warning': 'border-kumo-warning/25 bg-kumo-warning/[0.06]' };
 const Notice = ({ children }: { children: ReactNode }) => <p role="status" className="mf-panel block! px-4! py-3! text-sm leading-7">{children}</p>;
 
 const Bar = ({ value, limit = 90 }: { value: number; limit?: number }) => (
@@ -207,7 +205,7 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
   const page = useRef<HTMLDivElement>(null);
   const [hours, setHours] = useState(6);
   const [tab, setTab] = useState('overview');
-  const [every, setEvery] = useState(() => LIVE_SECONDS.find((s) => String(s) === localStorage.getItem('mf-node-every')) ?? 5);
+  const [every, setEvery] = useState(() => LIVE_SECONDS.find((s) => String(s) === localStorage.getItem('mf-node-every')) ?? 1);
   // Raised by the refresh button: both questions are asked again at once.
   const [turn, setTurn] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -232,9 +230,10 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
     }, fresh ? 15_000 : 60_000);
     return () => { live = false; stop(); };
   }, [id, hours, toast, fresh, turn]);
-  // A reading every few seconds while the page is open and in front, up to the last sixty.
+  // A reading every few seconds while the page is open and in front, up to the last sixty but never less than five minutes.
   const [live, setLive] = useState<{ info: Partial<NodeInfo>; points: Point[] }>({ info: {}, points: [] });
   const [canLive, setCanLive] = useState(false);
+  const span = Math.max(5, every);
   const seen = Boolean(data?.node.seenAt);
   useEffect(() => {
     if (!seen) return;
@@ -249,11 +248,19 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
         if (!got.supported) return stop();
         if (!got.at) return;
         const time = got.at / 60;
-        setLive((l) => (time <= (l.points.at(-1)?.[0] ?? 0) + 0.02 ? l : { info: got.info!, points: [...l.points.filter((p) => p[0] > time - every), [time, ...got.point!.slice(1)]] }));
+        setLive((l) => (time <= (l.points.at(-1)?.[0] ?? 0) + 0.005 ? l : { info: got.info!, points: [...l.points.filter((p) => p[0] > time - span), [time, ...got.point!.slice(1)]] }));
       } catch { /* The stored numbers stay, and the next turn tries again. */ } finally { busy = false; }
     }, every * 1000);
     return () => { open = false; stop(); };
   }, [id, seen, every, turn]);
+  // Leaving the page, or only its tab, tells the server to stop sending.
+  useEffect(() => {
+    if (!canLive) return;
+    const leave = () => { void fetch(`/api/admin/nodes/${id}/live?every=0`, { keepalive: true }).catch(() => {}); };
+    const hidden = () => { if (document.hidden) leave(); };
+    document.addEventListener('visibilitychange', hidden);
+    return () => { document.removeEventListener('visibilitychange', hidden); leave(); };
+  }, [id, canLive]);
   const points = useMemo(() => (data ? thin(data.points.filter((p) => p[0] >= data.now - data.hours * 60), data.hours) : []), [data]);
 
   if (!data) return <div ref={page} className="grid place-items-center py-24"><Loader /></div>;
@@ -269,7 +276,7 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
   const shown = watching ? live.points : isLive ? [...points, newest!] : points;
   const to = watching ? newest?.[0] ?? now : Math.max(now, isLive ? newest![0] : 0);
   // A new server's charts, and the live ones, begin with the first reading.
-  const frame: Frame = watching ? { points: shown, from: Math.max(to - every, Math.min(shown[0]?.[0] ?? 0, to - 1)), to, gap: every / 12, at, onAt: setAt }
+  const frame: Frame = watching ? { points: shown, from: Math.max(to - span, Math.min(shown[0]?.[0] ?? 0, to - 1)), to, gap: Math.max(0.2, every / 12), at, onAt: setAt }
     : { points: shown, from: Math.max(now - data.hours * 60, (points[0]?.[0] ?? 0) - width(data.hours)), to, gap: width(data.hours) * 3, at, onAt: setAt };
   const s = (column: Column, label: string): Series => ({ column, label: t(label) });
   const chart = (title: string, format: (n: number) => string, series: Series[], stack = false, full = isPercent(COL[series[0].column])) => (
@@ -300,16 +307,16 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
             <Button shape="square" title={t('Refresh now')} aria-label={t('Refresh now')} onClick={() => { setRefreshing(true); setTurn(turn + 1); }}
               icon={<ArrowsClockwiseIcon className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} />} />
             {canLive && (
-              <Select aria-label={t('Time between live numbers')} value={String(every)} items={Object.fromEntries(LIVE_SECONDS.map((s) => [String(s), isFa ? `${num(s)} ثانیه` : `${s} seconds`]))}
+              <Select aria-label={t('Time between live numbers')} value={String(every)} items={Object.fromEntries(LIVE_SECONDS.map((s) => [String(s), isFa ? `${num(s)} ثانیه` : `${s} s`]))}
                 onValueChange={(v) => { setEvery(Number(v)); setLive({ info: {}, points: [] }); localStorage.setItem('mf-node-every', String(v)); }} />
             )}
           </div>
         </div>
         {/* The name decides the side: English on the left, Persian on the right, and the state across from it. */}
-        <div dir="auto" className={`flex items-center justify-between gap-4 rounded-xl border p-4 sm:p-6 ${CARD[status(node).dot] ?? 'border-kumo-line'}`}>
+        <div dir="auto" className={`flex items-center justify-between gap-4 rounded-xl border p-4 sm:p-6 ${TINT[status(node).dot] ?? 'border-kumo-line'}`}>
           <div className="grid min-w-0 gap-1">
             <h1 className="text-2xl leading-snug font-semibold break-words sm:text-4xl">{node.name}</h1>
-            {isLive && <span className="text-sm text-kumo-subtle"><bdi dir={isFa ? 'rtl' : 'ltr'}>{isFa ? `زنده، هر ${num(every)} ثانیه` : `Live, every ${every} seconds`}</bdi></span>}
+            {isLive && <span className="text-sm text-kumo-subtle"><bdi dir={isFa ? 'rtl' : 'ltr'}>{isFa ? `زنده، هر ${num(every)} ثانیه` : `Live, every ${every} s`}</bdi></span>}
           </div>
           <span dir={isFa ? 'rtl' : 'ltr'} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-kumo-base/70 px-3 text-sm font-semibold whitespace-nowrap sm:h-11 sm:gap-2.5 sm:px-5 sm:text-base">
             <span aria-hidden className={`size-3 rounded-full ${status(node).dot}`} />{t(status(node).label)}

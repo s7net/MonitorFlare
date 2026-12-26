@@ -21,7 +21,7 @@ const REPORT_BYTES = 128 * 1024;
 const FAILS = 3;
 const ASK_MS = 8000;
 /** This long after a page asked for the last time, nobody is looking any more. A page may skip one turn. */
-const watched = (every: number) => Math.max(30, every * 2 + 10);
+const watched = (every: number) => every * 2 + 10;
 /** How often and how many times a waiting server's request looks for a viewer: 90 seconds, within D1's 50 queries. */
 const KNOCK_MS = 6000;
 const KNOCKS = 15;
@@ -183,6 +183,12 @@ export class NodesService {
     ]);
   }
 
+  /** The page was closed: the server's next reading is its last. Another open page asks for more by itself. */
+  async unwatch(id: string) {
+    await this.db.prepare('UPDATE node_watch SET until = 0, report = NULL WHERE node_id = ?').bind(id).run();
+    return { supported: true };
+  }
+
   /**
    * The newest reading for an open page. A server that is asked is asked now; one that sends is told that someone
    * is looking, and its readings wait in node_watch. Nothing of it reaches the history.
@@ -214,20 +220,23 @@ export class NodesService {
     return node.token_hash === await hash(secret) ? { node, secret } : { status: 401, text: 'Invalid token' };
   }
 
-  /** `1`: someone is looking, send a reading. `0 <seconds>`: nobody is, ask again after that. Without a reading it waits for a viewer. */
+  /** `1 <seconds>`: someone is looking, send a reading that often. `0 <seconds>`: nobody is, ask again after that. Without a reading it waits for a viewer. */
   async receiveLive(token: string, body: string): Promise<{ status: number; text: string }> {
     const known = await this.known(token);
     if (!('node' in known)) return known;
     const { id } = known.node;
+    // Version 0.4 knows only `1`, which is 5 seconds.
+    const old = /^0\.4\./.test((JSON.parse(known.node.info) as Partial<NodeInfo>).v ?? '');
     if (body) {
       const report = body.length <= REPORT_BYTES ? parseReport(body) : undefined;
       if (!report?.points.length) return { status: 400, text: 'Invalid report' };
-      const now = seconds();
+      const now = Date.now() / 1000;
       const every = await this.db.prepare('UPDATE node_watch SET at = ?1, report = ?2 WHERE node_id = ?3 AND until >= ?1 RETURNING every')
         .bind(now, JSON.stringify({ info: report.info, point: report.points[0] }), id).first<number>('every');
       if (!every) return { status: 200, text: '0 0' };
-      // The program waits 5 seconds after the answer, so a slower pace is the answer coming later.
-      await new Promise((r) => setTimeout(r, (every - 5) * 1000));
+      if (!old) return { status: 200, text: `1 ${every}` };
+      // It waits 5 seconds after the answer, so a slower pace is the answer coming later.
+      await new Promise((r) => setTimeout(r, Math.max(0, every - 5) * 1000));
       return { status: 200, text: '1' };
     }
     const total = await this.db.prepare('SELECT count(*) AS n FROM nodes').first<number>('n') ?? 1;

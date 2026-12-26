@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
-import { Button, Empty, Input, Loader, Switch, Text } from '@cloudflare/kumo';
-import { ArchiveIcon, ArrowRightIcon, CaretDownIcon, CheckIcon, MegaphoneIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, XIcon } from '@phosphor-icons/react';
+import { Button, Empty, Input, Loader, Switch, Tooltip } from '@cloudflare/kumo';
+import { ArchiveIcon, ArrowRightIcon, CaretDownIcon, CheckIcon, MegaphoneIcon, PencilSimpleIcon, PlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Incident, IncidentStage, IncidentUpdate, Service } from '../types';
 import { AffectedList, STAGES, StageBadge } from '../components/Incidents';
@@ -365,39 +365,37 @@ export function IncidentsSection() {
           contents={<Button variant="primary" icon={<PlusIcon />} onClick={() => openDialog(null)}>{t('New announcement')}</Button>}
         />
       ) : (
-        <ul className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line">
+        <ul className="grid gap-4">
           {paged.slice.map((i) => {
             const latest = i.updates[i.updates.length - 1];
             return (
-              <li key={i.id}>
-                <div className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                    <div className="grid min-w-0 gap-1.5">
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <a href={`/incidents/${i.id}`} target="_blank" rel="noreferrer" dir="auto"
-                          className="truncate font-medium hover:underline">{i.title}</a>
-                        <StageBadge stage={i.status} />
-                        {i.isActive && <span className="inline-flex items-center gap-1 text-xs text-kumo-subtle"><PushPinIcon size={12} />{t('Pinned')}</span>}
-                      </div>
-                      <AffectedList affected={i.affected} limit={6} />
-                      {latest && <Text variant="secondary" size="sm" truncate><span dir="auto">{plainText(latest.message)}</span></Text>}
-                      <p className="text-xs text-kumo-subtle">
-                        {num(i.updates.length)} {t(i.updates.length === 1 ? 'update' : 'updates')} · {t('last')} {formatTime(latest?.createdAt ?? i.startAt)}
+              <li key={i.id} className="min-w-0 rounded-xl border border-kumo-line">
+                <div className="grid gap-3 p-4 sm:p-6">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+                      <StageBadge stage={i.status} large />
+                      <span className="text-sm text-kumo-subtle">
+                        <bdi>{formatTime(latest?.createdAt ?? i.startAt)}</bdi> · <bdi>{num(i.updates.length)} {t(i.updates.length === 1 ? 'update' : 'updates')}</bdi>
                         {i.endAt ? ` · ${t('resolved')} ` + formatTime(i.endAt) : ''}
-                      </p>
+                      </span>
                     </div>
-                    <div className="flex flex-wrap gap-2 sm:justify-end">
-                      <Button size="sm" variant="primary" onClick={() => setUpdating(i)}>{t('Post update')}</Button>
-                      <Button size="sm" variant="ghost" onClick={() => openDialog(i)}>{t('Edit')}</Button>
-                      <ConfirmButton
+                    <div className="flex shrink-0 gap-0.5 [&_button:hover]:text-kumo-default [&_button]:text-kumo-subtle">
+                      <Tooltip content={t('Edit')} render={<Button variant="ghost" shape="square" icon={<PencilSimpleIcon size={20} />} aria-label={`${t('Edit')} ${i.title}`} onClick={() => openDialog(i)} />} />
+                      <ConfirmButton variant="ghost" size="base" icon={<TrashIcon size={20} />} label={`${t('Delete')} ${i.title}`}
                         title={confirmDelete(i.title)}
                         description={t('Its page and timeline are removed from the status page and from this list.')}
                         confirmLabel={t('Delete announcement')}
-                        onConfirm={() => remove(i)}
-                      >
-                        {t('Delete')}
-                      </ConfirmButton>
+                        onConfirm={() => remove(i)}>{t('Delete')}</ConfirmButton>
                     </div>
                   </div>
+                  <a href={`/incidents/${i.id}`} target="_blank" rel="noreferrer" dir="auto"
+                    className="text-xl leading-snug font-semibold break-words text-kumo-default no-underline underline-offset-4 hover:underline">{i.title}</a>
+                  {latest && <p dir="auto" className="line-clamp-2 text-[15px] leading-7 text-kumo-subtle">{plainText(latest.message)}</p>}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-kumo-line px-4 py-3 sm:px-6">
+                  <AffectedList affected={i.affected} limit={6} />
+                  <Button className="ms-auto" variant="primary" onClick={() => setUpdating(i)}>{t('Post update')}</Button>
+                </div>
               </li>
             );
           })}

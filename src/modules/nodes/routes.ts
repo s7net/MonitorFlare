@@ -49,6 +49,7 @@ export const nodeRoutes = new Elysia({ prefix: '/api' })
 
   .get('/admin/nodes/:id/live', async ({ store, headers, params, query }) => {
     if (!(await signedIn(store, headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    if (query.every === '0') return nodes(store).unwatch(params.id);
     return (await nodes(store).live(params.id, LIVE_SECONDS.find((s) => s === Number(query.every)))) ?? ResponseHelper.error('Server not found', 404);
   })
 

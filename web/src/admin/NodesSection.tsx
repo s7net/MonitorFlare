@@ -23,9 +23,12 @@ export function status(n: Node): { label: string; dot: string } {
   return { label: 'Connected', dot: 'bg-[#129578]' };
 }
 
-export function Status({ node }: { node: Node }) {
+/** The tint around a state, by the color of its dot. */
+export const TINT: Record<string, string> = { 'bg-[#129578]': 'border-[#129578]/25 bg-[#129578]/[0.06]', 'bg-kumo-danger': 'border-kumo-danger/25 bg-kumo-danger/[0.06]', 'bg-kumo-warning': 'border-kumo-warning/25 bg-kumo-warning/[0.06]' };
+
+function Status({ node }: { node: Node }) {
   const { label, dot } = status(node);
-  return <span className="inline-flex items-center gap-2 text-sm whitespace-nowrap"><span aria-hidden className={`size-2 rounded-full ${dot}`} />{t(label)}</span>;
+  return <span className={`inline-flex h-9 w-fit items-center gap-2 rounded-lg border px-3 text-[15px] font-semibold whitespace-nowrap ${TINT[dot] ?? 'border-kumo-line'}`}><span aria-hidden className={`size-2.5 rounded-full ${dot}`} />{t(label)}</span>;
 }
 
 function Meter({ label, value, hot }: { label: string; value: number | undefined; hot: boolean }) {
@@ -214,13 +217,13 @@ export function NodesSection() {
             {data.nodes.map((n) => (
               <li key={n.id}>
                 <button type="button" dir="ltr" onClick={() => open(n.id)}
-                  className="grid w-full cursor-pointer items-center gap-x-8 gap-y-4 px-5 py-4 text-start transition-colors hover:bg-kumo-fill/40 focus-visible:outline-2 focus-visible:-outline-offset-2 lg:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1.4fr)]">
+                  className="grid w-full cursor-pointer items-center gap-x-8 gap-y-4 px-5 py-4 text-start transition-colors hover:bg-kumo-fill/40 focus-visible:outline-2 focus-visible:-outline-offset-2 lg:grid-cols-[minmax(0,1fr)_11rem_minmax(0,1.4fr)]">
                   <span className="grid min-w-0 gap-1">
                     <span dir="auto" className="truncate text-lg font-medium lg:text-left">{n.name}</span>
                     <span dir="auto" className="truncate text-sm text-kumo-subtle lg:text-left">{n.info.os ? <bdi>{n.info.os}</bdi> : t('Not installed yet')}
                       {n.info.v && n.info.v !== data.version && <> · {t('Update available')}</>}</span>
                   </span>
-                  <span dir={isFa ? 'rtl' : 'ltr'} className="grid gap-1 max-lg:justify-self-end"><Status node={n} />{n.seenAt > 0 && <span className="text-[13px] text-kumo-subtle">{n.last ? timeAgo(n.seenAt * 1000) : t('Collecting the first data')}</span>}</span>
+                  <span dir={isFa ? 'rtl' : 'ltr'} className="grid gap-1.5 max-lg:justify-self-end"><Status node={n} />{n.seenAt > 0 && <span className="text-[13px] text-kumo-subtle">{n.last ? timeAgo(n.seenAt * 1000) : t('Collecting the first data')}</span>}</span>
                   <span dir={isFa ? 'rtl' : 'ltr'} className="grid grid-cols-3 gap-5"><Meters node={n} /></span>
                 </button>
               </li>

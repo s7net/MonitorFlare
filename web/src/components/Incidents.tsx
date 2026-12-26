@@ -21,8 +21,8 @@ export const STAGES: Record<IncidentStage, { label: string; dot: string; text: s
   resolved: { label: 'Resolved', dot: 'bg-kumo-success', text: 'text-kumo-success' },
 };
 
-export function StageBadge({ stage }: { stage: IncidentStage }) {
-  return <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-current/12 px-2 py-0.5 text-xs font-medium ${STAGES[stage].text}`}>
+export function StageBadge({ stage, large }: { stage: IncidentStage; large?: boolean }) {
+  return <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-current/12 font-medium ${large ? 'px-3 py-1 text-sm' : 'px-2 py-0.5 text-xs'} ${STAGES[stage].text}`}>
     <span aria-hidden className={`size-1.5 rounded-full ${STAGES[stage].dot}`} />{t(STAGES[stage].label)}
   </span>;
 }

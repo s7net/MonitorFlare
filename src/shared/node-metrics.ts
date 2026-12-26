@@ -1,8 +1,8 @@
 /** The published version of the program that servers run: github.com/s7net/monitorflare-node */
 export const NODE_VERSION = '0.4.0';
 
-/** Seconds between two readings on an open page. The program sends every 5 at most. */
-export const LIVE_SECONDS = [5, 10, 15, 30, 60];
+/** Seconds between two readings on an open page. Before 0.5 the program sends every 5 at most. */
+export const LIVE_SECONDS = [1, 2, 5, 10, 15, 30, 60];
 
 /**
  * One minute of a server, in the order monitorflare-node sends it (COLUMNS in its src/state.rs).

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { Banner, Loader, Sidebar } from '@cloudflare/kumo';
-import {
-  ArrowSquareOutIcon,
+import { ArrowSquareOutIcon,
   BellIcon,
   CloudArrowDownIcon,
   DatabaseIcon,
@@ -15,8 +14,7 @@ import {
   TextAaIcon,
   UserIcon,
   UsersThreeIcon,
-  WrenchIcon,
-} from '@phosphor-icons/react';
+  WrenchIcon, ChartBarIcon, ShareNetworkIcon } from '@phosphor-icons/react';
 import { api, boot, canEdit, canSee, errorMessage, isOwner, keepSession } from '../api';
 import type { Area } from '../../../src/shared/access';
 import type { Settings } from '../types';
@@ -26,7 +24,9 @@ import { useToast } from './ui';
 import { GroupsSection } from './GroupsSection';
 import { ServicesSection } from './ServicesSection';
 import { TesterSection } from './TesterSection';
+import { AgentsSection } from './AgentsSection';
 import { NodesSection } from './NodesSection';
+import { UsageSection } from './UsageSection';
 import { NotificationsSection } from './NotificationsSection';
 import { IncidentsSection } from './IncidentsSection';
 import { MaintenanceSection } from './MaintenanceSection';
@@ -60,6 +60,7 @@ const ALL_SECTIONS: SectionDef[] = [
   { id: 'services', area: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: (p) => <ServicesSection settings={p.settings} save={p.save} reload={p.reload} /> },
   { id: 'groups', area: 'groups', label: 'Groups', icon: FoldersIcon, group: 'Monitoring', render: (p) => <GroupsSection {...p} /> },
   { id: 'nodes', area: 'services', label: 'Servers', icon: HardDrivesIcon, group: 'Monitoring', render: () => <NodesSection /> },
+  { id: 'agents', area: 'services', label: 'Agents', icon: ShareNetworkIcon, group: 'Monitoring', render: () => <AgentsSection /> },
   { id: 'incidents', area: 'incidents', label: 'Announcements', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
   { id: 'maintenance', area: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
   { id: 'tester', area: 'services', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
@@ -69,6 +70,7 @@ const ALL_SECTIONS: SectionDef[] = [
   { id: 'appearance', area: 'appearance', label: 'Settings', icon: GearSixIcon, group: 'Management', render: (p) => <AppearanceSection {...p} /> },
   { id: 'accounts', owner: true, label: 'Admins', icon: UsersThreeIcon, group: 'Management', render: () => <AccountsSection /> },
   { id: 'backup', owner: true, label: t('Backup and restore'), icon: DatabaseIcon, group: 'Management', render: (p) => <BackupSection {...p} /> },
+  { id: 'usage', owner: true, label: 'Usage', icon: ChartBarIcon, group: 'Management', render: (p) => <UsageSection {...p} /> },
   { id: 'updates', owner: true, label: 'Updates', icon: CloudArrowDownIcon, group: 'Management', render: (p) => <UpdatesSection {...p} /> },
 ];
 // The tester only runs checks, so it needs more than looking.
@@ -78,7 +80,7 @@ const FORBIDDEN: SectionDef = { id: 'forbidden', label: 'No access', icon: Shiel
 
 // 'Monitoring' is also an announcement stage («زیر نظر»); the nav group means «پایش».
 const navGroup = (group: string) => (isFa && group === 'Monitoring' ? 'پایش' : t(group));
-const WIDE = new Set(['services', 'groups', 'nodes', 'incidents', 'maintenance', 'tester', 'notifications']);
+const WIDE = new Set(['services', 'groups', 'nodes', 'agents', 'incidents', 'maintenance', 'tester', 'notifications']);
 const sectionFromHash = () => ALL_SECTIONS.find((s) => `#${s.id}` === location.hash.split('/')[0])?.id ?? SECTIONS[0].id;
 
 let audio: AudioContext | undefined;

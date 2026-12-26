@@ -11,6 +11,7 @@ import { NotificationService } from '../notifications/service';
 import type { Env } from '@/shared/types';
 import { updateToken, updateWorkerFromGithub } from '../settings/update';
 import { listWindows } from '../maintenance';
+import { AgentsService } from '../nodes/agents';
 import { NodesService } from '../nodes/service';
 import { checkCertificates } from './ssl';
 import { claimPeriodic } from '@/shared/kv';
@@ -45,13 +46,20 @@ export class HealthScheduler {
     const all = (await monitoringRepo.getAllServices()).filter(s => !s.paused);
     // More checks than one run may make are spread over rounds, one round per turn.
     const budget = CHECK_BUDGET[settings.workersPlan] ?? CHECK_BUDGET.free;
-    const rounds = planRounds(all, budget);
+    // What agents checked costs this run nothing, and is in every round. Without their word the Worker checks itself.
+    const agents = await new AgentsService(this.env.DB).verdicts(all).catch((err) => {
+      console.error('[CRON] Agents failed:', err);
+      return new Map() as Awaited<ReturnType<AgentsService['verdicts']>>;
+    });
+    const voted = all.filter((s) => agents.has(s.id));
+    const rounds = planRounds(all.filter((s) => !agents.has(s.id)), budget).map((r) => [...voted, ...r]);
     const minute = Math.floor(Date.now() / 60_000);
-    const cost = (list: typeof all) => list.reduce((n, s) => n + checkCost(s.checkType), 0);
+    const cost = (list: typeof all) => list.reduce((n, s) => n + (agents.has(s.id) ? 0 : checkCost(s.checkType)), 0);
     // When every round is too full for a certificate check, one turn an hour is left to certificates.
     const sslTurn = minute % 60 === 7 && all.some((s) => s.sslCheck) && rounds.every((r) => budget - cost(r) < SSL_REQUESTS);
-    const services = !due ? [] : sslTurn ? all.filter((s) => !checkCost(s.checkType)) : rounds[Math.floor(minute / every) % rounds.length];
-    const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance, writes, buffer, every * rounds.length);
+    const services = !due ? [] : sslTurn ? all.filter((s) => agents.has(s.id) || !checkCost(s.checkType)) : rounds[Math.floor(minute / every) % rounds.length];
+    const healthChecker = new HealthChecker(healthRepo, monitoringRepo, notificationService, settings, maintenance, writes, buffer,
+      (id) => (agents.has(id) ? every : every * rounds.length), agents);
     if (rounds.length > 1) console.log(`[CRON] ${all.length} services in ${rounds.length} rounds (${budget} requests per run)`);
     console.log(`[CRON] Checking ${services.length} service(s)...`);
 

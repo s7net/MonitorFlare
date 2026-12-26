@@ -7,6 +7,7 @@ import { createDatabase } from '@/shared/database';
 import { AppError } from '@/shared/errors';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
+import { AgentsService } from './agents';
 import { NodesService } from './service';
 import { LIVE_SECONDS, NODE_VERSION } from '@/shared/node-metrics';
 
@@ -34,6 +35,16 @@ export const nodeRoutes = new Elysia({ prefix: '/api' })
     const { status, text } = await nodes(store).receiveLive(token, String(body ?? ''));
     return new Response(text, { status });
   }, { parse: 'text' })
+
+  .get('/admin/agents', async ({ store, headers }) => {
+    if (!(await signedIn(store, headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    return new AgentsService((store as unknown as Env).DB).list();
+  })
+
+  .put('/admin/agents', async ({ store, headers, body }) => {
+    if (!(await signedIn(store, headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    try { await new AgentsService((store as unknown as Env).DB).save(body); return { success: true }; } catch (err) { return refused(err); }
+  })
 
   .get('/admin/nodes', async ({ store, headers }) => {
     if (!(await signedIn(store, headers.cookie))) return ResponseHelper.error('Unauthorized', 401);

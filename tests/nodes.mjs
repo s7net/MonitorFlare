@@ -6,7 +6,7 @@ import { createServer as createHttp } from 'node:http';
 import { createServer } from 'node:net';
 import { Miniflare, Response } from 'miniflare';
 
-let alerts = [], mf, db, worker, cookie;
+let siteHits = 0, siteUp = true, cloudflare, alerts = [], mf, db, worker, cookie;
 const cron = () => worker.scheduled({ cron: '* * * * *' });
 const fetch = (path, method = 'GET', body, headers = {}) => mf.dispatchFetch('http://localhost' + path, { method, headers, body });
 const api = async (path, method, body) => {
@@ -223,6 +223,75 @@ async function pull() {
   server.close();
 }
 
+/** Servers that check services: the list goes out with the plan, the majority decides, and Cloudflare is asked only without one. */
+async function agents() {
+  const service = async (data) => { const r = await api('/services', 'POST', { method: 'GET', timeout: 5000, expectedStatus: 200, ...data }); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body.id ?? r.body.service.id; };
+  const site = await service({ name: 'site', url: 'https://site.example/', checkType: 'direct', keyword: 'سلام', headers: { 'X-Key': 'a b' } });
+  const [a, b, c] = [await add({ name: 'a' }), await add({ name: 'b' }), await add({ name: 'c' })];
+  const say = async (n, checks, v = '0.6.0') => (await send(n.token, report([], { v, ...(checks && { checks }) })))[1].split('\n');
+  for (const bad of [null, {}, { nodes: 'x', services: [] }, { nodes: ['a b'], services: [] }]) assert.equal((await api('/admin/agents', 'PUT', bad)).status, 400);
+  assert.equal((await say(a)).length, 1, 'not chosen');
+  const choose = (nodes, services = [site]) => api('/admin/agents', 'PUT', { nodes: nodes.map((n) => n.id), services });
+  await choose([a, b, c]);
+  assert.equal((await say(a, undefined, '0.5.0')).length, 1, 'an older program takes the plan only');
+  const [plan, version, ...lines] = await say(a);
+  assert.deepEqual([plan, lines.length, lines[0].split(' ').slice(1)], ['5 90 90 90 0', 1, ['http', '5000', 'GET', '200', 'https%3A%2F%2Fsite.example%2F', encodeURIComponent('سلام'), 'X-Key', 'a%20b']]);
+  assert.deepEqual(await say(a, { v: version, r: [] }), [plan, version], 'the same list is not sent twice');
+  const key = lines[0].split(' ')[0];
+  const vote = (n, ok, ms = 40) => say(n, { v: version, r: [[key, ok, ms, ok ? 200 : 0, ok ? '' : 'timed out'], ['bad'], 5] });
+  const told = () => alerts.filter((x) => x.service?.name === 'site').length;
+  const state = async () => (await db.prepare('SELECT last_status AS s FROM services WHERE id = ?').bind(site).first()).s;
+
+  // Everything is fine: no request leaves Cloudflare.
+  siteHits = 0; siteUp = false; alerts = [];
+  await vote(a, 1); await vote(b, 1); await vote(c, 1);
+  await cron();
+  assert.deepEqual([await state(), siteHits, told()], ['healthy', 0, 0]);
+  // One of three cannot reach it: that is the agent's own trouble.
+  await vote(a, 0); await cron();
+  assert.deepEqual([await state(), siteHits, told()], ['healthy', 0, 0]);
+  await vote(b, 0); await cron();
+  assert.deepEqual([await state(), siteHits, told()], ['unhealthy', 0, 1], JSON.stringify(alerts));
+  assert.match(JSON.stringify(alerts), /2 of 3 agents: timed out/);
+  await cron();
+  assert.equal(told(), 1, 'told once');
+  const { body } = await api('/admin/agents');
+  assert.deepEqual(body.services.find((s) => s.id === site).ballots.map((x) => [x.node, x.ok]).sort(), [['a', false], ['b', false], ['c', true]]);
+  await vote(a, 1); await vote(b, 1); await cron();
+  assert.deepEqual([await state(), told(), siteHits], ['healthy', 2, 0]);
+
+  // A tie, or one agent alone: Cloudflare looks too and has the last word.
+  await choose([a, b]); siteUp = true;
+  await vote(a, 0); await cron();
+  assert.deepEqual([await state(), siteHits], ['healthy', 1]);
+  await choose([a]); await cron();
+  assert.deepEqual([await state(), siteHits], ['healthy', 2]);
+  // Old words do not count, nor do those from before the service was changed.
+  await vote(a, 1); await cron();
+  assert.equal(siteHits, 2);
+  await db.prepare('UPDATE node_votes SET at = at - 700').run(); await cron();
+  assert.equal(siteHits, 3);
+  await vote(a, 1); await db.prepare("UPDATE services SET url = 'https://site.example/new' WHERE id = ?").bind(site).run(); await cron();
+  assert.equal(siteHits, 4);
+  assert.equal((await say(a, { v: version, r: [] })).length, 3, 'a changed service is sent again');
+  for (const n of [a, b, c]) await api('/admin/nodes/' + n.id, 'DELETE');
+  assert.equal(await db.prepare('SELECT count(*) AS n FROM node_votes').first('n'), 0);
+  await api('/services/' + site, 'DELETE');
+  alerts = [];
+}
+
+async function usage() {
+  assert.equal((await api('/admin/usage')).body.problem, 'token');
+  await api('/admin/settings', 'PUT', { cfApiToken: 'test-value', cfAccountId: 'acc', cfWorkerName: 'mine' });
+  cloudflare = { errors: [{ message: 'not authorized for that account' }], data: null };
+  assert.equal((await api('/admin/usage')).body.problem, 'permission');
+  const date = new Date().toISOString().slice(0, 10);
+  cloudflare = { data: { viewer: { accounts: [{ rows: [
+    { sum: { requests: 700, rowsRead: 5, rowsWritten: 2 }, dimensions: { date, scriptName: 'mine' } }, { sum: { requests: 300, rowsRead: 5, rowsWritten: 2 }, dimensions: { date, scriptName: 'other' } }] }] } } };
+  const { body } = await api('/admin/usage');
+  assert.deepEqual([body.days.length, body.days.at(-1), body.size > 0, JSON.stringify(body).includes('test-value')], [7, { date, requests: 1000, mine: 700, read: 10, written: 4 }, true, false]);
+}
+
 async function downloads() {
   const script = await (await fetch('/node.sh')).text();
   assert.equal(script, "MF_URL='http://localhost'\nexport MF_URL\nfile install.sh");
@@ -233,11 +302,15 @@ async function downloads() {
 await start('https://hook.example/x', async (request) => {
   const { hostname, pathname } = new URL(request.url);
   if (hostname === 'hook.example') { alerts.push(await request.json()); return new Response('ok'); }
+  if (hostname === 'site.example') { siteHits++; return new Response(siteUp ? 'سلام' : '', { status: siteUp ? 200 : 500 }); }
+  if (hostname === 'api.cloudflare.com') return Response.json(cloudflare);
   if (hostname === 'github.com') return new Response(pathname.includes('/releases/download/v') ? 'file ' + pathname.split('/').pop() : '', { status: 200 });
   return new Response('', { status: 500 });
 });
 await downloads();
 await push();
+await agents();
+await usage();
 await mf.dispose();
 
 const hook = createHttp((request, response) => {

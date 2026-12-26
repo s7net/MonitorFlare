@@ -48,9 +48,13 @@ const NODE_LONG = `CREATE TABLE IF NOT EXISTS node_long (
 const NODE_WATCH = `CREATE TABLE IF NOT EXISTS node_watch (
   node_id TEXT PRIMARY KEY, until INTEGER NOT NULL, every INTEGER NOT NULL, at INTEGER NOT NULL DEFAULT 0, report TEXT) WITHOUT ROWID`;
 
+// The newest check results of each agent, see nodes/agents.ts.
+const NODE_VOTES = `CREATE TABLE IF NOT EXISTS node_votes (
+  node_id TEXT PRIMARY KEY, at INTEGER NOT NULL, votes TEXT NOT NULL) WITHOUT ROWID`;
+
 const TABLES = {
   check_slots: SLOTS, check_failures: FAILURES, incident_updates: UPDATES, incident_services: AFFECTED, push_subscribers: PUSH,
-  nodes: NODES, node_hours: NODE_HOURS, node_long: NODE_LONG, node_watch: NODE_WATCH,
+  nodes: NODES, node_hours: NODE_HOURS, node_long: NODE_LONG, node_watch: NODE_WATCH, node_votes: NODE_VOTES,
 };
 
 // One-time move of the old per-check table; DROP avoids paying a written row per deleted check.

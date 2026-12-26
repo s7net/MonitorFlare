@@ -3,6 +3,7 @@ import { ValidationError } from '@/shared/errors';
 import { tcpTarget } from '@/shared/validation';
 import { faDuration } from '../notifications/providers/telegram';
 import { COL, COLUMNS, FIRST_COLUMNS, METRICS, average, isPercent, type Metric, type NodeInfo, type Point } from '@/shared/node-metrics';
+import { AgentsService, parseVotes, type Votes } from './agents';
 import type { NotificationService } from '../notifications/service';
 
 const FA: Record<Metric, string> = { cpu: 'پردازنده', mem: 'حافظه', disk: 'دیسک' };
@@ -43,7 +44,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '').slice(
 const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.min(value, Number.MAX_SAFE_INTEGER) : 0);
 const lists = (value: unknown, max: number): unknown[][] => (Array.isArray(value) ? value : []).slice(0, max).filter(Array.isArray);
 
-export interface Report { info: NodeInfo; hot: Metric[] | null; points: Point[] }
+export interface Report { info: NodeInfo; hot: Metric[] | null; points: Point[]; votes?: Votes }
 
 /** What a server sent, reduced to what is expected; undefined when it is not a report. */
 export function parseReport(body: string, now = seconds()): Report | undefined {
@@ -76,6 +77,7 @@ export function parseReport(body: string, now = seconds()): Report | undefined {
     },
     hot: Array.isArray(raw.hot) ? METRICS.filter((m) => raw.hot.includes(m)) : null,
     points,
+    votes: parseVotes(raw.checks),
   };
 }
 
@@ -180,6 +182,7 @@ export class NodesService {
       this.db.prepare('DELETE FROM node_hours WHERE node_id = ?').bind(id),
       this.db.prepare('DELETE FROM node_long WHERE node_id = ?').bind(id),
       this.db.prepare('DELETE FROM node_watch WHERE node_id = ?').bind(id),
+      this.db.prepare('DELETE FROM node_votes WHERE node_id = ?').bind(id),
     ]);
   }
 
@@ -259,7 +262,9 @@ export class NodesService {
     if (node.mode === 'pull' && !node.pull_key) node.pull_key = hex(await hmac(enc.encode(secret), 'monitorflare pull'));
     // The server keeps what was not accepted and sends it again.
     if (!(await this.store(node, report, node.mode === 'pull', ip))) return { status: 503, text: 'Busy' };
-    return { status: 200, text: `${node.every} ${JSON.parse(node.limits).join(' ')} ${node.mode === 'pull' ? node.port : 0}` };
+    // Older programs refuse an answer with more than the plan in it.
+    const checks = /^0\.[0-5]\./.test(report.info.v) ? '' : await new AgentsService(this.db).answer(node.id, report.votes?.v);
+    return { status: 200, text: `${node.every} ${JSON.parse(node.limits).join(' ')} ${node.mode === 'pull' ? node.port : 0}${checks}` };
   }
 
   /** False when other reports of the same server kept getting in between. `aside`: sent by a server that is asked. Its numbers count, but only an answer proves that its port is open. */
@@ -286,6 +291,7 @@ export class NodesService {
       const fresh = tries > 1 ? await this.row(node.id) : null;
       return fresh ? this.store({ ...fresh, pull_key: node.pull_key }, report, aside, ip, tries - 1) : false;
     }
+    if (report.votes) await new AgentsService(this.db).store(node.id, report.votes);
     const done = [...hours].filter(([hour]) => hour !== open);
     if (done.length) {
       await this.db.batch(done.flatMap(([hour, points]) => {

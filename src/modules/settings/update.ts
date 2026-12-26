@@ -5,6 +5,11 @@ export function updateToken(env: { CF_API_TOKEN?: string }, settings: { cfApiTok
   return env.CF_API_TOKEN?.trim() || settings.cfApiToken?.trim() || '';
 }
 
+/** Without a name in the settings it is in the address: <name>.<subdomain>.workers.dev */
+export function workerName(settings: { cfWorkerName?: string }, host: string) {
+  return settings.cfWorkerName?.trim() || (host.endsWith('.workers.dev') ? host.split('.')[0] : '');
+}
+
 const REPO = 's7net/MonitorFlare-installer';
 const BUNDLE_PATH = 'public/worker-bundle.js';
 
@@ -79,7 +84,7 @@ export async function fetchLatestRelease(): Promise<Release> {
   return downloadRelease();
 }
 
-const CF = 'https://api.cloudflare.com/client/v4';
+export const CF = 'https://api.cloudflare.com/client/v4';
 
 export interface UpdateTarget {
   apiToken: string;
@@ -87,7 +92,7 @@ export interface UpdateTarget {
   scriptName: string;
 }
 
-async function cfJson(url: string, apiToken: string): Promise<any> {
+export async function cfJson(url: string, apiToken: string): Promise<any> {
   const res = await fetch(url, { headers: { Authorization: `Bearer ${apiToken}` } });
   const data = (await res.json().catch(() => null)) as any;
   if (!res.ok || !data?.success) {

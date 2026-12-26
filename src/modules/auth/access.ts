@@ -27,6 +27,9 @@ const RULES: [methods: string, path: RegExp, need: Need][] = [
   ['POST', /^\/api\/admin\/nodes(\/[\w-]+\/token)?$/, [['services'], 2]],
   ['PUT DELETE', /^\/api\/admin\/nodes\/[\w-]+$/, [['services'], 2]],
 
+  ['GET', /^\/api\/admin\/agents$/, [['services'], 1]],
+  ['PUT', /^\/api\/admin\/agents$/, [['services'], 2]],
+
   ['GET', /^\/api\/admin\/(ssl|export\/csv)$/, [['services'], 1]],
   ['POST', /^\/api\/(services|admin\/test-check|admin\/ssl\/[\w-]+\/check)$/, [['services'], 2]],
   ['PUT DELETE', /^\/api\/services\/[\w-]+$/, [['services'], 2]],

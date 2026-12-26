@@ -1,4 +1,5 @@
-import { fetchLatestRelease, updateToken, updateWorkerFromGithub } from './update';
+import { readUsage } from './usage';
+import { fetchLatestRelease, updateToken, updateWorkerFromGithub, workerName } from './update';
 import { BUILD_ID, BUILD_TIME } from '@/version.generated';
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
@@ -140,6 +141,12 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       upToDate: latestCache.buildId === BUILD_ID,
       canUpdate: Boolean(updateToken(env, settings)),
     };
+  })
+
+  // Owner: how much of Cloudflare's daily quota the account has used
+  .get('/admin/usage', async ({ headers, settingsRepo, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    return readUsage(env, await settingsRepo.getAllSettings(), (headers['host'] || '').split(':')[0]);
   })
 
   // Admin: Get all settings including templates & backup config
@@ -381,12 +388,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
         return ResponseHelper.error('Cloudflare API Token not found. Please enter and save your token in Cloudflare Update Authorization section first.', 400);
       }
 
-      let scriptName = (settings.cfWorkerName || '').trim();
-      if (!scriptName) {
-        // <name>.<subdomain>.workers.dev
-        const host = (headers['host'] || '').split(':')[0];
-        if (host.endsWith('.workers.dev')) scriptName = host.split('.')[0];
-      }
+      const scriptName = workerName(settings, (headers['host'] || '').split(':')[0]);
       const accountId = (settings.cfAccountId || (env as any).CF_ACCOUNT_ID || '').trim() || undefined;
       const result = await updateWorkerFromGithub({ apiToken, accountId, scriptName });
       latestCache = undefined;

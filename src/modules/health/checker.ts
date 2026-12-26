@@ -33,8 +33,10 @@ export class HealthChecker {
     // The cron collects every check's writes into one batch (D1 free allows 50 queries per run).
     private queue?: D1PreparedStatement[],
     private buffer?: CheckBuffer,
-    /** Minutes between two checks of the same service. */
-    private step = 1,
+    /** Minutes between two checks of a service. */
+    private step: (id: string) => number = () => 1,
+    /** What the agents found, by service; see nodes/agents.ts. */
+    private agents: Map<string, CheckResult> = new Map(),
   ) {}
 
   private async write(statements: D1PreparedStatement[]) {
@@ -53,7 +55,8 @@ export class HealthChecker {
       return;
     }
 
-    const result = await this.probe(service, service.consecutiveFails || 0);
+    const voted = this.agents.get(service.id);
+    const result = voted ?? await this.probe(service, service.consecutiveFails || 0);
     if (!result) return;
     const { healthy: isHealthy, responseTime, statusCode, error: errorMsg, region } = result;
 
@@ -61,7 +64,8 @@ export class HealthChecker {
     const maxRetries = service.maxRetries || 1;
     // The word of a single Globalping probe is never enough for an alert, whatever the setting says.
     // A heartbeat and a server are down only after a silence, which is a confirmation in itself.
-    const rechecks = service.checkType === 'heartbeat' || service.checkType === 'node' ? 0 : this.settings.confirmDown ? CONFIRMATIONS : service.checkType === 'globalping' ? 1 : 0;
+    // The majority of the agents is one too, and each of them looked twice.
+    const rechecks = voted || service.checkType === 'heartbeat' || service.checkType === 'node' ? 0 : this.settings.confirmDown ? CONFIRMATIONS : service.checkType === 'globalping' ? 1 : 0;
     const confirm = rechecks > 0;
     const needed = maxRetries + rechecks;
     let consecutiveFails = service.consecutiveFails || 0;
@@ -104,7 +108,7 @@ export class HealthChecker {
       );
     } else if (currentStatus === 'unhealthy' && this.settings.reminderMinutes) {
       const minutesDown = Math.floor(Date.now() / 60_000) - Math.floor(downSince(service) / 60_000);
-      if (crossed(minutesDown, this.step, this.settings.reminderMinutes)) {
+      if (crossed(minutesDown, this.step(service.id), this.settings.reminderMinutes)) {
         console.log(`[ALERT REMINDER] ${service.name} still down (${minutesDown} min)`);
         await this.notificationService.sendAlert(
           'down',

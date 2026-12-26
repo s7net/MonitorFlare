@@ -557,7 +557,10 @@ function SslLine({ status, onCheck }: { status?: SslStatus; onCheck: () => Promi
 function RequestBudget({ services, settings, save }: { services: Service[]; settings: Settings; save: (patch: Partial<Settings>, message?: string) => Promise<boolean> }) {
   const plan = settings.workersPlan === 'paid' ? 'paid' : 'free';
   const budget = CHECK_BUDGET[plan];
-  const rounds = planRounds(services.filter((s) => !s.paused), budget);
+  // What agents check costs the Worker nothing.
+  const [away, setAway] = useState<string[]>([]);
+  useEffect(() => { api<{ services: { id: string; agent: boolean; ballots: unknown[] }[] }>('/api/admin/agents').then((r) => setAway(r.services.filter((s) => s.agent && s.ballots.length).map((s) => s.id))).catch(() => {}); }, []);
+  const rounds = planRounds(services.filter((s) => !s.paused && !away.includes(s.id)), budget);
   const used = Math.max(...rounds.map((r) => r.reduce((n, s) => n + checkCost(s.checkType), 0)));
   const every = (settings.checkInterval || 1) * rounds.length;
   return (

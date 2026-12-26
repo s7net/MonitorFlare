@@ -279,7 +279,7 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
     ['Processor speed', now_('speed') ? hertz(now_('speed')) : ''], ['Restart needed for updates', info.restart === undefined ? '' : t(info.restart ? 'Yes' : 'No')],
   ];
   return (
-    <div ref={page} className="mf-dash grid gap-5">
+    <div ref={page} className="mf-dash grid grid-cols-[minmax(0,1fr)] gap-5">
       <div className="grid gap-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button icon={<ArrowRightIcon className="ltr:-scale-x-100" />} onClick={onClose}>{t('Back to servers')}</Button>
@@ -332,7 +332,7 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
         )}
 
         <div className="sticky top-14 z-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-kumo-line bg-kumo-base/95 pt-2 backdrop-blur-md">
-          <div role="tablist" aria-label={t('Sections')} className="flex gap-5 overflow-x-auto [scrollbar-width:none]">
+          <div role="tablist" aria-label={t('Sections')} className="flex min-w-0 gap-5 overflow-x-auto [scrollbar-width:none]">
             {TABS.map(([key, title]) => (
               <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => { setAt(null); setTab(key); }}
                 className="-mb-px h-11 shrink-0 cursor-pointer border-0 border-b-2 border-transparent bg-transparent p-0 text-[15px] whitespace-nowrap text-kumo-subtle transition-colors hover:text-kumo-default focus-visible:outline-2 aria-selected:border-(--g-flare) aria-selected:font-medium aria-selected:text-kumo-default">{t(title)}</button>
@@ -349,7 +349,7 @@ export function NodeDashboard({ id, onClose, onEdit, onToken, onRemove }: { id: 
         </div>
 
         {watching && !shown.length && tab !== 'system' && <p role="status" className="flex items-center gap-3 text-sm text-kumo-subtle"><Loader size="sm" />{t('Asking the server for live numbers. The first ones take up to ten seconds.')}</p>}
-        <div role="tabpanel" className="grid gap-4 *:min-w-0 lg:grid-cols-2 min-[110rem]:grid-cols-3">
+        <div role="tabpanel" className="grid grid-cols-[minmax(0,1fr)] gap-4 *:min-w-0 lg:grid-cols-2 min-[110rem]:grid-cols-3">
         {tab === 'overview' && <>
           {chart('CPU', pct, [s('cpu', 'Used')])}
           {chart('Memory', pct, [s('mem', 'Used'), s('cache', 'Cache, freed when needed')], true)}

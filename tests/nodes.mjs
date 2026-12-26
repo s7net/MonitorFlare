@@ -74,7 +74,7 @@ async function push() {
 
   // Long charts read averages of ten minutes, and single minutes only for hours that have none.
   const long = (await read(168)).points, whole = rows.at(-1).hour * 60;
-  assert.deepEqual(long.filter((p) => p[0] >= whole && p[0] < whole + 60).map((p) => p[0]), points.map((p) => p[0]).filter((x) => x >= whole && x < whole + 60 && x % 10 === 0));
+  assert.deepEqual(long.filter((p) => p[0] >= whole && p[0] < whole + 60).map((p) => p[0]), [...new Set(points.map((p) => p[0]).filter((x) => x >= whole && x < whole + 60).map((x) => x - (x % 10)))]);
   await db.prepare('DELETE FROM node_long WHERE node_id = ? AND hour = ?').bind(id, rows.at(-1).hour).run();
   assert.equal((await read(720)).points.filter((p) => p[0] >= whole && p[0] < whole + 60).length, points.filter((p) => p[0] >= whole && p[0] < whole + 60).length);
 

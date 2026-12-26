@@ -185,15 +185,14 @@ input[dir="ltr"], textarea[dir="ltr"] { font-family: ui-sans-serif, system-ui, -
 /* Addresses read left to right in Persian too. */
 input[type="url"] { direction: ltr; text-align: left; }
 
-/* The server dashboard: dense dark panels with thin lines and the color order people know from Grafana. */
+/* The server dashboard: calm columns, and the flare color only for a peak or a number near its limit. */
 .mf-dash {
-  --g-panel: light-dark(#fff, #181b1f); --g-tip: light-dark(#fff, #22252b); --g-line: light-dark(#dfe1e6, #2c3036);
-  --g-grid: light-dark(rgb(36 41 46 / .1), rgb(204 204 220 / .1)); --g-track: light-dark(#eceef1, #272b31);
-  --g-green: light-dark(#37872d, #73bf69); --g-yellow: light-dark(#b07d00, #f2cc0c); --g-blue: light-dark(#1f60c4, #6e9fff);
-  --g-orange: light-dark(#c4500a, #ff9830); --g-red: light-dark(#c4162a, #f2495c);
+  --g-tip: light-dark(#fff, #1a1a1a); --g-grid: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .09)); --g-track: light-dark(#f0f0ef, #1c1c1c);
+  --g-calm: light-dark(#3f3f3d, #dcdbd7); --g-flare: light-dark(#d9540b, #ff7a2f); --g-steel: light-dark(#8095a8, #7990a5);
+  --g-teal: light-dark(#0f8f80, #45b8a8); --g-red: light-dark(#cf2030, #f5424f);
 }
 .mf-panel {
-  display: flex; flex-direction: column; gap: .5rem; min-width: 0; padding: .625rem .75rem .75rem;
-  border: 1px solid var(--g-line); border-radius: 3px; background: var(--g-panel);
+  display: flex; flex-direction: column; gap: .5rem; min-width: 0; padding: 1.125rem 1.25rem 1.25rem;
+  border: 1px solid var(--color-kumo-line); border-radius: .75rem; background: var(--color-kumo-base);
 }
-.mf-panel > :is(h3, figcaption) { font-size: 13px; font-weight: 500; line-height: 1.5; }
+.mf-panel > :is(h3, figcaption) { font-size: 15px; font-weight: 500; line-height: 1.5; }

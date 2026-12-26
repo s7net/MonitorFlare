@@ -25,13 +25,13 @@ export function status(n: Node): { label: string; dot: string } {
 
 export function Status({ node }: { node: Node }) {
   const { label, dot } = status(node);
-  return <span className="inline-flex items-center gap-2 text-[13px] whitespace-nowrap"><span aria-hidden className={`size-2 rounded-full ${dot}`} />{t(label)}</span>;
+  return <span className="inline-flex items-center gap-2 text-sm whitespace-nowrap"><span aria-hidden className={`size-2 rounded-full ${dot}`} />{t(label)}</span>;
 }
 
 function Meter({ label, value, hot }: { label: string; value: number | undefined; hot: boolean }) {
   return (
     <div className="grid gap-1.5">
-      <div className="flex items-baseline justify-between gap-2 text-[13px]">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className="text-kumo-subtle">{label}</span>
         <span className="font-medium">{value === undefined ? '–' : pct(value)}</span>
       </div>
@@ -204,22 +204,22 @@ export function NodesSection() {
           <ul className="divide-y divide-kumo-line overflow-hidden rounded-xl border border-kumo-line bg-kumo-base">
             {data.nodes.map((n) => (
               <li key={n.id}>
-                <button type="button" onClick={() => setView({ kind: 'details', id: n.id })}
+                <button type="button" dir="ltr" onClick={() => setView({ kind: 'details', id: n.id })}
                   className="grid w-full cursor-pointer items-center gap-x-8 gap-y-4 px-5 py-4 text-start transition-colors hover:bg-kumo-fill/40 focus-visible:outline-2 focus-visible:-outline-offset-2 lg:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1.4fr)]">
                   <span className="grid min-w-0 gap-1">
-                    <span className="truncate text-sm font-medium"><bdi>{n.name}</bdi></span>
-                    <span className="truncate text-[13px] text-kumo-subtle">{n.info.os ? <bdi dir="ltr">{n.info.os}</bdi> : t('Not installed yet')}
+                    <span className="truncate text-lg font-medium"><bdi>{n.name}</bdi></span>
+                    <span className="truncate text-sm text-kumo-subtle">{n.info.os ? <bdi dir="ltr">{n.info.os}</bdi> : t('Not installed yet')}
                       {n.info.v && n.info.v !== data.version && <> · {t('Update available')}</>}</span>
                   </span>
-                  <span className="grid gap-1"><Status node={n} />{n.seenAt > 0 && <span className="text-xs text-kumo-subtle">{n.last ? timeAgo(n.seenAt * 1000) : t('Collecting the first data')}</span>}</span>
-                  <span className="grid grid-cols-3 gap-5"><Meters node={n} /></span>
+                  <span dir={isFa ? 'rtl' : 'ltr'} className="grid gap-1 max-lg:justify-self-start"><Status node={n} />{n.seenAt > 0 && <span className="text-[13px] text-kumo-subtle">{n.last ? timeAgo(n.seenAt * 1000) : t('Collecting the first data')}</span>}</span>
+                  <span dir={isFa ? 'rtl' : 'ltr'} className="grid grid-cols-3 gap-5"><Meters node={n} /></span>
                 </button>
               </li>
             ))}
           </ul>
         )}
       {data?.nodes.some((n) => n.info.v && n.info.v !== data.version) && (
-        <p className="mt-4 text-[13px] text-kumo-subtle">{t('To update a server, run this on it:')} <code dir="ltr" className="rounded bg-kumo-fill px-1.5 py-0.5 select-all">curl -fsSL {location.origin}/node.sh | sh</code></p>
+        <p className="mt-4 text-sm text-kumo-subtle">{t('To update a server, run this on it:')} <code dir="ltr" className="rounded bg-kumo-fill px-1.5 py-0.5 select-all">curl -fsSL {location.origin}/node.sh | sh</code></p>
       )}
     </>
   );

@@ -1,7 +1,5 @@
 import { Elysia } from 'elysia';
-
-/** The published version of the program that servers run: github.com/s7net/monitorflare-node */
-export const NODE_VERSION = '0.1.0';
+import { NODE_VERSION } from '@/shared/node-metrics';
 
 // Served from here, so a server only needs to reach this address, also where GitHub is blocked.
 function release(file: string) {

@@ -8,7 +8,7 @@ import { AppError } from '@/shared/errors';
 import { ResponseHelper } from '@/shared/response';
 import type { Env } from '@/shared/types';
 import { NodesService } from './service';
-import { NODE_VERSION } from './download';
+import { NODE_VERSION } from '@/shared/node-metrics';
 
 const signedIn = (store: unknown, cookie?: string) => new AuthService(store as Env).verifyCookie(cookie);
 const nodes = (store: unknown) => new NodesService((store as Env).DB);
@@ -34,7 +34,7 @@ export const nodeRoutes = new Elysia({ prefix: '/api' })
 
   .get('/admin/nodes/:id', async ({ store, headers, params, query }) => {
     if (!(await signedIn(store, headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
-    const hours = [1, 6, 24, 168].find((h) => h === Number(query.hours)) ?? 24;
+    const hours = [1, 6, 24, 168, 720].find((h) => h === Number(query.hours)) ?? 24;
     const history = await nodes(store).history(params.id, hours);
     return history ? new Response(history, { headers: { 'Content-Type': 'application/json' } }) : ResponseHelper.error('Server not found', 404);
   })

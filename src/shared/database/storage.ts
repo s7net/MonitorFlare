@@ -39,9 +39,14 @@ const NODE_HOURS = `CREATE TABLE IF NOT EXISTS node_hours (
   node_id TEXT NOT NULL, hour INTEGER NOT NULL, points TEXT NOT NULL,
   PRIMARY KEY (node_id, hour)) WITHOUT ROWID`;
 
+// The same hours in stretches of ten minutes, for the long charts. Single minutes are kept for two days only.
+const NODE_LONG = `CREATE TABLE IF NOT EXISTS node_long (
+  node_id TEXT NOT NULL, hour INTEGER NOT NULL, points TEXT NOT NULL,
+  PRIMARY KEY (node_id, hour)) WITHOUT ROWID`;
+
 const TABLES = {
   check_slots: SLOTS, check_failures: FAILURES, incident_updates: UPDATES, incident_services: AFFECTED, push_subscribers: PUSH,
-  nodes: NODES, node_hours: NODE_HOURS,
+  nodes: NODES, node_hours: NODE_HOURS, node_long: NODE_LONG,
 };
 
 // One-time move of the old per-check table; DROP avoids paying a written row per deleted check.

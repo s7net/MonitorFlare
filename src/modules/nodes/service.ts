@@ -2,7 +2,7 @@ import { connect } from 'cloudflare:sockets';
 import { ValidationError } from '@/shared/errors';
 import { tcpTarget } from '@/shared/validation';
 import { faDuration } from '../notifications/providers/telegram';
-import { COL, COLUMNS, METRICS, isPercent, type Metric, type NodeInfo, type Point } from '@/shared/node-metrics';
+import { COL, COLUMNS, FIRST_COLUMNS, METRICS, average, isPercent, type Metric, type NodeInfo, type Point } from '@/shared/node-metrics';
 import type { NotificationService } from '../notifications/service';
 
 const FA: Record<Metric, string> = { cpu: 'پردازنده', mem: 'حافظه', disk: 'دیسک' };
@@ -14,8 +14,9 @@ interface NodeRow {
 }
 
 const DAY = 86400;
+const KEEP_MINUTES_DAYS = 2;
 const KEEP_DAYS = 30;
-const REPORT_BYTES = 64 * 1024;
+const REPORT_BYTES = 128 * 1024;
 /** Failed questions in a row before a server that is asked counts as down. */
 const FAILS = 3;
 const ASK_MS = 8000;
@@ -47,7 +48,7 @@ export function parseReport(body: string, now = seconds()): Report | undefined {
   const skew = Math.abs(off) > 90 ? Math.round(off / 60) : 0;
   const points: Point[] = [];
   for (const p of raw.p.slice(0, 200)) {
-    if (!Array.isArray(p) || p.length !== COLUMNS.length || !p.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) return;
+    if (!Array.isArray(p) || p.length < FIRST_COLUMNS || p.length > COLUMNS.length || !p.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) return;
     const minute = Math.floor(p[0]) + skew;
     const last = points.at(-1)?.[0] ?? 0;
     if (minute <= last || minute > now / 60 + 2 || minute < now / 60 - 180) continue;
@@ -57,9 +58,14 @@ export function parseReport(body: string, now = seconds()): Report | undefined {
     info: {
       v: text(raw.v), host: text(raw.host), os: text(raw.os), kernel: text(raw.kernel), cpu: text(raw.cpu), arch: text(raw.arch),
       cores: count(raw.cores), up: count(raw.up), mem: count(raw.mem), swap: count(raw.swap), skew,
-      disks: lists(raw.disks, 8).map((d) => [text(d[0]), count(d[1]), count(d[2]), count(d[3])]),
+      disks: lists(raw.disks, 12).map((d) => [text(d[0]), count(d[1]), count(d[2]), count(d[3]), text(d[4])]),
       busy: (Array.isArray(raw.busy) ? raw.busy : []).slice(0, 256).map(count),
-      top: lists(raw.top, 12).map((d) => [text(d[0]), count(d[1]), count(d[2]), count(d[3])]),
+      top: lists(raw.top, 20).map((d) => [text(d[0]), count(d[1]), count(d[2]), count(d[3]), count(d[4])]),
+      units: lists(raw.units, 24).map((d) => [text(d[0]), count(d[1]), count(d[2])]),
+      io: lists(raw.io, 16).map((d) => [text(d[0]), count(d[1]), count(d[2]), count(d[3]), count(d[4]), count(d[5]), count(d[6])]),
+      cards: lists(raw.cards, 16).map((d) => [text(d[0]), count(d[1]), count(d[2]), count(d[3]), count(d[4]), count(d[5]), count(d[6]), count(d[7]), count(d[8]), count(d[9])]),
+      ports: lists(raw.ports, 100).map((d) => [count(d[0]), count(d[1])]),
+      restart: raw.restart === true,
     },
     hot: Array.isArray(raw.hot) ? METRICS.filter((m) => raw.hot.includes(m)) : null,
     points,
@@ -101,11 +107,12 @@ export class NodesService {
   }
 
   private view(n: NodeRow) {
-    const points: Point[] = JSON.parse(n.points);
+    // Only the last minute is read: parsing the hour of every server would take the Worker's CPU time.
+    const last: Point | null = n.points.length > 2 ? JSON.parse(n.points.slice(n.points.lastIndexOf('['), -1)) : null;
     return {
       id: n.id, name: n.name, mode: n.mode, every: n.every, port: n.port, address: n.address, ip: n.ip, limits: JSON.parse(n.limits), state: n.state,
       // Its numbers arrive, but nothing answers on the port.
-      closed: n.mode === 'pull' && n.fails > 0, seenAt: n.seen_at, info: JSON.parse(n.info), hot: JSON.parse(n.hot), last: points.at(-1) ?? null,
+      closed: n.mode === 'pull' && n.fails > 0, seenAt: n.seen_at, info: JSON.parse(n.info), hot: JSON.parse(n.hot), last,
     };
   }
 
@@ -113,7 +120,10 @@ export class NodesService {
   async history(id: string, hours: number): Promise<string | undefined> {
     const node = await this.row(id);
     if (!node) return;
-    const { results } = await this.db.prepare('SELECT points FROM node_hours WHERE node_id = ? AND hour >= ? ORDER BY hour')
+    // An hour from before node_long existed is only in node_hours.
+    const { results } = await this.db.prepare(hours <= 24 ? 'SELECT points FROM node_hours WHERE node_id = ?1 AND hour >= ?2 ORDER BY hour'
+      : `SELECT hour, points FROM node_long WHERE node_id = ?1 AND hour >= ?2
+         UNION ALL SELECT hour, points FROM node_hours WHERE node_id = ?1 AND hour >= ?2 AND hour NOT IN (SELECT hour FROM node_long WHERE node_id = ?1 AND hour >= ?2) ORDER BY hour`)
       .bind(id, Math.floor(seconds() / 3600) - hours).all<{ points: string }>();
     const inner = [...results.map((r) => r.points), node.points].map((p) => p.slice(1, -1)).filter(Boolean);
     return `{"node":${JSON.stringify(this.view(node))},"points":[${inner.join(',')}]}`;
@@ -150,6 +160,7 @@ export class NodesService {
     await this.db.batch([
       this.db.prepare('DELETE FROM nodes WHERE id = ?').bind(id),
       this.db.prepare('DELETE FROM node_hours WHERE node_id = ?').bind(id),
+      this.db.prepare('DELETE FROM node_long WHERE node_id = ?').bind(id),
     ]);
   }
 
@@ -197,7 +208,11 @@ export class NodesService {
     }
     const done = [...hours].filter(([hour]) => hour !== open);
     if (done.length) {
-      await this.db.batch(done.map(([hour, points]) => this.db.prepare('INSERT OR REPLACE INTO node_hours (node_id, hour, points) VALUES (?, ?, ?)').bind(node.id, hour, JSON.stringify(points))));
+      await this.db.batch(done.flatMap(([hour, points]) => {
+        const tens = [0, 10, 20, 30, 40, 50].map((m) => hour * 60 + m).map((from) => [from, points.filter((p) => p[0] >= from && p[0] < from + 10)] as const).filter(([, list]) => list.length);
+        return Object.entries({ node_hours: points, node_long: tens.map(([from, list]) => average(from, list)) })
+          .map(([table, rows]) => this.db.prepare(`INSERT OR REPLACE INTO ${table} (node_id, hour, points) VALUES (?, ?, ?)`).bind(node.id, hour, JSON.stringify(rows)));
+      }));
     }
 
     if (node.state === 'down' && state === 'up') {
@@ -289,6 +304,7 @@ export class NodesService {
   }
 
   async cleanup() {
-    await this.db.prepare('DELETE FROM node_hours WHERE node_id IN (SELECT id FROM nodes) AND hour < ?').bind(Math.floor((seconds() - KEEP_DAYS * DAY) / 3600)).run();
+    await this.db.batch(Object.entries({ node_hours: KEEP_MINUTES_DAYS, node_long: KEEP_DAYS }).map(([table, days]) =>
+      this.db.prepare(`DELETE FROM ${table} WHERE node_id IN (SELECT id FROM nodes) AND hour < ?`).bind(Math.floor((seconds() - days * DAY) / 3600))));
   }
 }

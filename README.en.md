@@ -33,8 +33,9 @@ The status page and admin panel are in Persian (right to left, Jalali dates) and
 
 **Servers**
 - Numbers from the server itself, through [monitorflare-node](https://github.com/s7net/monitorflare-node), installed with one command
-- CPU and each core, memory, swap, disk space and speed, network, load, and the busiest processes
-- Charts from 1 hour to 7 days, and alerts when a server goes silent or passes a limit you set
+- CPU and each core, memory, each disk, each network card, TCP connections, temperature and the kernel
+- The busiest services, containers and processes, and the open ports
+- Charts from 1 hour to 30 days, and alerts when a server goes silent or passes a limit you set
 - The server sends its numbers, with no open port, or MonitorFlare asks for them
 
 **Admin panel**

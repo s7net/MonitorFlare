@@ -32,8 +32,8 @@ async function start(hook, outboundService) {
 
 const now = () => Math.floor(Date.now() / 1000);
 const minute = () => Math.floor(now() / 60);
-const point = (m, cpu = 10) => [m, cpu, cpu + 5, 6, 3, 0, 1, 50, 20, 0, 0.5, 0.4, 0.3, 1000, 2000, 0, 5e6, 6e6, 12, 40, 30, 200];
-const report = (points, more = {}) => JSON.stringify({ v: '0.1.0', now: now(), host: 'web', os: 'Debian', kernel: '6', cpu: 'x', arch: 'x86_64', cores: 2, up: 9, mem: 100, swap: 0, disks: [['/', 100, 40, 3]], busy: [5, 15], top: [['nginx', 2, 1.5, 1000]], hot: [], p: points, ...more });
+const point = (m, cpu = 10) => [m, cpu, cpu + 5, 6, 3, 0, 1, 50, 20, 0, 0.5, 0.4, 0.3, 1000, 2000, 0, 5e6, 6e6, 12, 40, 30, 200, ...Array(29).fill(7)];
+const report = (points, more = {}) => JSON.stringify({ v: '0.1.0', now: now(), host: 'web', os: 'Debian', kernel: '6', cpu: 'x', arch: 'x86_64', cores: 2, up: 9, mem: 100, swap: 0, disks: [['/', 100, 40, 3, 'ext4']], busy: [5, 15], top: [['nginx', 2, 1.5, 1000, 4]], units: [['nginx', 1, 2]], io: [['sda', 1, 2, 3, 4, 5, 6]], cards: [['eth0', 1, 1000, 1, 2, 3, 4, 5, 6, 7]], ports: [[80, 1], [3306, 0]], restart: true, hot: [], p: points, ...more });
 const send = async (token, body) => {
   const response = await fetch('/api/node/report', 'POST', body, { authorization: 'Bearer ' + token, 'cf-connecting-ip': '127.0.0.1' });
   return [response.status, await response.text()];
@@ -56,7 +56,7 @@ async function push() {
   assert.deepEqual(await send(token, report([])), [200, '5 90 85 0 0']);
   assert.equal((await node(id)).state, 'up');
   assert.deepEqual([(await send(`${id}.wrong`, report([])))[0], (await send('none.' + secret, report([])))[0], (await send('x', report([])))[0]], [401, 410, 401]);
-  for (const bad of ['', '[]', '{}', 'null', report([['x']]), report([[m, 1]]), report([point(m).with(1, -1)]), report([], { now: 'x' }), report([], { host: 'x'.repeat(70000) })]) assert.equal((await send(token, bad))[0], 400, bad.slice(0, 80));
+  for (const bad of ['', '[]', '{}', 'null', report([['x']]), report([[m, 1]]), report([[...point(m), 1]]), report([point(m).with(1, -1)]), report([], { now: 'x' }), report([], { host: 'x'.repeat(140000) })]) assert.equal((await send(token, bad))[0], 400, bad.slice(0, 80));
 
   // Two hours at once, with repeated, future and very old minutes left out; whole hours become rows of their own.
   const from = m - 100;
@@ -65,10 +65,24 @@ async function push() {
   const read = async (hours) => (await api(`/admin/nodes/${id}?hours=${hours}`)).body;
   let { points, node: seen } = await read(24);
   assert.deepEqual(points.map((p) => p[0]), Array.from({ length: 101 }, (_, i) => from + i));
-  assert.deepEqual([points.at(-2)[1], points.at(-1)[1], seen.info.host, seen.info.disks, seen.info.busy, seen.info.top], [10, 77, '<b>', [['/', 1, 1, 0], ['', 0, 0, 0]], [], [['', 2, 0, 0]]]);
+  assert.deepEqual([points.at(-2)[1], points.at(-1)[1], seen.info.host, seen.info.disks, seen.info.busy, seen.info.top], [10, 77, '<b>', [['/', 1, 1, 0, ''], ['', 0, 0, 0, '']], [], [['', 2, 0, 0, 0]]]);
   assert.deepEqual(points[0], point(from), 'speeds above 100 are not percent');
   const rows = (await db.prepare('SELECT hour, points FROM node_hours WHERE node_id = ? ORDER BY hour').bind(id).all()).results;
   assert.deepEqual(rows.map((r) => r.hour), [...new Set(points.map((p) => Math.floor(p[0] / 60)))].slice(0, -1));
+
+  assert.deepEqual([seen.info.units, seen.info.ports, seen.info.cards[0].length, seen.info.restart], [[['nginx', 1, 2]], [[80, 1], [3306, 0]], 10, true]);
+
+  // Long charts read averages of ten minutes, and single minutes only for hours that have none.
+  const long = (await read(168)).points, whole = rows.at(-1).hour * 60;
+  assert.deepEqual(long.filter((p) => p[0] >= whole && p[0] < whole + 60).map((p) => p[0]), points.map((p) => p[0]).filter((x) => x >= whole && x < whole + 60 && x % 10 === 0));
+  await db.prepare('DELETE FROM node_long WHERE node_id = ? AND hour = ?').bind(id, rows.at(-1).hour).run();
+  assert.equal((await read(720)).points.filter((p) => p[0] >= whole && p[0] < whole + 60).length, points.filter((p) => p[0] >= whole && p[0] < whole + 60).length);
+
+  // Version 0.1 sends fewer numbers.
+  const early = await add({ name: 'early' });
+  assert.equal((await send(early.token, report([point(m - 1).slice(0, 22), point(m)])))[0], 200);
+  assert.deepEqual((await read(1)).node.name, 'web');
+  await api('/admin/nodes/' + early.id, 'DELETE');
 
   // A server whose clock is three hours behind lands in the right hour.
   const late = await add({ name: 'late' });

@@ -145,7 +145,7 @@ function Install({ token, node, onClose, onOpen }: { token: string; node?: Node;
           </div>
         </div>
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm sm:px-6">
-          {connected ? <><span className="inline-flex items-center gap-2 font-medium"><span aria-hidden className="size-2 rounded-full bg-[#129578]" />{t('The server is connected.')}</span><Button onClick={onOpen}>{t('Open server')}</Button></>
+          {connected ? <><span className="grid gap-1"><span className="inline-flex items-center gap-2 font-medium"><span aria-hidden className="size-2 rounded-full bg-[#129578]" />{t('The server is connected.')}</span><span className="text-[13px] text-kumo-subtle">{t('The first numbers arrive within about two minutes and show here by themselves. The charts fill up little by little after that.')}</span></span><Button onClick={onOpen}>{t('Open server')}</Button></>
             : <span className="inline-flex items-center gap-3 text-kumo-subtle"><Loader size="sm" />{t('Waiting for the server…')}</span>}
         </div>
       </div>
@@ -211,7 +211,7 @@ export function NodesSection() {
                     <span className="truncate text-[13px] text-kumo-subtle">{n.info.os ? <bdi dir="ltr">{n.info.os}</bdi> : t('Not installed yet')}
                       {n.info.v && n.info.v !== data.version && <> · {t('Update available')}</>}</span>
                   </span>
-                  <span className="grid gap-1"><Status node={n} />{n.seenAt > 0 && <span className="text-xs text-kumo-subtle">{timeAgo(n.seenAt * 1000)}</span>}</span>
+                  <span className="grid gap-1"><Status node={n} />{n.seenAt > 0 && <span className="text-xs text-kumo-subtle">{n.last ? timeAgo(n.seenAt * 1000) : t('Collecting the first data')}</span>}</span>
                   <span className="grid grid-cols-3 gap-5"><Meters node={n} /></span>
                 </button>
               </li>

@@ -60,7 +60,7 @@ const ALL_SECTIONS: SectionDef[] = [
   { id: 'services', area: 'services', label: 'Services', icon: PulseIcon, group: 'Monitoring', render: (p) => <ServicesSection settings={p.settings} save={p.save} reload={p.reload} /> },
   { id: 'groups', area: 'groups', label: 'Groups', icon: FoldersIcon, group: 'Monitoring', render: (p) => <GroupsSection {...p} /> },
   { id: 'nodes', area: 'services', label: 'Servers', icon: HardDrivesIcon, group: 'Monitoring', render: () => <NodesSection /> },
-  { id: 'agents', area: 'services', label: 'Agents', icon: ShareNetworkIcon, group: 'Monitoring', render: () => <AgentsSection /> },
+  { id: 'agents', area: 'services', label: 'Agents', icon: ShareNetworkIcon, group: 'Monitoring', render: (p) => <AgentsSection {...p} /> },
   { id: 'incidents', area: 'incidents', label: 'Announcements', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
   { id: 'maintenance', area: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
   { id: 'tester', area: 'services', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },

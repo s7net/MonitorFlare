@@ -14,7 +14,7 @@ export interface Agents { nodes: string[]; services: string[] }
 /** Key of the check, whether it was fine, milliseconds, HTTP status, what was wrong. */
 type Vote = [key: string, ok: number, ms: number, status: number, error: string];
 export interface Votes { v: string; r: Vote[] }
-export interface Ballot { node: string; ok: boolean; ms: number; status: number; error: string }
+export interface Ballot { id: string; node: string; ok: boolean; ms: number; status: number; error: string }
 
 /** Two missed reports and a minute; the same as for a server itself, see silence(). */
 const fresh = (at: number, every: number, now: number) => now - at <= (every * 2 + 1) * 60;
@@ -75,12 +75,12 @@ export class AgentsService {
       .all<{ id: string; at: number; votes: string; name: string; every: number }>();
     const now = seconds();
     const voters = results.filter((r) => agents.nodes.includes(r.id) && fresh(r.at, r.every, now))
-      .map((r) => ({ name: r.name, votes: new Map((JSON.parse(r.votes) as Vote[]).map((v) => [v[0], v])) }));
+      .map((r) => ({ id: r.id, name: r.name, votes: new Map((JSON.parse(r.votes) as Vote[]).map((v) => [v[0], v])) }));
     return new Map(chosen.map((s) => {
       const { key } = task(s);
-      return [s.id, voters.flatMap(({ name, votes }) => {
+      return [s.id, voters.flatMap(({ id, name, votes }) => {
         const v = votes.get(key);
-        return v ? [{ node: name, ok: v[1] === 1, ms: v[2], status: v[3], error: v[4] }] : [];
+        return v ? [{ id, node: name, ok: v[1] === 1, ms: v[2], status: v[3], error: v[4] }] : [];
       })];
     }));
   }

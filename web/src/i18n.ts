@@ -136,4 +136,6 @@ const FA: Record<string, string> = {
   'Switch theme': 'تغییر پوسته',
   'Dashboard': 'داشبورد',
   'Sign in': 'ورود',
+  'Link to this update': 'لینک این به‌روزرسانی',
+  'Link copied': 'لینک کپی شد',
 };

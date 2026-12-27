@@ -1,3 +1,4 @@
+import { updateHash } from '@/shared/update-hash';
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
 import { IncidentsRepository } from './repository';
@@ -15,7 +16,7 @@ const STAGE_FA: Record<Stage, string> = {
 };
 
 /** Tells subscribed visitors about an announcement; a failed push never fails the admin's request. */
-async function pushAnnouncement(env: Env, incidentId: string, title: string, stage: Stage, message: string) {
+async function pushAnnouncement(env: Env, incidentId: string, title: string, stage: Stage, message: string, updateId?: string) {
   message = plainText(message);
   try {
     const settings = await new SettingsRepository(createDatabase(env.DB)).getAllSettings();
@@ -25,7 +26,7 @@ async function pushAnnouncement(env: Env, incidentId: string, title: string, sta
       title: brandOf(settings),
       body: `${title} · ${STAGE_FA[stage]}\n${message.length > 160 ? message.slice(0, 157) + '…' : message}`,
       icon: iconOf(settings),
-      url: base ? `${base}/incidents/${incidentId}` : `/incidents/${incidentId}`,
+      url: `${base}/incidents/${incidentId}${updateId ? '#' + updateHash(updateId) : ''}`,
     });
   } catch (err) {
     console.error('[Push] Announcement push failed:', err);
@@ -80,11 +81,12 @@ export const incidentRoutes = new Elysia({ prefix: '/api' })
     if (!found) return ResponseHelper.error('Incident not found', 404);
     const [incident] = await timeline.attach([found]);
     const now = new Date();
+    const updateId = crypto.randomUUID();
     // An incident from before timelines keeps its original message as the first entry.
     const legacy = incident.updates.length === 1 && incident.updates[0].id === incident.id
       ? [timeline.add(incident.id, incident.updates[0].status, incident.message, new Date(incident.startAt))] : [];
-    await timeline.run([...legacy, timeline.add(params.id, status as Stage, message.trim(), now), timeline.setEnd(params.id, status as Stage, now)]);
-    await pushAnnouncement(store as unknown as Env, incident.id, incident.title, status as Stage, message.trim());
+    await timeline.run([...legacy, timeline.add(params.id, status as Stage, message.trim(), now, updateId), timeline.setEnd(params.id, status as Stage, now)]);
+    await pushAnnouncement(store as unknown as Env, incident.id, incident.title, status as Stage, message.trim(), updateId);
     return { success: true };
   })
 

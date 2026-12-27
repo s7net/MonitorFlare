@@ -11,9 +11,9 @@ export type IncidentWithUpdates = Incident & { status: Stage; updates: IncidentU
 export class IncidentUpdates {
   constructor(private db: D1Database) {}
 
-  add(incidentId: string, status: Stage, message: string, at = new Date()): D1PreparedStatement {
+  add(incidentId: string, status: Stage, message: string, at = new Date(), id: string = crypto.randomUUID()): D1PreparedStatement {
     return this.db.prepare(`INSERT INTO incident_updates (incident_id, created_at, id, status, message) VALUES (?, ?, ?, ?, ?)`)
-      .bind(incidentId, at.getTime(), crypto.randomUUID(), status, message);
+      .bind(incidentId, at.getTime(), id, status, message);
   }
 
   /** Marks the incident ended when resolved, and open again when a later update reopens it. */

@@ -195,3 +195,17 @@ input[type="url"] { direction: ltr; text-align: left; }
   display: flex; flex-direction: column; gap: .5rem; min-width: 0; padding: 1.125rem 1.25rem 1.25rem;
   border: 1px solid var(--color-kumo-line); border-radius: .75rem; background: var(--color-kumo-base);
 }
+
+/* The update a link points at: a tint behind it and a wave drawn under its status, both in the status color. */
+.mf-linked { opacity: .16; }
+.mf-wave { position: relative; }
+.mf-wave::after {
+  content: ""; position: absolute; inset-inline: 0; top: calc(100% - 2px); height: 6px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3Q3 -1 6 3T12 3' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E") repeat-x;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mf-linked { animation: mf-linked 2.4s ease-out .3s backwards; }
+  .mf-wave::after { animation: mf-wave .9s cubic-bezier(.22,1,.36,1) .5s backwards; }
+}
+@keyframes mf-linked { 0% { opacity: 0; } 20%, 55% { opacity: .32; } 100% { opacity: .16; } }
+@keyframes mf-wave { from { inset-inline-end: 100%; } }

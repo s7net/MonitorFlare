@@ -500,6 +500,8 @@ try {
   }
   await post('/incidents/' + incident.id + '/updates', { status: 'resolved', message: 'Fixed' });
   const page = await json('/incidents/' + incident.id);
+  // Links name an update by the start of its id.
+  assert.equal(new Set(page.updates.map((u) => u.id.slice(0, 8))).size, page.updates.length);
   assert.deepEqual(page.updates.map(u => u.status), ['identified', 'resolved']);
   assert.ok(page.endAt);
   // Correcting the latest update to "partially resolved" rewrites it and reopens the incident.

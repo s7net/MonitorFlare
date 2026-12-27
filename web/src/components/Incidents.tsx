@@ -1,8 +1,10 @@
-import { CaretRightIcon } from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
+import { CaretRightIcon, CheckIcon, LinkIcon } from '@phosphor-icons/react';
 import type { Incident, IncidentStage, IncidentUpdate } from '../types';
 import { formatTime, timeAgo } from './common';
 import { RichText } from './RichText';
 import { plainText } from '../../../src/shared/rich-text';
+import { updateHash } from '../../../src/shared/update-hash';
 import { t } from '../i18n';
 import { num } from '../format';
 
@@ -65,9 +67,42 @@ export function IncidentCard({ incident }: { incident: Incident }) {
   );
 }
 
+/** The update named after # in the address. */
+function useLinkedUpdate() {
+  const [hash, setHash] = useState(location.hash.slice(1));
+  useEffect(() => {
+    const read = () => setHash(location.hash.slice(1));
+    addEventListener('hashchange', read);
+    return () => removeEventListener('hashchange', read);
+  }, []);
+  // The updates are drawn after the page has loaded, too late for the browser's own jump.
+  useEffect(() => {
+    if (hash) document.getElementById(hash)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  }, [hash]);
+  return hash;
+}
+
+/** A link to one update; choosing it also copies the full address. */
+function UpdateLink({ hash }: { hash: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copy = () => navigator.clipboard?.writeText(`${location.origin}${location.pathname}#${hash}`).then(() => setCopied(true), () => {});
+  return (
+    <a href={`#${hash}`} onClick={copy} title={t(copied ? 'Link copied' : 'Link to this update')} aria-label={t('Link to this update')}
+      className="grid size-8 place-items-center rounded-md text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2">
+      {copied ? <CheckIcon size={18} /> : <LinkIcon size={18} />}<span role="status" className="sr-only">{copied && t('Link copied')}</span>
+    </a>
+  );
+}
+
 /** Status updates, newest first: stage on the side, then the message and when it was posted. */
 export function Timeline({ updates }: { updates: IncidentUpdate[] }) {
   const items = [...updates].reverse();
+  const linked = useLinkedUpdate();
   const posted = (u: IncidentUpdate) => (
     <p className="flex flex-wrap items-center gap-x-2 text-xs text-kumo-subtle">
       <span>{t('Posted')} <time dateTime={u.createdAt}>{timeAgo(u.createdAt)}</time> · {formatTime(u.createdAt)}</span>
@@ -77,15 +112,17 @@ export function Timeline({ updates }: { updates: IncidentUpdate[] }) {
   return (
     <ol className="relative">
       {items.map((u, i) => (
-        <li key={u.id} className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-4 pb-8 last:pb-0">
+        <li key={u.id} id={updateHash(u.id)} className="relative isolate scroll-mt-24 grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-4 pb-8 last:pb-0">
           {i < items.length - 1 && <span aria-hidden className="absolute start-[9px] top-6 bottom-0 w-px bg-kumo-line" />}
           <span aria-hidden className="relative z-[1] mt-0.5 grid size-5 sm:mt-1 place-items-center rounded-full bg-kumo-base">
             {i === 0 && <span className={`absolute inset-0 rounded-full opacity-20 ${STAGES[u.status].dot}`} />}
             <span className={`relative rounded-full ${STAGES[u.status].dot} ${i === 0 ? 'size-2.5' : 'size-2 opacity-60'}`} />
           </span>
-          <div className="grid min-w-0 gap-1.5">
-            <p className={`flex flex-wrap items-center gap-2 text-base font-semibold sm:text-lg ${STAGES[u.status].text}`}>
-              {t(STAGES[u.status].label)}
+          <div className="relative grid min-w-0 gap-1.5">
+            {linked === updateHash(u.id) && <span aria-hidden className={`mf-linked absolute -inset-x-3 -inset-y-2 -z-10 rounded-xl ${STAGES[u.status].dot}`} />}
+            <p className={`-my-1 flex flex-wrap items-center gap-2 text-base font-semibold sm:-my-0.5 sm:text-lg ${STAGES[u.status].text}`}>
+              <span className={linked === updateHash(u.id) ? 'mf-wave' : undefined}>{t(STAGES[u.status].label)}</span>
+              <UpdateLink hash={updateHash(u.id)} />
               {i === 0 && <span className="rounded-md bg-kumo-fill px-1.5 py-0.5 text-xs font-medium text-kumo-default">{t('Latest')}</span>}
             </p>
             <RichText text={u.message} className={`leading-7 ${i === 0 ? 'text-base text-kumo-default' : 'text-sm text-kumo-subtle'}`} />

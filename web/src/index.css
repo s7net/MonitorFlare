@@ -145,9 +145,17 @@ body:has(.mf-admin) button[class*="emphasis-bg"] > span[aria-hidden] { display: 
 }
 [dir="rtl"] .mf-admin aside > div.fixed { left: auto; right: 0; }
 
-/* Kumo puts toasts at the inline end (left in Persian); keep them on the right. */
-[dir="rtl"] .fixed.end-4.bottom-4 { inset-inline-end: auto; inset-inline-start: 1rem; }
-@media (min-width: 40rem) { [dir="rtl"] .fixed.end-4.bottom-4 { inset-inline-start: 2rem; } }
+/* Kumo stacks toasts up from the bottom corner; here they drop down from under the profile button in the header. */
+.fixed.end-4.bottom-4 { top: 4rem; bottom: auto; inset-inline-end: 1rem; }
+[data-kumo-swipe-direction] {
+  top: 0; bottom: auto; transform-origin: top;
+  --offset-y: calc(var(--toast-offset-y) + var(--toast-index) * var(--gap) + var(--toast-swipe-movement-y));
+}
+[data-kumo-swipe-direction]:not([data-starting-style], [data-ending-style]) {
+  transform: translateX(var(--toast-swipe-movement-x)) translateY(calc(var(--toast-swipe-movement-y) + var(--toast-index) * var(--peek) + var(--shrink) * var(--height))) scale(var(--scale));
+}
+[data-kumo-swipe-direction][data-expanded]:not([data-starting-style], [data-ending-style]) { transform: translateX(var(--toast-swipe-movement-x)) translateY(var(--offset-y)); }
+[data-kumo-swipe-direction]:is([data-starting-style], [data-ending-style]:not([data-swipe-direction])) { transform: translateY(-1.5rem); opacity: 0; }
 /* Collapsed sidebar: Kumo nudges each icon 3px left to centre it in LTR; in Persian the nudge goes right. */
 [dir="rtl"] .mf-admin aside[data-state="collapsed"] a[data-sidebar="menu-button"] > div { translate: 3px 0 !important; }
 /* The services table is laid out left to right for English names; Persian cell text keeps its own order. */
@@ -196,16 +204,17 @@ input[type="url"] { direction: ltr; text-align: left; }
   border: 1px solid var(--color-kumo-line); border-radius: .75rem; background: var(--color-kumo-base);
 }
 
-/* The update a link points at: a tint behind it and a wave drawn under its status, both in the status color. */
-.mf-linked { opacity: .16; }
+/* The update a link points at: a tint behind it and a wave drawn under its status, both in the status color. Both leave after a few seconds. */
+.mf-linked { opacity: 0; animation: mf-linked 5s ease-in-out .3s; }
 .mf-wave { position: relative; }
 .mf-wave::after {
-  content: ""; position: absolute; inset-inline: 0; top: calc(100% - 2px); height: 6px; background: currentColor;
+  content: ""; position: absolute; inset-inline: 0; top: calc(100% - 2px); height: 6px; background: currentColor; opacity: 0;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3Q3 -1 6 3T12 3' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E") repeat-x;
+  animation: mf-wave-leave 5s linear .3s;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .mf-linked { animation: mf-linked 2.4s ease-out .3s backwards; }
-  .mf-wave::after { animation: mf-wave .9s cubic-bezier(.22,1,.36,1) .5s backwards; }
+  .mf-wave::after { animation: mf-wave-leave 5s linear .3s, mf-wave .9s cubic-bezier(.22,1,.36,1) .3s backwards; }
 }
-@keyframes mf-linked { 0% { opacity: 0; } 20%, 55% { opacity: .32; } 100% { opacity: .16; } }
+@keyframes mf-linked { 0%, 100% { opacity: 0; } 10%, 75% { opacity: .12; } }
+@keyframes mf-wave-leave { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes mf-wave { from { inset-inline-end: 100%; } }

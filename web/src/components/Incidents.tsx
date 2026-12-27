@@ -67,19 +67,20 @@ export function IncidentCard({ incident }: { incident: Incident }) {
   );
 }
 
-/** The update named after # in the address. */
-function useLinkedUpdate() {
+/** The update named after # in the address; #latest is always the newest one. */
+function useLinkedUpdate(latest: string) {
   const [hash, setHash] = useState(location.hash.slice(1));
   useEffect(() => {
     const read = () => setHash(location.hash.slice(1));
     addEventListener('hashchange', read);
     return () => removeEventListener('hashchange', read);
   }, []);
+  const linked = hash === 'latest' ? latest : hash;
   // The updates are drawn after the page has loaded, too late for the browser's own jump.
   useEffect(() => {
-    if (hash) document.getElementById(hash)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-  }, [hash]);
-  return hash;
+    if (linked) document.getElementById(linked)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  }, [linked]);
+  return linked;
 }
 
 /** A link to one update; choosing it also copies the full address. */
@@ -93,7 +94,7 @@ function UpdateLink({ hash }: { hash: string }) {
   const copy = () => navigator.clipboard?.writeText(`${location.origin}${location.pathname}#${hash}`).then(() => setCopied(true), () => {});
   return (
     <a href={`#${hash}`} onClick={copy} title={t(copied ? 'Link copied' : 'Link to this update')} aria-label={t('Link to this update')}
-      className="grid size-8 place-items-center rounded-md text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2">
+      className="grid size-8 place-items-center rounded-md rtl:order-first rtl:-ms-2 rtl:-me-1 text-kumo-subtle transition-colors hover:bg-kumo-fill hover:text-kumo-default focus-visible:outline-2">
       {copied ? <CheckIcon size={18} /> : <LinkIcon size={18} />}<span role="status" className="sr-only">{copied && t('Link copied')}</span>
     </a>
   );
@@ -102,7 +103,7 @@ function UpdateLink({ hash }: { hash: string }) {
 /** Status updates, newest first: stage on the side, then the message and when it was posted. */
 export function Timeline({ updates }: { updates: IncidentUpdate[] }) {
   const items = [...updates].reverse();
-  const linked = useLinkedUpdate();
+  const linked = useLinkedUpdate(items.length ? updateHash(items[0].id) : '');
   const posted = (u: IncidentUpdate) => (
     <p className="flex flex-wrap items-center gap-x-2 text-xs text-kumo-subtle">
       <span>{t('Posted')} <time dateTime={u.createdAt}>{timeAgo(u.createdAt)}</time> · {formatTime(u.createdAt)}</span>
@@ -123,7 +124,7 @@ export function Timeline({ updates }: { updates: IncidentUpdate[] }) {
             <p className={`-my-1 flex flex-wrap items-center gap-2 text-base font-semibold sm:-my-0.5 sm:text-lg ${STAGES[u.status].text}`}>
               <span className={linked === updateHash(u.id) ? 'mf-wave' : undefined}>{t(STAGES[u.status].label)}</span>
               <UpdateLink hash={updateHash(u.id)} />
-              {i === 0 && <span className="rounded-md bg-kumo-fill px-1.5 py-0.5 text-xs font-medium text-kumo-default">{t('Latest')}</span>}
+              {i === 0 && <a href="#latest" className="rounded-md bg-kumo-fill px-1.5 py-0.5 text-xs font-medium text-kumo-default no-underline hover:underline focus-visible:outline-2">{t('Latest')}</a>}
             </p>
             <RichText text={u.message} className={`leading-7 ${i === 0 ? 'text-base text-kumo-default' : 'text-sm text-kumo-subtle'}`} />
             {posted(u)}

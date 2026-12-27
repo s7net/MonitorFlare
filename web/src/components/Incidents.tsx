@@ -76,11 +76,35 @@ function useLinkedUpdate(latest: string) {
     return () => removeEventListener('hashchange', read);
   }, []);
   const linked = hash === 'latest' ? latest : hash;
-  // The updates are drawn after the page has loaded, too late for the browser's own jump.
+  // The highlight waits until the page has arrived.
+  const [arrived, setArrived] = useState('');
   useEffect(() => {
-    if (linked) document.getElementById(linked)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    setArrived('');
+    // The id differs from the hash, so the browser does not jump there by itself.
+    const target = linked && document.getElementById(`update-${linked}`);
+    if (target) return glideTo(target, () => setArrived(linked));
   }, [linked]);
-  return linked;
+  return arrived;
+}
+
+/** Scrolls to an element: starts slowly, gathers speed and brakes before it. Scrolling by hand stops it. */
+function glideTo(target: HTMLElement, done: () => void) {
+  const from = scrollY;
+  const distance = () => Math.min(target.getBoundingClientRect().top + scrollY - 96, document.documentElement.scrollHeight - innerHeight) - from;
+  const length = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Math.min(2200, 500 + 28 * Math.sqrt(Math.abs(distance())));
+  const stops = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+  let frame = 0, started = 0;
+  const stop = () => { cancelAnimationFrame(frame); stops.forEach((e) => removeEventListener(e, finish)); };
+  const finish = () => { stop(); done(); };
+  const step = (now: number) => {
+    started ||= now;
+    const x = length ? Math.min(1, (now - started) / length) : 1;
+    scrollTo({ top: from + distance() * (x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2), behavior: 'instant' });
+    if (x < 1) frame = requestAnimationFrame(step); else finish();
+  };
+  stops.forEach((e) => addEventListener(e, finish, { passive: true }));
+  frame = requestAnimationFrame(step);
+  return stop;
 }
 
 /** A link to one update; choosing it also copies the full address. */
@@ -113,7 +137,7 @@ export function Timeline({ updates }: { updates: IncidentUpdate[] }) {
   return (
     <ol className="relative">
       {items.map((u, i) => (
-        <li key={u.id} id={updateHash(u.id)} className="relative isolate scroll-mt-24 grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-4 pb-8 last:pb-0">
+        <li key={u.id} id={`update-${updateHash(u.id)}`} className="relative isolate grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-4 pb-8 last:pb-0">
           {i < items.length - 1 && <span aria-hidden className="absolute start-[9px] top-6 bottom-0 w-px bg-kumo-line" />}
           <span aria-hidden className="relative z-[1] mt-0.5 grid size-5 sm:mt-1 place-items-center rounded-full bg-kumo-base">
             {i === 0 && <span className={`absolute inset-0 rounded-full opacity-20 ${STAGES[u.status].dot}`} />}

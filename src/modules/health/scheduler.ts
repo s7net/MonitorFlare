@@ -36,6 +36,7 @@ export class HealthScheduler {
 
     const settings = await settingsRepo.getAllSettings();
     const notificationService = new NotificationService(notificationRepo, this.env, settings);
+    await notificationService.deleteTests().catch((err) => console.error('[CRON] Test messages failed:', err));
     const maintenance = await listWindows(this.env.DB);
     const writes: D1PreparedStatement[] = [];
     const { buffer, raw } = await healthRepo.loadBuffer();

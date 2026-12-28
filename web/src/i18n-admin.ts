@@ -677,4 +677,10 @@ export const FA_ADMIN: Record<string, string> = {
   'Sign-in button on the status page': 'دکمه‌ی ورود در صفحه‌ی وضعیت',
   'Every visitor can then find this address. Whoever is signed in always sees a button to the dashboard, even when this is off.': 'با روشن کردنش، هر بازدیدکننده‌ای آدرس پنل را می‌بیند. کسی که وارد شده باشد همیشه دکمه‌ی داشبورد را دارد، حتی وقتی این خاموش است.',
   'Use the default messages': 'گذاشتن پیام‌های پیش‌فرض',
+  'Send test messages': 'ارسال پیام تست',
+  'Test messages deleted': 'پیام‌های تست پاک شدند',
+  'Test messages were not deleted': 'پیام‌های تست پاک نشدند',
+  'Test messages were not sent': 'پیام‌های تست فرستاده نشدند',
+  'Deleting…': 'در حال پاک کردن…',
+  'Add a Telegram integration and turn it on first.': 'اول یک تلگرام در بخش اعلان‌ها اضافه و روشن کنید.',
 };

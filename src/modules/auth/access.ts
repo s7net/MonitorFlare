@@ -53,6 +53,8 @@ const RULES: [methods: string, path: RegExp, need: Need][] = [
   ['GET', /^\/api\/push\/key$/, [['notifications'], 2]],
   ['POST', /^\/api\/push\/subscribe$/, [['notifications'], 2]],
 
+  ['POST DELETE', /^\/api\/admin\/alert-test$/, [['templates'], 2]],
+
   // Which fields each account may change is checked in the route, see settingsAllowed().
   ['PUT POST', /^\/api\/admin\/settings$/, [['services', 'templates', 'appearance'], 2]],
 ];

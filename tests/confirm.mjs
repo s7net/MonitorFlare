@@ -16,7 +16,7 @@ async function start(services, settings = {}, fields = {}) {
       const { hostname } = new URL(request.url);
       if (hostname === 'hook.example') { const b = await request.text(); alerts.push(b); return new Response('ok'); }
       if (hostname === 'api.telegram.org') {
-        telegram.push(await request.json());
+        telegram.push({ method: request.url.split('/').pop(), ...await request.json() });
         return Response.json({ ok: true, result: { message_id: 40 + telegram.length } });
       }
       const id = hostname.split('.')[0];
@@ -121,6 +121,27 @@ async function replies() {
   await w.cron();
   await w.cron();
   assert.equal(w.telegram[4].reply_parameters.message_id, 44);
+
+  // Test messages: both go out, and leave when the panel asks, or by the cron once their minute is over.
+  const post = (path, method, json, cookie) => w.mf.dispatchFetch('http://localhost/api' + path, { method, headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(json) });
+  const { token } = await (await post('/auth/login', 'POST', { username: 'admin', password: 'local-test-only' }, '')).json();
+  const test = async () => {
+    w.telegram.length = 0;
+    assert.equal((await (await post('/admin/alert-test', 'POST', { recoveryTemplate: 'back {{service_name}}', alertLang: 'en' }, 'auth=' + token)).json()).seconds, 60);
+    assert.deepEqual(w.telegram.map((m) => [m.method, m.reply_parameters?.message_id]), [['sendRichMessage', undefined], ['sendMessage', 41]]);
+    assert.equal(w.telegram[1].text, 'back Test service');
+    assert.equal((await kept()).length, 2);
+  };
+  const deleted = () => w.telegram.filter((m) => m.method === 'deleteMessage').map((m) => m.message_id).sort();
+  await test();
+  assert.equal((await post('/admin/alert-test', 'DELETE', {}, 'auth=' + token)).status, 200);
+  assert.deepEqual([deleted(), await kept()], [[41, 42], []]);
+  await test();
+  await w.cron();
+  assert.equal(deleted().length, 0);
+  await w.db.prepare("UPDATE alert_messages SET service_id = replace(service_id, substr(service_id, 6, 13), '1000')").run();
+  await w.cron();
+  assert.deepEqual([deleted(), await kept()], [[41, 42], []]);
   await w.mf.dispose();
 }
 

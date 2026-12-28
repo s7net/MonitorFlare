@@ -1,7 +1,8 @@
+import { ALERT_TEMPLATES } from '@/shared/alert-text';
 import { Elysia } from 'elysia';
 import { createDatabase } from '@/shared/database';
 import { NotificationRepository } from './repository';
-import { NotificationService } from './service';
+import { NotificationService, TEST_SECONDS } from './service';
 import { ResponseHelper } from '@/shared/response';
 import { TelegramProvider } from './providers/telegram';
 import { SlackProvider } from './providers/slack';
@@ -113,6 +114,23 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
         500
       );
     }
+  })
+
+  // The alert templates as they are in the form, sent to Telegram for a minute.
+  .post('/admin/alert-test', async ({ body, store, notificationRepository }) => {
+    const { downTemplate, recoveryTemplate, alertLang } = (body ?? {}) as Record<string, unknown>;
+    const text = (value: unknown, ready: string) => (typeof value === 'string' && value.trim() ? value.slice(0, 4000) : ready);
+    const env = store as unknown as Env;
+    const lang = alertLang === 'en' ? 'en' : 'fa';
+    const settings = { ...await new SettingsRepository(createDatabase(env.DB)).getAllSettings(), alertLang: lang } as const;
+    const { sent, error } = await new NotificationService(notificationRepository, env, settings)
+      .sendTest({ down: text(downTemplate, ALERT_TEMPLATES[lang].down), recovery: text(recoveryTemplate, ALERT_TEMPLATES[lang].recovery) }, settings.baseUrl || '');
+    if (!sent) return ResponseHelper.error(error ?? 'Add a Telegram integration and turn it on first.', 400);
+    return { success: true, seconds: TEST_SECONDS };
+  })
+  .delete('/admin/alert-test', async ({ store, notificationRepository }) => {
+    const error = await new NotificationService(notificationRepository, store as unknown as Env).deleteTests(true);
+    return error ? ResponseHelper.error(error, 502) : { success: true };
   })
 
   .post('/notifications/:id/test', async ({ params, store, notificationRepository }) => {

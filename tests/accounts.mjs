@@ -137,7 +137,7 @@ try {
     editor: ['PUT /admin/agents', 'POST /admin/nodes', 'PUT /admin/nodes/:id', 'DELETE /admin/nodes/:id', 'POST /admin/nodes/:id/token', 'POST /services', 'PUT /services/:id', 'DELETE /services/:id', 'POST /admin/test-check', 'POST /admin/ssl/:id/check', 'PUT /admin/monitoring/:id',
       'DELETE /admin/monitoring/:id/history/:scope', 'PUT /admin/service-order', 'PUT /admin/groups', 'PUT /admin/maintenance', 'POST /incidents', 'PUT /incidents/:id',
       'DELETE /incidents/:id', 'POST /incidents/:id/updates', 'PUT /incidents/:id/updates/:updateId', 'PUT /admin/settings', 'POST /admin/settings'],
-    admin: ['GET /notifications', 'POST /notifications', 'PATCH /notifications/:id', 'DELETE /notifications/:id', 'POST /notifications/:id/test', 'GET /push/key', 'POST /push/subscribe'] };
+    admin: ['POST /admin/alert-test', 'DELETE /admin/alert-test', 'GET /notifications', 'POST /notifications', 'PATCH /notifications/:id', 'DELETE /notifications/:id', 'POST /notifications/:id/test', 'GET /push/key', 'POST /push/subscribe'] };
   const routes = readdirSync('src/modules', { recursive: true }).filter((f) => /(routes|maintenance[/\\]index)\.ts$/.test(f) && !f.startsWith('ui')).flatMap((f) => {
     const text = readFileSync('src/modules/' + f, 'utf8');
     return [...text.matchAll(/^\s*\.(get|post|put|patch|delete|all)\('([^']+)'/gm)].map(([, m, p]) => {
@@ -168,7 +168,7 @@ try {
     incidents: [['GET /admin/incidents'], ['POST /incidents', 'PUT /incidents/:id', 'DELETE /incidents/:id', 'POST /incidents/:id/updates', 'PUT /incidents/:id/updates/:updateId']],
     maintenance: [['GET /admin/maintenance'], ['PUT /admin/maintenance']],
     notifications: [['GET /notifications'], ['POST /notifications', 'PATCH /notifications/:id', 'DELETE /notifications/:id', 'POST /notifications/:id/test', 'GET /push/key', 'POST /push/subscribe']],
-    templates: [[], ['PUT /admin/settings', 'POST /admin/settings']],
+    templates: [[], ['POST /admin/alert-test', 'DELETE /admin/alert-test', 'PUT /admin/settings', 'POST /admin/settings']],
     appearance: [[], ['PUT /admin/settings', 'POST /admin/settings']],
   };
   const FIELD = { services: 'checkInterval', templates: 'confirmDown', appearance: 'brandColor' };

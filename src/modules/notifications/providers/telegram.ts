@@ -75,6 +75,23 @@ export class TelegramProvider {
     throw new Error(`Telegram API error: ${failure}`);
   }
 
+  /** Returns why it could not be deleted; a message that is already gone is fine. */
+  static async deleteMessage(botToken: string, chatId: string, messageId: number): Promise<string | undefined> {
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (response.ok) return;
+      const failure = await response.text();
+      return /message to delete not found/i.test(failure) ? undefined : `Telegram API error: ${response.status} - ${failure}`;
+    } catch {
+      return 'Telegram did not answer';
+    }
+  }
+
   static async sendDocument(
     botToken: string,
     chatId: string,

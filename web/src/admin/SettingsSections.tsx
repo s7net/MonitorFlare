@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, ClipboardText, Input, InputArea, Select, Switch, Text } from '@cloudflare/kumo';
-import { api, isOwner, keepSession } from '../api';
+import { api, errorMessage, isOwner, keepSession } from '../api';
 import { SESSION_HOURS } from '../../../src/shared/session';
 import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { LogoPicker } from './LogoPicker';
 import { PanelPathSection } from './SecuritySection';
-import { FormRow, PageHeader, Section } from './ui';
+import { FormRow, PageHeader, Section, useToast } from './ui';
 import { t, tItems, isFa, lang } from '../i18n';
 import { ALERT_TEMPLATES, isReadyMade } from '../../../src/shared/alert-text';
 import { num } from '../format';
@@ -209,6 +209,36 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
   const [confirmDown, setConfirm] = useState(settings.confirmDown !== false);
   const [reminderMinutes, setReminder] = useState(String(settings.reminderMinutes || 0));
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const [sending, setSending] = useState(false);
+  // When the test messages leave the chat, and the seconds until then.
+  const [until, setUntil] = useState(0);
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!until) return;
+    const timer = setInterval(() => {
+      const seconds = Math.ceil((until - Date.now()) / 1000);
+      setLeft(Math.max(0, seconds));
+      if (seconds > 0) return;
+      clearInterval(timer);
+      api('/api/admin/alert-test', { method: 'DELETE' })
+        .then(() => toast.success('Test messages deleted'), (err) => toast.error('Test messages were not deleted', errorMessage(err)))
+        .finally(() => setUntil(0));
+    }, 250);
+    return () => clearInterval(timer);
+  }, [until, toast]);
+  const test = async () => {
+    setSending(true);
+    try {
+      const { seconds } = await api<{ seconds: number }>('/api/admin/alert-test', { method: 'POST', json: { downTemplate, recoveryTemplate, alertLang: lang } });
+      setLeft(seconds);
+      setUntil(Date.now() + seconds * 1000);
+    } catch (err) {
+      toast.error('Test messages were not sent', errorMessage(err));
+    } finally {
+      setSending(false);
+    }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -255,6 +285,10 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
             <Button type="submit" variant="primary" loading={busy}>{t('Save alert settings')}</Button>
             <Button type="button" variant="secondary" disabled={downTemplate === ready.down && recoveryTemplate === ready.recovery}
               onClick={() => { setDown(ready.down); setRecovery(ready.recovery); }}>{t('Use the default messages')}</Button>
+            <Button type="button" variant="secondary" loading={sending} disabled={until > 0} onClick={test}>{t('Send test messages')}</Button>
+            {until > 0 && <span role="timer" className="text-sm text-kumo-subtle tabular-nums">
+              {left > 0 ? (isFa ? `هر دو پیام رفت؛ تا ${num(left)} ثانیه‌ی دیگر از تلگرام پاک می‌شوند` : `Both messages sent; they leave Telegram in ${left} s`) : t('Deleting…')}
+            </span>}
           </>}
         >
           <InputArea label={t('Service down')} required={false} dir="auto" placeholder={t('Empty: the ready-made text is sent.')} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={downTemplate} onChange={(e) => setDown(e.target.value)} />

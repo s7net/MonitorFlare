@@ -3,6 +3,7 @@ import type { Service, Env, SlackConfig, SystemSettings } from '@/shared/types';
 import { TelegramProvider } from './providers/telegram';
 import { composeAlert, sampleAlert } from '@/shared/alert-text';
 import { downSince } from '@/shared/outage';
+import { backupFile } from '../settings/backup';
 import { SlackProvider } from './providers/slack';
 import { DiscordProvider } from './providers/discord';
 import { CustomWebhookProvider } from './providers/webhook';
@@ -37,7 +38,7 @@ export class NotificationService {
     try {
       const ssl = template === SSL_TEMPLATE;
       const { text: messageText, card, reminder } = composeAlert(alertType, service, details, template, {
-        lang: this.settings?.alertLang === 'en' ? 'en' : 'fa', brand: brandOf(this.settings), minutesDown, ssl,
+        lang: this.settings?.alertLang === 'en' ? 'en' : 'fa', minutesDown, ssl,
         wasDown: service.lastStatus === 'unhealthy' ? Math.max(0, Math.floor((Date.now() - downSince(service)) / 60_000)) : 0,
       });
       // The card and the message have it in their first line; the other destinations get it with the error.
@@ -144,8 +145,8 @@ export class NotificationService {
    */
   async sendTest(templates: { down: string; recovery: string }, baseUrl: string): Promise<{ sent: number; error?: string }> {
     const lang = this.settings?.alertLang === 'en' ? 'en' : 'fa';
-    const down = sampleAlert('down', templates.down, lang, brandOf(this.settings));
-    const recovery = sampleAlert('recovery', templates.recovery, lang, brandOf(this.settings));
+    const down = sampleAlert('down', templates.down, lang);
+    const recovery = sampleAlert('recovery', templates.recovery, lang);
     const due = Date.now() + TEST_SECONDS * 1000;
     let sent = 0, error: string | undefined;
     await Promise.all([...await this.telegramChats()].map(async ([id, { botToken, chatId }]) => {
@@ -201,7 +202,7 @@ export class NotificationService {
     const { bad, details, server } = notice;
     const title = `${bad ? '🔴' : '🟢'} ${notice.title}`;
     const text = `${title}\n${details}`;
-    const telegram = (botToken: string, chatId: string) => TelegramProvider.sendMessage(botToken, chatId, text, baseUrl, undefined, undefined, { title, error: details, brand: brandOf(this.settings) });
+    const telegram = (botToken: string, chatId: string) => TelegramProvider.sendMessage(botToken, chatId, text, baseUrl, undefined, undefined, { title, error: details });
     const post = async (url: string, body: object, headers = {}) => {
       const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -232,38 +233,31 @@ export class NotificationService {
     }
   }
 
-  async sendBackupToTelegram(
-    backupJson: string,
-    filename: string = 'monitorflare-backup.json'
-  ): Promise<boolean> {
-    const dbNotifications = await this.repository.getEnabledNotifications();
-    
-    // Dedicated backup bot token and chat ID with fallbacks
+  /** The bot and chat of the backup section; what is empty there comes from the Worker's secrets or the Telegram integration. */
+  private async backupTarget(): Promise<{ botToken: string; chatId: string }> {
     let botToken = this.settings?.autoBackupBotToken || this.env?.TELEGRAM_BOT_TOKEN;
-    let backupChatId = this.settings?.autoBackupChatId || this.env?.TELEGRAM_BACKUP_CHAT_ID || this.env?.TELEGRAM_CHAT_ID;
-
-    // Check if any DB telegram integration has explicit botToken or backupChatId/chatId
-    for (const notif of dbNotifications) {
-      if (notif.type === 'telegram' && notif.config?.botToken) {
-        if (!botToken) botToken = notif.config.botToken;
-        if (!backupChatId) {
-          backupChatId = notif.config.backupChatId || notif.config.chatId;
-        }
-      }
+    let chatId = this.settings?.autoBackupChatId || this.env?.TELEGRAM_BACKUP_CHAT_ID || this.env?.TELEGRAM_CHAT_ID;
+    for (const { type, config } of await this.repository.getEnabledNotifications()) {
+      if (type !== 'telegram' || !config?.botToken) continue;
+      botToken ||= config.botToken as string;
+      // backupChatId was set in the integration before the backup section had its own.
+      chatId ||= config.backupChatId || config.chatId;
     }
+    if (!botToken || !chatId) throw new Error('Enter the backup bot token and chat ID first.');
+    return { botToken, chatId };
+  }
 
-    if (!botToken || !backupChatId) {
-      console.warn('[BACKUP] Cannot send Telegram backup: Dedicated/Fallback Bot token or Chat ID missing.');
-      return false;
-    }
+  async sendBackupToTelegram(filename: string): Promise<void> {
+    const { botToken, chatId } = await this.backupTarget();
+    // The history would take more time than a run may use on the free plan, and the checks share that run.
+    const { json, history } = await backupFile(this.env!.DB, this.settings?.workersPlan === 'paid');
+    await TelegramProvider.sendDocument(botToken, chatId, json, filename,
+      `📦 پشتیبان ${brandOf(this.settings)}` + (history ? '' : '\nتاریخچه‌ی نمودارها در این فایل نیست؛ فایل کامل را از پنل دانلود کنید.'));
+  }
 
-    try {
-      await TelegramProvider.sendDocument(botToken, backupChatId, backupJson, filename, `📦 ${brandOf(this.settings)} backup`);
-      console.log(`[BACKUP] Successfully sent backup file to Telegram chat ID: ${backupChatId}`);
-      return true;
-    } catch (err) {
-      console.error('[BACKUP] Failed to send Telegram backup document:', err);
-      return false;
-    }
+  /** Only says that the bot reaches the backup chat; it holds nothing of the backup. */
+  async sendBackupTest(): Promise<void> {
+    const { botToken, chatId } = await this.backupTarget();
+    await TelegramProvider.sendMessage(botToken, chatId, `🧪 *${brandOf(this.settings)}*\n\nپیام آزمایشی: فایل‌های پشتیبان به همین چت می‌آیند.`);
   }
 }

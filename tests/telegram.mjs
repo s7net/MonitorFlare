@@ -44,9 +44,9 @@ assert.deepEqual(telegramMarkdown('a *b* _c_ `d_e` [f](https://g) [h] \\*i'), [
   { text: ' ' }, { text: 'f', as: 'link', url: 'https://g' }, { text: ' h *i' }]);
 for (const open of ['a *b', 'a_b', '`x', '[x', '```x`']) assert.equal(telegramMarkdown(open), undefined);
 for (const lang of ['fa', 'en']) for (const kind of ['down', 'recovery']) {
-  const ready = sampleAlert(kind, ALERT_TEMPLATES[lang][kind], lang, 'Brand');
+  const ready = sampleAlert(kind, ALERT_TEMPLATES[lang][kind], lang);
   assert.ok(ready.card && telegramMarkdown(ready.text) && !ready.text.includes('{{'), lang + kind);
 }
-const own = sampleAlert('down', '{{ service_name }} {{nope}} {{toString}}', 'en', 'Brand');
+const own = sampleAlert('down', '{{ service_name }} {{nope}} {{toString}}', 'en');
 assert.deepEqual([own.card, own.text], [undefined, 'Test service {{nope}} {{toString}}']);
 console.log('Telegram checks passed');

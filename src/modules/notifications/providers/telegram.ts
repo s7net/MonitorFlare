@@ -7,7 +7,6 @@ export interface AlertCard {
   responseTime?: number;
   checkType?: string;
   region?: string;
-  brand?: string;
   at?: Date;
 }
 
@@ -27,8 +26,7 @@ export function alertHtml(card: AlertCard): string {
   ].filter(([, value]) => value);
   return `<h3>${esc(card.title)}</h3>`
     + (card.error ? `<blockquote>${esc(card.error)}</blockquote>` : '')
-    + `<table striped compact>${rows.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join('')}</table>`
-    + (card.brand ? `<footer>${esc(card.brand)}</footer>` : '');
+    + `<table striped compact>${rows.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join('')}</table>`;
 }
 
 /** The buttons under an alert. */

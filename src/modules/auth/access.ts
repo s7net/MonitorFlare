@@ -48,7 +48,7 @@ const RULES: [methods: string, path: RegExp, need: Need][] = [
 
   // Someone who only looks gets the list without addresses and keys, see the route.
   ['GET', /^\/api\/notifications$/, [['notifications'], 1]],
-  ['POST', /^\/api\/notifications(\/[\w-]+\/test)?$/, [['notifications'], 2]],
+  ['POST', /^\/api\/notifications(\/test|\/[\w-]+\/test)?$/, [['notifications'], 2]],
   ['PATCH DELETE', /^\/api\/notifications\/[\w-]+$/, [['notifications'], 2]],
   ['GET', /^\/api\/push\/key$/, [['notifications'], 2]],
   ['POST', /^\/api\/push\/subscribe$/, [['notifications'], 2]],

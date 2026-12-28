@@ -68,7 +68,6 @@ export interface AlertDetails { responseTime: number; statusCode?: number; error
 interface AlertService { name: string; url: string; showUrl?: boolean | null; checkType: string }
 interface AlertOptions {
   lang: AlertLang;
-  brand: string;
   /** Set on a reminder: how long the service has been down. */
   minutesDown?: number;
   /** How long the outage has lasted so far, 0 when it only starts now. */
@@ -78,7 +77,7 @@ interface AlertOptions {
 }
 
 /** The text of an alert and, for a ready-made template, its Telegram card. The panel's preview is made here too. */
-export function composeAlert(kind: AlertKind, service: AlertService, details: AlertDetails, template: string, { lang, brand, minutesDown, wasDown = 0, ssl }: AlertOptions) {
+export function composeAlert(kind: AlertKind, service: AlertService, details: AlertDetails, template: string, { lang, minutesDown, wasDown = 0, ssl }: AlertOptions) {
   const en = lang === 'en';
   const reminder = minutesDown === undefined ? undefined : stillDown(lang, minutesDown);
   const values: Record<AlertVariable, string> = {
@@ -105,17 +104,16 @@ export function composeAlert(kind: AlertKind, service: AlertService, details: Al
     responseTime: details.responseTime,
     checkType: ssl ? undefined : service.checkType.toUpperCase(),
     region: details.region,
-    brand,
   } : undefined;
   return { text, card, reminder, values };
 }
 
 /** The outage of the test messages and of the panel's preview. */
-export function sampleAlert(kind: AlertKind, template: string, lang: AlertLang, brand: string) {
+export function sampleAlert(kind: AlertKind, template: string, lang: AlertLang) {
   const service = { name: lang === 'en' ? 'Test service' : 'سرویس آزمایشی', url: 'https://example.com', showUrl: true, checkType: 'direct' };
   return kind === 'down'
-    ? composeAlert(kind, service, { responseTime: 150, statusCode: 500, error: 'HTTP 500' }, template, { lang, brand })
-    : composeAlert(kind, service, { responseTime: 120, statusCode: 200 }, template, { lang, brand, wasDown: 5 });
+    ? composeAlert(kind, service, { responseTime: 150, statusCode: 500, error: 'HTTP 500' }, template, { lang })
+    : composeAlert(kind, service, { responseTime: 120, statusCode: 200 }, template, { lang, wasDown: 5 });
 }
 
 export interface MarkdownPart { text: string; as?: 'bold' | 'italic' | 'code' | 'pre' | 'link'; url?: string }

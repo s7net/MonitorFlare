@@ -186,16 +186,16 @@ const KINDS: [AlertKind, string][] = [['down', 'Service down'], ['recovery', 'Se
 export function TemplateEditor({ value, onChange, settings }: { value: Record<AlertKind, string>; onChange: (kind: AlertKind, text: string) => void; settings: Settings }) {
   const [kind, setKind] = useState<AlertKind>('down');
   const ready = ALERT_TEMPLATES[lang];
-  // The same name the Worker signs with, see brandOf().
+  // Stands for the bot's name, which only Telegram knows.
   const brand = settings.brandNameFa?.trim() || settings.brandName?.trim() || 'MonitorFlare';
   const text = (k: AlertKind) => value[k].trim() ? value[k] : ready[k];
   const down = text('down'), current = text(kind);
-  const message = useMemo(() => sampleAlert(kind, current, lang, brand), [kind, current, brand]);
+  const message = useMemo(() => sampleAlert(kind, current, lang), [kind, current]);
   const reply = useMemo(() => {
     if (kind === 'down') return undefined;
-    const first = sampleAlert('down', down, lang, brand);
+    const first = sampleAlert('down', down, lang);
     return first.card?.title ?? (telegramMarkdown(first.text)?.map((p) => p.text).join('') ?? first.text).trim().split('\n')[0];
-  }, [kind, down, brand]);
+  }, [kind, down]);
   const unknown = [...new Set([...current.matchAll(/{{\s*(\w+)\s*}}/g)].map((m) => m[1]))].filter((name) => !known(name));
   const open = !message.card && !telegramMarkdown(message.text);
 

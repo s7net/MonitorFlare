@@ -233,4 +233,3 @@ input[type="url"] { direction: ltr; text-align: left; }
 .mf-tg-card table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .mf-tg-card td { padding: 4px 8px; background: none; border: 0; text-align: start; }
 .mf-tg-card tr:nth-child(odd) { background: color-mix(in srgb, var(--tg-link) 8%, transparent); }
-.mf-tg-card footer { font-size: 13px; opacity: .65; }

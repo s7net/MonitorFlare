@@ -88,11 +88,32 @@ function NotificationForm({ notification, onClose, onSaved }: { notification: No
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setConfig((c) => ({ ...c, [key]: e.target.value })),
   });
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const keys = type === 'telegram' ? ['botToken', 'chatId', 'backupChatId'] : type === 'webhook' ? ['webhookUrl', 'secretHeader'] : ['webhookUrl'];
+  const typed = () => {
+    const keys = type === 'telegram' ? ['botToken', 'chatId'] : type === 'webhook' ? ['webhookUrl', 'secretHeader'] : ['webhookUrl'];
     const clean = Object.fromEntries(keys.map((k) => [k, (config[k] ?? '').trim()]));
     if (!clean.botToken) delete clean.botToken;
+    return clean;
+  };
+
+  // Tries what is in the form now, before it is saved.
+  const [testing, setTesting] = useState(false);
+  const test = async () => {
+    if (!top.current?.reportValidity()) return;
+    setTesting(true);
+    setError('');
+    try {
+      await api('/api/notifications/test', { method: 'POST', json: { id: notification?.id, type, config: typed() } });
+      toast.success(t('Test notification sent'), isFa ? `${t(KINDS[type])} را بررسی کنید.` : `Check your ${KINDS[type]}.`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const clean = typed();
     setSaving(true);
     setError('');
     try {
@@ -145,11 +166,6 @@ function NotificationForm({ notification, onClose, onSaved }: { notification: No
               <Input key={type} label={t('Webhook URL')} type="url" required placeholder={card.placeholder} {...field('webhookUrl')} />
             )}
           </FormRow>
-          {type === 'telegram' && (
-            <FormRow title={t('Backups')} hint={t('Manual and scheduled backups are sent here.')}>
-              <Input label={t('Backup chat ID')} required={false} dir="ltr" placeholder="-100987654321" {...field('backupChatId')} />
-            </FormRow>
-          )}
           {type === 'webhook' && (
             <FormRow title={t('Secret')} hint={t('Lets your server know the request is really from here.')}>
               <div className="ltr-field">
@@ -161,7 +177,8 @@ function NotificationForm({ notification, onClose, onSaved }: { notification: No
         <Sample type={type} />
       </div>
 
-      <FormFooter error={error} saving={saving} label={notification ? t('Save changes') : t('Add integration')} onClose={onClose} />
+      <FormFooter error={error} saving={saving} label={notification ? t('Save changes') : t('Add integration')} onClose={onClose}
+        extra={<Button type="button" icon={<PaperPlaneTiltIcon />} loading={testing} disabled={saving} onClick={test}>{t('Send test')}</Button>} />
     </form>
   );
 }

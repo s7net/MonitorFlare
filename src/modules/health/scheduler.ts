@@ -1,11 +1,9 @@
-import { IncidentUpdates } from '../incidents/updates';
 import { ensureStorage } from '@/shared/database/storage';
 import { createDatabase } from '@/shared/database';
 import { MonitoringRepository } from '../monitoring/repository';
 import { NotificationRepository } from '../notifications/repository';
 import { HealthRepository } from './repository';
 import { SettingsRepository } from '../settings/repository';
-import { IncidentsRepository } from '../incidents/repository';
 import { HealthChecker } from './checker';
 import { NotificationService } from '../notifications/service';
 import type { Env } from '@/shared/types';
@@ -32,7 +30,6 @@ export class HealthScheduler {
     const healthRepo = new HealthRepository(this.env.DB);
     const notificationRepo = new NotificationRepository(db);
     const settingsRepo = new SettingsRepository(db);
-    const incidentsRepo = new IncidentsRepository(db);
 
     const settings = await settingsRepo.getAllSettings();
     const notificationService = new NotificationService(notificationRepo, this.env, settings);
@@ -118,30 +115,11 @@ export class HealthScheduler {
         const intervalMs = settings.autoBackupIntervalDays * 24 * 60 * 60 * 1000;
         const now = Date.now();
 
-        if (now - lastBackup >= intervalMs) {
+        // One that fails is tried again after an hour, not every minute.
+        if (now - lastBackup >= intervalMs && (await claimPeriodic(this.env.DB, 'backup_last_try', HOUR))) {
           console.log('[CRON] Triggering scheduled Telegram system backup...');
-          const allServices = await monitoringRepo.getAllServices();
-          const allNotifs = await notificationRepo.getNotifications();
-          const allIncidents = await new IncidentUpdates(this.env.DB).attach(await incidentsRepo.getAllIncidents());
-
-          const backupData = {
-            version: '3.0.0',
-            exportedAt: new Date().toISOString(),
-            settings,
-            services: allServices,
-            notifications: allNotifs,
-            incidents: allIncidents,
-          };
-
-          const backupJson = JSON.stringify(backupData, null, 2);
-          const sent = await notificationService.sendBackupToTelegram(
-            backupJson,
-            `monitorflare-auto-backup-${new Date().toISOString().slice(0, 10)}.json`
-          );
-
-          if (sent) {
-            await settingsRepo.updateSettings({ lastBackupAt: new Date().toISOString() });
-          }
+          await notificationService.sendBackupToTelegram(`monitorflare-auto-backup-${new Date().toISOString().slice(0, 10)}.json`);
+          await settingsRepo.updateSettings({ lastBackupAt: new Date().toISOString() });
         }
       } catch (err) {
         console.error('[CRON] Error during scheduled auto-backup:', err);

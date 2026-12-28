@@ -6,8 +6,8 @@ import { createDatabase } from '@/shared/database';
 import { SettingsRepository } from './repository';
 import { MonitoringRepository } from '../monitoring/repository';
 import { NotificationRepository } from '../notifications/repository';
-import { IncidentsRepository } from '../incidents/repository';
-import { IncidentUpdates, STAGES, type Stage } from '../incidents/updates';
+import { backupFile, oldBackupTables, readTable, restoreTables } from './backup';
+import { BACKUP_TABLES, type BackupTable } from '@/shared/backup';
 import { NotificationService } from '../notifications/service';
 import { AuthService } from '../auth/service';
 import { settingsAllowed } from '../auth/access';
@@ -16,7 +16,7 @@ import { cleanSessionHours } from '@/shared/session';
 import type { Env } from '@/shared/types';
 
 // Secrets that never go to the browser, and fields with their own verified routes
-// (password: /admin/password, panel address: /admin/panel-path, 2FA: /admin/2fa/*). Backup/restore still carries them.
+// (password: /admin/password, panel address: /admin/panel-path, 2FA: /admin/2fa/*). A backup leaves them out.
 const HIDDEN = ['adminPasswordHash', 'totpSecret'] as const;
 const PROTECTED = ['adminUsername', 'adminPasswordHash', 'totpSecret', 'totpEnabled', 'adminPanelPath'] as const;
 
@@ -85,7 +85,6 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
     const settingsRepo = new SettingsRepository(db);
     const monitoringRepo = new MonitoringRepository(db);
     const notificationRepo = new NotificationRepository(db);
-    const incidentsRepo = new IncidentsRepository(db);
     const authService = new AuthService(env);
     const notificationService = new NotificationService(notificationRepo, env);
 
@@ -93,7 +92,6 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       settingsRepo,
       monitoringRepo,
       notificationRepo,
-      incidentsRepo,
       authService,
       notificationService,
       env,
@@ -255,127 +253,82 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
     return { success: true };
   })
 
-  // Admin: Export backup JSON
-  .get('/admin/backup', async ({ headers, settingsRepo, monitoringRepo, notificationRepo, incidentsRepo, authService, env }) => {
+  // Admin: the backup file. The panel asks for one table at a time and builds the file itself, because the
+  // history is too much work for one request on the free plan; without a table everything but the history comes at once.
+  .get('/admin/backup', async ({ headers, query, authService, env }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
-    const backupData = {
-      version: '2.0.0',
-      exportedAt: new Date().toISOString(),
-      settings: await settingsRepo.getAllSettings(),
-      services: await monitoringRepo.getAllServices(),
-      notifications: await notificationRepo.getAllNotifications(),
-      incidents: await new IncidentUpdates(env.DB).attach(await incidentsRepo.getAllIncidents()),
-    };
-
-    return new Response(JSON.stringify(backupData, null, 2), {
+    const { table, after } = query as { table?: string; after?: string };
+    if (table !== undefined) {
+      if (!Object.hasOwn(BACKUP_TABLES, table)) return ResponseHelper.error('Unknown table', 400);
+      const { key } = BACKUP_TABLES[table as BackupTable];
+      let from: unknown;
+      // Elysia may have parsed it already.
+      try { from = typeof after === 'string' ? JSON.parse(after) : after; } catch { from = 0; }
+      if (from !== undefined && !(Array.isArray(from) && from.length === key.length)) return ResponseHelper.error('Invalid page', 400);
+      return Response.json(await readTable(env.DB, table as BackupTable, from as unknown[] | undefined), { headers: { 'Cache-Control': 'no-store' } });
+    }
+    const { json } = await backupFile(env.DB, false);
+    return new Response(json, {
       headers: {
         'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
         'Content-Disposition': `attachment; filename="monitorflare-backup-${new Date().toISOString().slice(0, 10)}.json"`,
       },
     });
   })
 
-  // Admin: Restore backup JSON
-  .post('/admin/restore', async ({ headers, body, settingsRepo, monitoringRepo, notificationRepo, incidentsRepo, authService, env }) => {
+  // Admin: restore a backup, whole or in parts. Nothing is deleted, and the owner's sign-in stays as it is.
+  .post('/admin/restore', async ({ headers, body, settingsRepo, authService, env }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
     const data = body as any;
-    if (!data || (!data.services && !data.settings)) {
-      return ResponseHelper.error('Invalid backup file structure', 400);
-    }
-
-    // 1. Restore settings
-    if (data.settings) {
-      if (data.settings.baseUrl) {
-        try { data.settings.baseUrl = normalizeDomain(data.settings.baseUrl); }
-        catch { return ResponseHelper.error('Invalid public domain in backup.', 400); }
-      }
-      await settingsRepo.updateSettings(data.settings);
-    }
-
-    // 2. Restore services
-    if (Array.isArray(data.services)) {
-      for (const s of data.services) {
-        const existing = await monitoringRepo.getServiceById(s.id);
-        if (existing) {
-          await monitoringRepo.updateService(s.id, { ...s, lastStatus: undefined, lastCheckedAt: undefined });
-          if (typeof s.paused === 'boolean' && s.paused !== existing.paused) {
-            await monitoringRepo.setPaused({ ...existing, checkType: s.checkType ?? existing.checkType }, s.paused);
-          }
-        } else {
-          const created = await monitoringRepo.createService(s);
-          if (s.paused === true) await monitoringRepo.setPaused(created, true);
+    const parts = data?.tables && typeof data.tables === 'object';
+    if (!data || (!parts && !data.services && !data.settings)) return ResponseHelper.error('Invalid backup file structure', 400);
+    try {
+      if (!parts && data.settings) {
+        const settings = { ...data.settings };
+        for (const key of [...PROTECTED, 'lastBackupAt']) delete settings[key];
+        if (settings.baseUrl) {
+          try { settings.baseUrl = normalizeDomain(settings.baseUrl); }
+          catch { return ResponseHelper.error('Invalid public domain in backup.', 400); }
         }
+        await settingsRepo.updateSettings(settings);
       }
+      await restoreTables(env.DB, parts ? data.tables : oldBackupTables(data));
+    } catch (err) {
+      console.error('[BACKUP] Restore failed:', err);
+      return ResponseHelper.error(err instanceof Error ? err.message : 'Unknown error', 400);
     }
-
-    // 3. Restore notifications
-    if (Array.isArray(data.notifications)) {
-      for (const n of data.notifications) {
-        const existing = await notificationRepo.getNotificationById(n.id);
-        if (existing) {
-          await notificationRepo.updateNotification(n.id, { config: n.config, enabled: n.enabled });
-        } else {
-          await notificationRepo.createNotification(n.type, n.config);
-        }
-      }
-    }
-
-    // 4. Restore incidents
-    if (Array.isArray(data.incidents)) {
-      const timeline = new IncidentUpdates(env.DB);
-      for (const inc of data.incidents) {
-        const created = await incidentsRepo.createIncident(inc);
-        const updates = (Array.isArray(inc.updates) ? inc.updates : [])
-          .filter((u: any) => STAGES.includes(u?.status) && typeof u?.message === 'string' && !isNaN(Date.parse(u?.createdAt)));
-        const affected = (Array.isArray(inc.affected) ? inc.affected : []).map((a: any) => a?.id).filter((id: unknown) => typeof id === 'string');
-        const statements = [
-          ...updates.map((u: any) => timeline.add(created.id, u.status as Stage, u.message, new Date(u.createdAt))),
-          ...(affected.length ? timeline.setAffected(created.id, affected) : []),
-        ];
-        if (statements.length) await timeline.run(statements);
-      }
-    }
-
     return { success: true, message: 'System restored successfully' };
   })
 
   // Admin: Manually trigger Telegram backup
-  .post('/admin/backup/telegram', async ({ headers, body, settingsRepo, monitoringRepo, notificationRepo, incidentsRepo, authService, env }) => {
+  .post('/admin/backup/telegram', async ({ headers, body, settingsRepo, notificationRepo, authService, env }) => {
     const isAdmin = await authService.verifyCookie(headers.cookie);
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
+    // The form's buttons send its unsaved bot token and chat ID; empty fields use the saved ones.
+    const { botToken, chatId, test } = (body ?? {}) as { botToken?: string; chatId?: string; test?: boolean };
     const settings = await settingsRepo.getAllSettings();
-    const backupData = {
-      version: '2.0.0',
-      exportedAt: new Date().toISOString(),
-      settings,
-      services: await monitoringRepo.getAllServices(),
-      notifications: await notificationRepo.getAllNotifications(),
-      incidents: await new IncidentUpdates(env.DB).attach(await incidentsRepo.getAllIncidents()),
-    };
-
-    const backupJson = JSON.stringify(backupData, null, 2);
-    const filename = `monitorflare-manual-backup-${new Date().toISOString().slice(0, 10)}.json`;
-
-    // The schedule form's test button sends its unsaved bot token and chat ID; empty fields use the saved ones.
-    const { botToken, chatId } = (body ?? {}) as { botToken?: string; chatId?: string };
     const sender = new NotificationService(notificationRepo, env, {
       ...settings,
       autoBackupBotToken: botToken?.trim() || settings.autoBackupBotToken,
       autoBackupChatId: chatId?.trim() || settings.autoBackupChatId,
     });
-    const sent = await sender.sendBackupToTelegram(backupJson, filename);
-
-    if (sent) {
-      await settingsRepo.updateSettings({ lastBackupAt: new Date().toISOString() });
-      return { success: true, message: 'Backup file sent to Telegram backup chat' };
-    } else {
-      return ResponseHelper.error('Failed to send backup file to Telegram. Check bot token and backup chat ID.', 500);
+    try {
+      if (test) {
+        await sender.sendBackupTest();
+        return { success: true };
+      }
+      await sender.sendBackupToTelegram(`monitorflare-manual-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    } catch (err) {
+      return ResponseHelper.error(err instanceof Error ? err.message : 'Unknown error', 502);
     }
+    await settingsRepo.updateSettings({ lastBackupAt: new Date().toISOString() });
+    return { success: true, message: 'Backup file sent to Telegram backup chat' };
   })
 
   // Admin: 1-Click System Update (Runs 100% server-side inside Worker, NO CORS Proxy needed!)

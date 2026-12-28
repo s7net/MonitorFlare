@@ -20,6 +20,64 @@ function withoutToken(n: Notification) {
   return { ...n, config: { ...config, botTokenEnd: String(botToken || '').slice(-4) } };
 }
 
+/** Sends a sample to one destination, saved or still in the form. A response means it did not go out. */
+async function sendTest(notification: Pick<Notification, 'id' | 'type' | 'config'>, env: Env, repository: NotificationRepository): Promise<Response | void> {
+  const testService: Service = {
+    id: 'test',
+    name: 'Test Service',
+    url: 'https://example.com',
+    method: 'GET',
+    timeout: 10000,
+    expectedStatus: 200,
+    checkType: 'direct',
+    checkRegions: null,
+    showUrl: true,
+    createdAt: new Date(),
+  };
+
+  const testIncident = {
+    responseTime: 150,
+    statusCode: 500,
+    error: 'This is a test notification',
+  };
+
+  const settingsRepo = new SettingsRepository(createDatabase(env.DB));
+  const siteSettings = await settingsRepo.getAllSettings();
+  const baseUrl = siteSettings.baseUrl || 'http://localhost:3000';
+
+  if (notification.type === 'telegram') {
+    const botToken = notification.config?.botToken;
+    const chatId = notification.config?.chatId;
+    if (!botToken || !chatId) {
+      return ResponseHelper.error('Missing Telegram botToken or chatId', 400);
+    }
+    await TelegramProvider.sendMessage(
+      botToken,
+      chatId,
+      `🧪 *${brandOf(siteSettings)}*\n\nاعلان آزمایشی: اتصال تلگرام درست کار می‌کند.`,
+      baseUrl,
+      testService.id,
+      testService.url,
+      { title: '🧪 اعلان آزمایشی', error: 'اتصال تلگرام درست کار می‌کند. هشدارها به همین شکل می‌رسند.', url: testService.url, statusCode: 200, responseTime: testIncident.responseTime, checkType: 'HTTP' }
+    );
+  } else if (notification.type === 'slack') {
+    await SlackProvider.send(notification.config as any, testService, testIncident, baseUrl);
+  } else if (notification.type === 'discord') {
+    const { DiscordProvider } = await import('./providers/discord');
+    await DiscordProvider.send(notification.config?.webhookUrl, 'down', testService, { responseTime: 120, statusCode: 500, error: 'Test Notification' });
+  } else if (notification.type === 'webpush') {
+    const result = await WebPushProvider.send(env.DB, notification.config as any,
+      { title: brandOf(siteSettings), body: '🧪 اعلان آزمایشی: اعلان مرورگر درست کار می‌کند.', url: baseUrl, icon: iconOf(siteSettings) }, vapidSubject(baseUrl));
+    if (result === 'gone') {
+      await repository.deleteNotification(notification.id);
+      return ResponseHelper.error('This browser is no longer subscribed', 410);
+    }
+  } else if (notification.type === 'webhook') {
+    const { CustomWebhookProvider } = await import('./providers/webhook');
+    await CustomWebhookProvider.send(notification.config?.webhookUrl, notification.config?.secretHeader, 'down', testService, { responseTime: 120, statusCode: 500, error: 'Test Notification' });
+  }
+}
+
 export const notificationRoutes = new Elysia({ prefix: '/api' })
   .derive(({ store }) => {
     const env = store as unknown as Env;
@@ -87,10 +145,13 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
   .patch('/notifications/:id', async ({ params, body, notificationRepository }) => {
     try {
       const data = body as { enabled?: boolean; config?: Record<string, any> };
-      if (data.config && !data.config.botToken) {
+      const saved = data.config && await notificationRepository.getNotificationById(params.id);
+      if (data.config && saved?.type === 'telegram') {
+        const { botToken, backupChatId } = saved.config as Record<string, any>;
         // The form leaves the token empty when it was not replaced.
-        const saved = await notificationRepository.getNotificationById(params.id);
-        if (saved?.type === 'telegram') data.config.botToken = (saved.config as Record<string, any>).botToken;
+        data.config.botToken ||= botToken;
+        // No longer in this form; without it backups that still rely on it would go to the alert chat.
+        data.config.backupChatId ??= backupChatId;
       }
       await notificationRepository.updateNotification(params.id, data);
       return { success: true };
@@ -133,6 +194,23 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
     return error ? ResponseHelper.error(error, 502) : { success: true };
   })
 
+  // The form's test button: what is typed there, with the saved token when that field was left empty.
+  .post('/notifications/test', async ({ body, store, notificationRepository }) => {
+    const { id, type, config } = (body ?? {}) as { id?: string; type?: string; config?: Record<string, any> };
+    if (!config || typeof config !== 'object' || !['telegram', 'slack', 'discord', 'webhook'].includes(type ?? '')) return ResponseHelper.error('Unknown integration type', 400);
+    if (type !== 'telegram' && !/^https?:\/\//i.test(config.webhookUrl ?? '')) return ResponseHelper.error('Enter the webhook URL first.', 400);
+    try {
+      if (type === 'telegram' && !config.botToken && id) {
+        const saved = await notificationRepository.getNotificationById(id);
+        if (saved?.type === 'telegram') config.botToken = (saved.config as Record<string, any>).botToken;
+      }
+      return await sendTest({ id: id ?? '', type, config } as Notification, store as unknown as Env, notificationRepository) ?? { success: true };
+    } catch (error) {
+      console.error('[Notifications] Test error:', error);
+      return ResponseHelper.error(error instanceof Error ? error.message : 'Unknown error', 502);
+    }
+  })
+
   .post('/notifications/:id/test', async ({ params, store, notificationRepository }) => {
     try {
       const notification = await notificationRepository.getNotificationById(params.id);
@@ -141,62 +219,7 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
         return { success: false, error: 'Notification not found' };
       }
 
-      const testService: Service = {
-        id: 'test',
-        name: 'Test Service',
-        url: 'https://example.com',
-        method: 'GET',
-        timeout: 10000,
-        expectedStatus: 200,
-        checkType: 'direct',
-        checkRegions: null,
-        showUrl: true,
-        createdAt: new Date(),
-      };
-
-      const testIncident = {
-        responseTime: 150,
-        statusCode: 500,
-        error: 'This is a test notification',
-      };
-
-      const settingsRepo = new SettingsRepository(createDatabase((store as unknown as Env).DB));
-      const siteSettings = await settingsRepo.getAllSettings();
-      const baseUrl = siteSettings.baseUrl || 'http://localhost:3000';
-
-      if (notification.type === 'telegram') {
-        const botToken = notification.config?.botToken;
-        const chatId = notification.config?.chatId;
-        if (!botToken || !chatId) {
-          return { success: false, error: 'Missing Telegram botToken or chatId' };
-        }
-        await TelegramProvider.sendMessage(
-          botToken,
-          chatId,
-          `🧪 *${brandOf(siteSettings)}*\n\nاعلان آزمایشی: اتصال تلگرام درست کار می‌کند.`,
-          baseUrl,
-          testService.id,
-          testService.url,
-          { title: '🧪 اعلان آزمایشی', error: 'اتصال تلگرام درست کار می‌کند. هشدارها به همین شکل می‌رسند.', url: testService.url, statusCode: 200, responseTime: testIncident.responseTime, checkType: 'HTTP', brand: brandOf(siteSettings) }
-        );
-      } else if (notification.type === 'slack') {
-        await SlackProvider.send(notification.config as any, testService, testIncident, baseUrl);
-      } else if (notification.type === 'discord') {
-        const { DiscordProvider } = await import('./providers/discord');
-        await DiscordProvider.send(notification.config?.webhookUrl, 'down', testService, { responseTime: 120, statusCode: 500, error: 'Test Notification' });
-      } else if (notification.type === 'webpush') {
-        const result = await WebPushProvider.send((store as unknown as Env).DB, notification.config as any,
-          { title: brandOf(siteSettings), body: '🧪 اعلان آزمایشی: اعلان مرورگر درست کار می‌کند.', url: baseUrl, icon: iconOf(siteSettings) }, vapidSubject(baseUrl));
-        if (result === 'gone') {
-          await notificationRepository.deleteNotification(notification.id);
-          return ResponseHelper.error('This browser is no longer subscribed', 410);
-        }
-      } else if (notification.type === 'webhook') {
-        const { CustomWebhookProvider } = await import('./providers/webhook');
-        await CustomWebhookProvider.send(notification.config?.webhookUrl, notification.config?.secretHeader, 'down', testService, { responseTime: 120, statusCode: 500, error: 'Test Notification' });
-      }
-
-      return { success: true };
+      return await sendTest(notification, store as unknown as Env, notificationRepository) ?? { success: true };
     } catch (error) {
       console.error('[Notifications] Test error:', error);
       return {

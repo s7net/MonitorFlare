@@ -6,6 +6,7 @@ import type { Service, Settings } from '../types';
 import type { SettingsProps } from './AdminApp';
 import { LogoPicker } from './LogoPicker';
 import { PanelPathSection } from './SecuritySection';
+import { TemplateEditor } from './TemplateEditor';
 import { FormRow, PageHeader, Section, useToast } from './ui';
 import { t, tItems, isFa, lang } from '../i18n';
 import { ALERT_TEMPLATES, isReadyMade } from '../../../src/shared/alert-text';
@@ -199,8 +200,6 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
   );
 }
 
-const PLACEHOLDERS = ['service_name', 'service_url', 'time', 'status_code', 'response_time', 'check_type', 'region', 'error'];
-
 export function TemplatesSection({ settings, save }: SettingsProps) {
   // A ready-made text shows in the panel's own language, whichever one was saved.
   const ready = ALERT_TEMPLATES[lang];
@@ -251,6 +250,7 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
     <>
       <PageHeader title={t('Alert templates')} description={t('The text sent to every notification integration.')} />
       <form onSubmit={submit} className="grid gap-8">
+        <div className="grid gap-8 lg:grid-cols-2 *:min-w-0">
         <Section
           title={t('Confirm before alerting')}
           description={t('When a check fails, check twice more, 20 seconds apart, and alert only if both fail too. A short network problem then sends nothing; a real outage is reported about 40 seconds later.')}
@@ -268,19 +268,9 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
             items={tItems({ '0': 'Off', '15': '15 minutes', '30': '30 minutes', '60': '1 hour', '120': '2 hours', '360': '6 hours' })}
           />
         </Section>
+        </div>
         <Section
           title={t('Messages')}
-          description={
-            <>
-              {t('Replaced with the real values when the alert is sent:')}{' '}
-              {PLACEHOLDERS.map((p, i) => (
-                <span key={p}>
-                  {i > 0 && ' '}
-                  <bdi dir="ltr" className="font-mono text-[0.9em]">{`{{${p}}}`}</bdi>
-                </span>
-              ))}
-            </>
-          }
           footer={<>
             <Button type="submit" variant="primary" loading={busy}>{t('Save alert settings')}</Button>
             <Button type="button" variant="secondary" disabled={downTemplate === ready.down && recoveryTemplate === ready.recovery}
@@ -291,9 +281,7 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
             </span>}
           </>}
         >
-          <InputArea label={t('Service down')} required={false} dir="auto" placeholder={t('Empty: the ready-made text is sent.')} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={downTemplate} onChange={(e) => setDown(e.target.value)} />
-          <InputArea label={t('Service recovered')} required={false} dir="auto" placeholder={t('Empty: the ready-made text is sent.')} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={recoveryTemplate} onChange={(e) => setRecovery(e.target.value)} />
-          <Text variant="secondary" size="sm">{t('Left empty or unchanged, Telegram gets a ready-made card. Your own text is sent as you wrote it, with Markdown.')}</Text>
+          <TemplateEditor settings={settings} value={{ down: downTemplate, recovery: recoveryTemplate }} onChange={(kind, text) => (kind === 'down' ? setDown : setRecovery)(text)} />
         </Section>
       </form>
     </>

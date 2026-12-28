@@ -218,3 +218,19 @@ input[type="url"] { direction: ltr; text-align: left; }
 @keyframes mf-linked { 0%, 100% { opacity: 0; } 10%, 75% { opacity: .12; } }
 @keyframes mf-wave-leave { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes mf-wave { from { inset-inline-end: 100%; } }
+
+/* Alert template editor: variables, and the message as Telegram shows it. */
+.mf-var { color: #0f766e; background: rgb(20 184 166 / .12); border-radius: 3px; }
+.mf-var-bad { color: #b91c1c; background: rgb(239 68 68 / .14); border-radius: 3px; }
+[data-mode="dark"] .mf-var { color: #5eead4; }
+[data-mode="dark"] .mf-var-bad { color: #fca5a5; }
+.mf-tg { --tg-link: #2678b6; --tg-bubble: #fff; --tg-button: rgb(255 255 255 / .6); background: #cfdce6; color: #111; }
+[data-mode="dark"] .mf-tg { --tg-link: #6ab3f3; --tg-bubble: #182533; --tg-button: rgb(106 179 243 / .16); background: #0e1621; color: #f1f5f9; }
+.mf-tg code { color: var(--tg-link); unicode-bidi: isolate; }
+.mf-tg-card { display: grid; gap: 8px; }
+.mf-tg-card h3 { font-size: 17px; font-weight: 600; }
+.mf-tg-card blockquote { border-inline-start: 3px solid var(--tg-link); background: color-mix(in srgb, var(--tg-link) 10%, transparent); border-radius: 4px; padding: 4px 10px; font-size: 14px; }
+.mf-tg-card table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.mf-tg-card td { padding: 4px 8px; background: none; border: 0; text-align: start; }
+.mf-tg-card tr:nth-child(odd) { background: color-mix(in srgb, var(--tg-link) 8%, transparent); }
+.mf-tg-card footer { font-size: 13px; opacity: .65; }

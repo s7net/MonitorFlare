@@ -31,6 +31,17 @@ export function alertHtml(card: AlertCard): string {
     + (card.brand ? `<footer>${esc(card.brand)}</footer>` : '');
 }
 
+/** The buttons under an alert. */
+export function alertButtons(baseUrl?: string, serviceId?: string, serviceUrl?: string) {
+  const rows: { text: string; url: string }[][] = [];
+  const web = (url?: string) => /^https?:\/\//i.test(url ?? '');
+  const site = baseUrl?.replace(/\/$/, '');
+  if (web(site) && serviceId) rows.push([{ text: '📊 جزئیات سرویس', url: `${site}/monitoring/${serviceId}` }]);
+  const more = [...(web(serviceUrl) ? [{ text: '🌐 باز کردن', url: serviceUrl! }] : []), ...(web(site) ? [{ text: '📈 صفحه وضعیت', url: site! }] : [])];
+  if (more.length) rows.push(more);
+  return rows;
+}
+
 export class TelegramProvider {
   /**
    * With a card it goes out as a rich message; `message` is what is sent when Telegram does not accept that.
@@ -46,13 +57,7 @@ export class TelegramProvider {
     card?: AlertCard,
     replyTo?: number
   ): Promise<number | undefined> {
-    const rows: { text: string; url: string }[][] = [];
-    const web = (url?: string) => /^https?:\/\//i.test(url ?? '');
-    const site = baseUrl?.replace(/\/$/, '');
-    if (web(site) && serviceId) rows.push([{ text: '📊 جزئیات سرویس', url: `${site}/monitoring/${serviceId}` }]);
-    const more = [...(web(serviceUrl) ? [{ text: '🌐 باز کردن', url: serviceUrl! }] : []), ...(web(site) ? [{ text: '📈 صفحه وضعیت', url: site! }] : [])];
-    if (more.length) rows.push(more);
-
+    const rows = alertButtons(baseUrl, serviceId, serviceUrl);
     const text = { text: message, disable_web_page_preview: true };
     const attempts: [string, object][] = [
       ...(card ? [['sendRichMessage', { rich_message: { html: alertHtml(card), is_rtl: true, skip_entity_detection: true } }] as [string, object]] : []),

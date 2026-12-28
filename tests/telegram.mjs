@@ -1,7 +1,7 @@
 // Run with node tests/telegram.mjs
 import assert from 'node:assert/strict';
 import { TelegramProvider, alertHtml } from '../src/modules/notifications/providers/telegram.ts';
-import { ALERT_TEMPLATES, faDuration, isReadyMade, stillDown } from '../src/shared/alert-text.ts';
+import { ALERT_TEMPLATES, faDuration, isReadyMade, sampleAlert, stillDown, telegramMarkdown } from '../src/shared/alert-text.ts';
 
 const html = alertHtml({ title: '🔴 <b>&"x', error: 'a < b', url: 'https://e.com/?a=1&b=2', at: new Date(0) });
 assert.ok(html.includes('<h3>🔴 &lt;b&gt;&amp;&quot;x</h3>') && html.includes('a &lt; b') && html.includes('?a=1&amp;b=2') && html.includes('unix="0"'));
@@ -38,4 +38,15 @@ for (const answer of [[401], [429], [400, 'Bad Request: chat not found']]) {
   assert.equal(r.calls.length, 1);
   assert.ok(r.error);
 }
+// The panel's preview reads the Markdown as Telegram does.
+assert.deepEqual(telegramMarkdown('a *b* _c_ `d_e` [f](https://g) [h] \\*i'), [
+  { text: 'a ' }, { text: 'b', as: 'bold' }, { text: ' ' }, { text: 'c', as: 'italic' }, { text: ' ' }, { text: 'd_e', as: 'code' },
+  { text: ' ' }, { text: 'f', as: 'link', url: 'https://g' }, { text: ' h *i' }]);
+for (const open of ['a *b', 'a_b', '`x', '[x', '```x`']) assert.equal(telegramMarkdown(open), undefined);
+for (const lang of ['fa', 'en']) for (const kind of ['down', 'recovery']) {
+  const ready = sampleAlert(kind, ALERT_TEMPLATES[lang][kind], lang, 'Brand');
+  assert.ok(ready.card && telegramMarkdown(ready.text) && !ready.text.includes('{{'), lang + kind);
+}
+const own = sampleAlert('down', '{{ service_name }} {{nope}} {{toString}}', 'en', 'Brand');
+assert.deepEqual([own.card, own.text], [undefined, 'Test service {{nope}} {{toString}}']);
 console.log('Telegram checks passed');

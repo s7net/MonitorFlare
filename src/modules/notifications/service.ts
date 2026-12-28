@@ -5,6 +5,7 @@ import { composeAlert, sampleAlert } from '@/shared/alert-text';
 import { downSince } from '@/shared/outage';
 import { backupLimits, backupPart } from '../settings/backup';
 import type { BackupCursor } from '@/shared/backup';
+import { NO_ALERTS, alertsTo } from '@/shared/alert-targets';
 import { SlackProvider } from './providers/slack';
 import { DiscordProvider } from './providers/discord';
 import { CustomWebhookProvider } from './providers/webhook';
@@ -45,10 +46,9 @@ export class NotificationService {
       // The card and the message have it in their first line; the other destinations get it with the error.
       if (reminder) details = { ...details, error: `${reminder.plain} ${details.error ?? ''}`.trim() };
 
-      // The service's own destinations; when all of them were deleted it alerts everywhere again, never nowhere.
-      const all = await this.repository.getAllNotifications();
-      const chosen = all.filter((n) => this.settings?.alertTargets?.[service.id]?.includes(n.id));
-      const dbNotifications = (chosen.length ? chosen : all).filter((n) => n.enabled);
+      const choice = this.settings?.alertTargets?.[service.id];
+      if (choice?.includes(NO_ALERTS)) return;
+      const dbNotifications = alertsTo(await this.repository.getAllNotifications(), choice).filter((n) => n.enabled);
       let sentCount = 0;
       const outages = this.outageMessages(service.id);
       const answers = alertType === 'recovery' ? await outages.read() : new Map<string, number>();

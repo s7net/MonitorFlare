@@ -95,9 +95,10 @@ async function full() {
 }
 
 async function off() {
-  const w = await start({ dead: [500] }, { confirm_down: 'false' });
+  // One service alerts nobody by choice; one had chosen an integration that is gone, so it alerts all.
+  const w = await start({ dead: [500], quiet: [500], lost: [500] }, { confirm_down: 'false', alert_targets: '{"quiet":["none"],"lost":["gone"]}' });
   await w.cron();
-  assert.deepEqual([w.hits.dead.length, w.alerts('dead')], [1, 1]);
+  assert.deepEqual([w.hits.dead.length, w.alerts('dead'), w.alerts('quiet'), w.alerts('lost')], [1, 1, 0, 1]);
   await w.mf.dispose();
 }
 

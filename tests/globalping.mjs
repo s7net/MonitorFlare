@@ -97,6 +97,23 @@ async function panel() {
   assert.deepEqual(await targets(), { [id]: ['a'] }, 'a save without the choice keeps it');
   await call('/services/' + id, 'PUT', { ...data, alertTo: [] }, cookie);
   assert.deepEqual(await targets(), {});
+  // Integrations: added for all services or for none, and turned on everywhere later.
+  const other = (await call('/services', 'POST', { ...data, name: 'y' }, cookie)).service.id;
+  const add = async (everywhere) => (await call('/notifications', 'POST', { type: 'slack', config: { webhookUrl: 'https://hook.example/n' }, ...(everywhere !== undefined && { everywhere }) }, cookie)).notification.id;
+  const skipped = async () => Object.fromEntries((await call('/notifications', 'GET', undefined, cookie)).map((n) => [n.id, n.skippedBy]));
+  for (const n of await call('/notifications', 'GET', undefined, cookie)) await call('/notifications/' + n.id, 'DELETE', undefined, cookie);
+  const n1 = await add(false);
+  assert.deepEqual(await targets(), { [id]: ['none'], [other]: ['none'] });
+  await call('/services/' + other, 'PUT', { ...data, alertTo: [] }, cookie);
+  const n2 = await add(true);
+  assert.deepEqual([await targets(), await skipped()], [{ [id]: [n2] }, { [n1]: 1, [n2]: 0 }]);
+  const n3 = await add(false);
+  assert.deepEqual([await targets(), await skipped()], [{ [id]: [n2], [other]: [n1, n2] }, { [n1]: 1, [n2]: 0, [n3]: 2 }]);
+  await call('/notifications/' + n3, 'PATCH', { enabled: false }, cookie);
+  await call('/notifications/' + n3, 'PATCH', { enabled: true, everywhere: true }, cookie);
+  assert.deepEqual([await targets(), (await skipped())[n3]], [{ [id]: [n2, n3], [other]: [n1, n2, n3] }, 0]);
+  assert.equal((await call('/notifications', 'GET', undefined, cookie)).find((n) => n.id === n3).enabled, true);
+  await call('/services/' + other, 'DELETE', undefined, cookie);
   await call('/services/' + id, 'PUT', { ...data, alertTo: ['b'] }, cookie);
   await call('/services/' + id, 'DELETE', undefined, cookie);
   assert.deepEqual(await targets(), {});

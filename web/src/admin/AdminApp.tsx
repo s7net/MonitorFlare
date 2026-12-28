@@ -64,7 +64,7 @@ const ALL_SECTIONS: SectionDef[] = [
   { id: 'incidents', area: 'incidents', label: 'Announcements', icon: MegaphoneIcon, group: 'Monitoring', render: () => <IncidentsSection /> },
   { id: 'maintenance', area: 'maintenance', label: 'Maintenance', icon: WrenchIcon, group: 'Monitoring', render: () => <MaintenanceSection /> },
   { id: 'tester', area: 'services', label: t('Test a check'), icon: FlaskIcon, group: 'Monitoring', render: () => <TesterSection /> },
-  { id: 'notifications', area: 'notifications', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: () => <NotificationsSection /> },
+  { id: 'notifications', area: 'notifications', label: 'Notifications', icon: BellIcon, group: 'Alerts', render: (p) => <NotificationsSection reload={p.reload} /> },
   { id: 'templates', area: 'templates', label: t('Alert templates'), icon: TextAaIcon, group: 'Alerts', render: (p) => <TemplatesSection {...p} /> },
   { id: 'profile', label: 'Profile', icon: UserIcon, group: 'Management', render: (p) => <ProfileSection {...p} /> },
   { id: 'appearance', area: 'appearance', label: 'Settings', icon: GearSixIcon, group: 'Management', render: (p) => <AppearanceSection {...p} /> },

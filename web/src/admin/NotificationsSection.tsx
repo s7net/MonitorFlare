@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Button, Empty, Input, Loader, SensitiveInput, Switch, Text } from '@cloudflare/kumo';
+import { Button, Checkbox, Empty, Input, Loader, SensitiveInput, Switch, Text } from '@cloudflare/kumo';
 import { BellIcon, BrowserIcon, DiscordLogoIcon, PaperPlaneTiltIcon, PlusIcon, SlackLogoIcon, TelegramLogoIcon, WebhooksLogoIcon } from '@phosphor-icons/react';
 import { api, errorMessage } from '../api';
 import type { Notification } from '../types';
@@ -78,6 +78,7 @@ function NotificationForm({ notification, onClose, onSaved }: { notification: No
   const top = useRef<HTMLFormElement>(null);
   const [type, setType] = useState<Kind>(notification?.type ?? 'telegram');
   const [config, setConfig] = useState<Record<string, string>>(notification?.config ?? {});
+  const [everywhere, setEverywhere] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const card = CARDS.find((c) => c.type === type)!;
@@ -119,7 +120,7 @@ function NotificationForm({ notification, onClose, onSaved }: { notification: No
     try {
       await api(notification ? `/api/notifications/${notification.id}` : '/api/notifications', {
         method: notification ? 'PATCH' : 'POST',
-        json: { type, config: clean },
+        json: { type, config: clean, ...(!notification && { everywhere }) },
       });
       toast.success(notification ? t('Integration updated') : t('Integration added'));
       onSaved();
@@ -173,6 +174,12 @@ function NotificationForm({ notification, onClose, onSaved }: { notification: No
               </div>
             </FormRow>
           )}
+          {!notification && (
+            <FormRow title={t('Services')} hint={t('Can be changed later in each service.')}>
+              <Checkbox label={t('Turn on for all services')} checked={everywhere} onCheckedChange={(v) => setEverywhere(Boolean(v))} />
+              {!everywhere && <p className="text-sm text-kumo-subtle">{t('It gets no alerts until you select it in a service.')}</p>}
+            </FormRow>
+          )}
         </div>
         <Sample type={type} />
       </div>
@@ -183,7 +190,7 @@ function NotificationForm({ notification, onClose, onSaved }: { notification: No
   );
 }
 
-export function NotificationsSection() {
+export function NotificationsSection({ reload }: { reload: () => Promise<void> }) {
   const toast = useToast();
   const [items, setItems] = useState<Notification[] | null>(null);
   const [editing, setEditing] = useState<Notification | null>(null);
@@ -215,6 +222,21 @@ export function NotificationsSection() {
     } catch (err) {
       toast.error(t('Update failed'), errorMessage(err));
       load();
+    }
+  };
+
+  const [spreading, setSpreading] = useState<string | null>(null);
+  const spread = async (n: Notification) => {
+    setSpreading(n.id);
+    try {
+      await api(`/api/notifications/${n.id}`, { method: 'PATCH', json: { enabled: true, everywhere: true } });
+      toast.success(t('On for all services'));
+      // The service form reads the choices from the settings.
+      await Promise.all([load(), reload()]);
+    } catch (err) {
+      toast.error(t('Update failed'), errorMessage(err));
+    } finally {
+      setSpreading(null);
     }
   };
 
@@ -275,7 +297,7 @@ export function NotificationsSection() {
     }
   };
 
-  if (open) return <NotificationForm notification={editing} onClose={() => setOpen(false)} onSaved={load} />;
+  if (open) return <NotificationForm notification={editing} onClose={() => setOpen(false)} onSaved={() => { load(); void reload(); }} />;
 
   const live = items?.filter((n) => n.enabled).length ?? 0;
 
@@ -329,11 +351,13 @@ export function NotificationsSection() {
                   <div className="grid min-w-0 flex-1 gap-0.5">
                     <p className="font-medium">{KINDS[n.type] ?? n.type}</p>
                     <p className="truncate text-[13px] text-kumo-subtle"><bdi dir="ltr">{summary(n)}</bdi></p>
+                    <p className="text-[13px] text-kumo-subtle">{!n.skippedBy ? t('On for all services') : isFa ? `${num(n.skippedBy)} سرویس به اینجا هشدار نمی‌دهد` : `${n.skippedBy} ${n.skippedBy === 1 ? 'service does' : 'services do'} not alert here`}</p>
                   </div>
                   <Switch size="sm" aria-label={`${t('Enabled')}: ${KINDS[n.type]}`} checked={n.enabled} onCheckedChange={(v) => toggle(n, Boolean(v))} />
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" icon={<PaperPlaneTiltIcon />} loading={testing === n.id} onClick={() => test(n)}>{t('Send test')}</Button>
+                  {!!n.skippedBy && <Button size="sm" loading={spreading === n.id} onClick={() => spread(n)}>{t('Turn on for all services')}</Button>}
                   {n.type !== 'webpush' && <Button size="sm" variant="ghost" onClick={() => openForm(n)}>{t('Edit')}</Button>}
                   <span className="ms-auto">
                     <ConfirmButton title={t('Delete integration?')} description={t('Alerts stop going to this destination.')} confirmLabel={t('Delete integration')} onConfirm={() => remove(n)}>{t('Delete')}</ConfirmButton>

@@ -85,6 +85,8 @@ export interface Notification {
   type: 'telegram' | 'slack' | 'discord' | 'webhook' | 'webpush';
   enabled: boolean;
   config: Record<string, string>;
+  /** How many services do not alert it. */
+  skippedBy?: number;
   createdAt: string;
 }
 

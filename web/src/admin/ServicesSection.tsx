@@ -14,6 +14,7 @@ import {
 } from '@cloudflare/kumo';
 import { ArrowLeftIcon, BroomIcon, CopyIcon, DotsSixVerticalIcon, EraserIcon, GlobeHemisphereEastIcon, GlobeIcon, HardDrivesIcon, HeartbeatIcon, PlugsConnectedIcon, TreeStructureIcon, DownloadSimpleIcon, FlaskIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon, PulseIcon, TrashIcon } from "@phosphor-icons/react";
 import { groupTree } from '../../../src/shared/groups';
+import { NO_ALERTS, alertsTo } from '../../../src/shared/alert-targets';
 import { CHECK_BUDGET, checkCost, planRounds } from '../../../src/shared/budget';
 import { api, errorMessage, canEdit } from '../api';
 import type { CheckType, Notification, Service, Settings, SslStatus } from '../types';
@@ -143,11 +144,12 @@ function ServiceForm({
   const [rules, setRules] = useState(Boolean(service ?? source));
   // Integrations are the admins' part of the panel; others do not see this choice and cannot change it.
   const [integrations, setIntegrations] = useState<Notification[]>([]);
-  const [alertTo, setAlertTo] = useState<string[]>(settings.alertTargets?.[(service ?? source)?.id ?? ''] ?? []);
+  const [alertTo, setAlertTo] = useState(settings.alertTargets?.[(service ?? source)?.id ?? '']);
   useEffect(() => {
     if (canEdit('notifications')) api<Notification[]>('/api/notifications').then(setIntegrations).catch(() => {});
   }, []);
-  const chosen = alertTo.filter((id) => integrations.some((n) => n.id === id));
+  const chosen = alertsTo(integrations, alertTo).map((n) => n.id);
+  const choose = (ids: string[]) => setAlertTo(ids.length ? ids : [NO_ALERTS]);
   const top = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => { top.current?.closest('.overflow-y-auto')?.scrollTo(0, 0); }, []);
 
@@ -190,7 +192,7 @@ function ServiceForm({
     showUrl: form.showUrl && !isNode,
     sslCheck: !isTcp && !isHeartbeat && !isNode && form.sslCheck,
     // Only once the list has loaded, so a failed load never clears the choice.
-    ...(integrations.length > 0 && { alertTo: chosen }),
+    ...(integrations.length > 0 && { alertTo: chosen.length === integrations.length ? [] : chosen.length ? chosen : [NO_ALERTS] }),
   });
 
   const submit = async (e: FormEvent) => {
@@ -381,14 +383,21 @@ function ServiceForm({
           )}
 
           {integrations.length > 0 && (
-            <FormRow title={t('Who gets the alerts')} hint={t('With none selected, alerts go to all of them.')}>
+            <FormRow title={t('Who gets the alerts')} hint={t('While all are selected, ones added later get the alerts too.')}>
+              {integrations.length > 1 && (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" disabled={chosen.length === integrations.length} onClick={() => choose(integrations.map((n) => n.id))}>{t('Select all')}</Button>
+                  <Button type="button" size="sm" disabled={!chosen.length} onClick={() => choose([])}>{t('Deselect all')}</Button>
+                </div>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 {integrations.map((n) => (
                   <Checkbox key={n.id} checked={chosen.includes(n.id)}
-                    onCheckedChange={(v) => setAlertTo(v ? [...chosen, n.id] : chosen.filter((id) => id !== n.id))}
+                    onCheckedChange={(v) => choose(v ? [...chosen, n.id] : chosen.filter((id) => id !== n.id))}
                     label={<span className="break-words">{KINDS[n.type]} <bdi className="text-kumo-subtle">{destination(n)}</bdi>{!n.enabled && <span className="text-kumo-subtle"> ({t('Off')})</span>}</span>} />
                 ))}
               </div>
+              {!chosen.length && <p role="status" className="text-sm text-kumo-danger">{t('Nobody is told when this service goes down.')}</p>}
             </FormRow>
           )}
 

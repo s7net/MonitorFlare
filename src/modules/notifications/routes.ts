@@ -11,6 +11,7 @@ import { AuthService } from '../auth/service';
 import { levelOf } from '@/shared/access';
 import type { Notification, Service, Env } from '@/shared/types';
 import { WebPushProvider, brandOf, iconOf, isPushEndpoint, vapidKeys, vapidSubject } from './providers/webpush';
+import { NO_ALERTS, alertsTo } from '@/shared/alert-targets';
 import { ensureStorage } from '@/shared/database/storage';
 
 /** The bot token stays on the server; the panel gets its last four characters. */
@@ -78,6 +79,23 @@ async function sendTest(notification: Pick<Notification, 'id' | 'type' | 'config
   }
 }
 
+/** Adds an integration to every service's choice, or takes it out of all of them, those that alert everywhere included. */
+async function setEverywhere(env: Env, repository: NotificationRepository, id: string, on: boolean) {
+  const all = await repository.getAllNotifications();
+  const settingsRepo = new SettingsRepository(createDatabase(env.DB));
+  const alertTargets = { ...(await settingsRepo.readSettings()).alertTargets };
+  const { results } = await env.DB.prepare('SELECT id FROM services').all<{ id: string }>();
+  let changed = false;
+  for (const service of results) {
+    const now = alertsTo(all, alertTargets[service.id]).map((n) => n.id);
+    if (now.includes(id) === on) continue;
+    const next = on ? [...now, id] : now.filter((x) => x !== id);
+    alertTargets[service.id] = next.length ? next : [NO_ALERTS];
+    changed = true;
+  }
+  if (changed) await settingsRepo.updateSettings({ alertTargets });
+}
+
 export const notificationRoutes = new Elysia({ prefix: '/api' })
   .derive(({ store }) => {
     const env = store as unknown as Env;
@@ -110,13 +128,14 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
     return { success: true, notification };
   })
 
-  .post('/notifications', async ({ body, notificationRepository }) => {
+  .post('/notifications', async ({ body, store, notificationRepository }) => {
     try {
       const data = body as any;
       const notification = await notificationRepository.createNotification(
         data.type,
         data.config
       );
+      if (typeof data.everywhere === 'boolean') await setEverywhere(store as unknown as Env, notificationRepository, notification.id, data.everywhere);
       return { success: true, notification: withoutToken(notification) };
     } catch (error) {
       console.error('[Notifications] Create error:', error);
@@ -132,7 +151,15 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
       const list = await notificationRepository.getAllNotifications();
       const mayChange = levelOf(await new AuthService(store as unknown as Env).session(headers.cookie), 'notifications') === 2;
       // Webhook addresses and push keys let their holder send messages, so someone who only looks does not get them.
-      return list.map(mayChange ? withoutToken : (n) => ({ ...n, config: { chatId: n.config?.chatId, label: n.config?.label } }));
+      const { DB } = store as unknown as Env;
+      const { alertTargets } = await new SettingsRepository(createDatabase(DB)).readSettings();
+      const { results } = await DB.prepare('SELECT id FROM services').all<{ id: string }>();
+      const reached = results.map((s) => new Set(alertsTo(list, alertTargets?.[s.id]).map((n) => n.id)));
+      return list.map((n) => ({
+        ...(mayChange ? withoutToken(n) : { ...n, config: { chatId: n.config?.chatId, label: n.config?.label } }),
+        // How many services do not alert this one.
+        skippedBy: reached.filter((ids) => !ids.has(n.id)).length,
+      }));
     } catch (error) {
       console.error('[Notifications] Get all error:', error);
       return ResponseHelper.error(
@@ -142,9 +169,9 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
     }
   })
 
-  .patch('/notifications/:id', async ({ params, body, notificationRepository }) => {
+  .patch('/notifications/:id', async ({ params, body, store, notificationRepository }) => {
     try {
-      const data = body as { enabled?: boolean; config?: Record<string, any> };
+      const { everywhere, ...data } = body as { enabled?: boolean; config?: Record<string, any>; everywhere?: boolean };
       const saved = data.config && await notificationRepository.getNotificationById(params.id);
       if (data.config && saved?.type === 'telegram') {
         const { botToken, backupChatId } = saved.config as Record<string, any>;
@@ -154,6 +181,7 @@ export const notificationRoutes = new Elysia({ prefix: '/api' })
         data.config.backupChatId ??= backupChatId;
       }
       await notificationRepository.updateNotification(params.id, data);
+      if (everywhere === true) await setEverywhere(store as unknown as Env, notificationRepository, params.id, true);
       return { success: true };
     } catch (error) {
       console.error('[Notifications] Update error:', error);

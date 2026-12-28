@@ -7,7 +7,8 @@ import type { SettingsProps } from './AdminApp';
 import { LogoPicker } from './LogoPicker';
 import { PanelPathSection } from './SecuritySection';
 import { FormRow, PageHeader, Section } from './ui';
-import { t, tItems, isFa } from '../i18n';
+import { t, tItems, isFa, lang } from '../i18n';
+import { ALERT_TEMPLATES, isReadyMade } from '../../../src/shared/alert-text';
 import { num } from '../format';
 import { PulseIcon } from '@phosphor-icons/react';
 
@@ -201,8 +202,10 @@ export function AppearanceSection({ settings, save }: SettingsProps) {
 const PLACEHOLDERS = ['service_name', 'service_url', 'time', 'status_code', 'response_time', 'check_type', 'region', 'error'];
 
 export function TemplatesSection({ settings, save }: SettingsProps) {
-  const [downTemplate, setDown] = useState(settings.downTemplate || '');
-  const [recoveryTemplate, setRecovery] = useState(settings.recoveryTemplate || '');
+  // A ready-made text shows in the panel's own language, whichever one was saved.
+  const ready = ALERT_TEMPLATES[lang];
+  const [downTemplate, setDown] = useState(!settings.downTemplate || isReadyMade(settings.downTemplate) ? ready.down : settings.downTemplate);
+  const [recoveryTemplate, setRecovery] = useState(!settings.recoveryTemplate || isReadyMade(settings.recoveryTemplate) ? ready.recovery : settings.recoveryTemplate);
   const [confirmDown, setConfirm] = useState(settings.confirmDown !== false);
   const [reminderMinutes, setReminder] = useState(String(settings.reminderMinutes || 0));
   const [busy, setBusy] = useState(false);
@@ -210,7 +213,7 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    await save({ downTemplate, recoveryTemplate, confirmDown, reminderMinutes: Number(reminderMinutes) }, t('Alert settings saved'));
+    await save({ downTemplate, recoveryTemplate, alertLang: lang, confirmDown, reminderMinutes: Number(reminderMinutes) }, t('Alert settings saved'));
     setBusy(false);
   };
 
@@ -248,7 +251,11 @@ export function TemplatesSection({ settings, save }: SettingsProps) {
               ))}
             </>
           }
-          footer={<Button type="submit" variant="primary" loading={busy}>{t('Save alert settings')}</Button>}
+          footer={<>
+            <Button type="submit" variant="primary" loading={busy}>{t('Save alert settings')}</Button>
+            <Button type="button" variant="secondary" disabled={downTemplate === ready.down && recoveryTemplate === ready.recovery}
+              onClick={() => { setDown(ready.down); setRecovery(ready.recovery); }}>{t('Use the default messages')}</Button>
+          </>}
         >
           <InputArea label={t('Service down')} required={false} dir="auto" placeholder={t('Empty: the ready-made text is sent.')} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={downTemplate} onChange={(e) => setDown(e.target.value)} />
           <InputArea label={t('Service recovered')} required={false} dir="auto" placeholder={t('Empty: the ready-made text is sent.')} autoResize minRows={8} maxRows={20} className="font-mono text-[13px]" value={recoveryTemplate} onChange={(e) => setRecovery(e.target.value)} />

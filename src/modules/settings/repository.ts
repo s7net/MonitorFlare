@@ -1,3 +1,4 @@
+import { ALERT_TEMPLATES } from '@/shared/alert-text';
 import { notLike, and } from 'drizzle-orm';
 import type { Database } from '@/shared/database';
 import { settings } from '@/shared/database/schema';
@@ -31,21 +32,9 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   brandName: 'MonitorFlare',
   brandLogoUrl: '',
   brandColor: '#6366f1',
-  downTemplate: `⚠️ *SERVICE DOWN ALERT*
-
-🏷️ *Service:* \`{{service_name}}\`
-🌐 *Endpoint:* \`{{service_url}}\`
-📊 *Details:* Status: \`{{status_code}}\` | Latency: \`{{response_time}}ms\` | Check: \`{{check_type}}\` \`{{region}}\`
-❌ *Error:* \`{{error}}\`
-🕐 *Time:* \`{{time}}\``,
-
-  recoveryTemplate: `✅ *SERVICE RECOVERY ALERT*
-
-🏷️ *Service:* \`{{service_name}}\`
-🌐 *Endpoint:* \`{{service_url}}\`
-📊 *Details:* Status: \`{{status_code}}\` | Latency: \`{{response_time}}ms\`
-🕐 *Time:* \`{{time}}\``,
-
+  downTemplate: ALERT_TEMPLATES.fa.down,
+  recoveryTemplate: ALERT_TEMPLATES.fa.recovery,
+  alertLang: 'fa',
   checkInterval: 1,
   confirmDown: true,
   workersPlan: 'free',
@@ -91,6 +80,7 @@ export class SettingsRepository {
       recoveryTemplate: map.get('recovery_template') || DEFAULT_SETTINGS.recoveryTemplate,
       checkInterval: parseInt(map.get('check_interval') || '1', 10) || 1,
       confirmDown: map.get('confirm_down') !== 'false',
+      alertLang: map.get('alert_lang') === 'en' ? 'en' : 'fa',
       showLogin: map.get('show_login') === 'true',
       workersPlan: map.get('workers_plan') === 'paid' ? 'paid' : 'free',
       autoBackupTelegram: map.get('auto_backup_telegram') === 'true' || map.get('auto_backup_telegram') === '1',
@@ -157,6 +147,7 @@ export class SettingsRepository {
       autoUpdateGithub: 'auto_update_github',
       reminderMinutes: 'reminder_minutes',
       confirmDown: 'confirm_down',
+      alertLang: 'alert_lang',
       showLogin: 'show_login',
       globalpingToken: 'globalping_token',
       alertTargets: 'alert_targets',

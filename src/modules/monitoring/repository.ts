@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne, or } from 'drizzle-orm';
+import { and, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Database } from '@/shared/database';
 import { services } from '@/shared/database/schema';
 import type { CreateServiceDTO, Service } from '@/shared/types';
@@ -211,5 +211,6 @@ export class MonitoringRepository {
 
   async deleteService(id: string): Promise<void> {
     await this.db.delete(services).where(eq(services.id, id));
+    await this.db.run(sql`DELETE FROM alert_messages WHERE service_id = ${id}`);
   }
 }

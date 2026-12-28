@@ -113,9 +113,10 @@ export class HealthChecker {
         await this.notificationService.sendAlert(
           'down',
           service,
-          { responseTime, statusCode, error: `Still down for ${formatDuration(minutesDown)}. ${errorMsg || ''}`.trim(), region },
-          `🔁 *STILL DOWN* for ${formatDuration(minutesDown)}\n\n${this.settings.downTemplate}`,
-          baseUrl
+          { responseTime, statusCode, error: errorMsg, region },
+          this.settings.downTemplate,
+          baseUrl,
+          minutesDown
         );
       }
     } else if (isHealthy && previousStatus === 'unhealthy') {
@@ -280,11 +281,4 @@ export class HealthChecker {
     }
     return { healthy: isHealthy, responseTime, statusCode, error: errorMsg, region };
   }
-}
-
-function formatDuration(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m ? `${h} h ${m} min` : `${h} h`;
 }

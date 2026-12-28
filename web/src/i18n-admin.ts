@@ -676,4 +676,5 @@ export const FA_ADMIN: Record<string, string> = {
   'Could not copy': 'کپی نشد',
   'Sign-in button on the status page': 'دکمه‌ی ورود در صفحه‌ی وضعیت',
   'Every visitor can then find this address. Whoever is signed in always sees a button to the dashboard, even when this is off.': 'با روشن کردنش، هر بازدیدکننده‌ای آدرس پنل را می‌بیند. کسی که وارد شده باشد همیشه دکمه‌ی داشبورد را دارد، حتی وقتی این خاموش است.',
+  'Use the default messages': 'گذاشتن پیام‌های پیش‌فرض',
 };

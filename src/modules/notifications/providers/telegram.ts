@@ -13,12 +13,6 @@ export interface AlertCard {
 
 const esc = (v: unknown) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-export function faDuration(minutes: number): string {
-  const fa = (n: number) => n.toLocaleString('fa-IR');
-  const parts = [[Math.floor(minutes / 1440), 'روز'], [Math.floor(minutes / 60) % 24, 'ساعت'], [minutes % 60, 'دقیقه']] as const;
-  return parts.filter(([n]) => n > 0).map(([n, unit]) => `${fa(n)} ${unit}`).join(' و ') || 'کمتر از یک دقیقه';
-}
-
 /** A Telegram rich message (Bot API sendRichMessage), in its HTML style. */
 export function alertHtml(card: AlertCard): string {
   const at = card.at ?? new Date();
@@ -38,7 +32,10 @@ export function alertHtml(card: AlertCard): string {
 }
 
 export class TelegramProvider {
-  /** With a card it goes out as a rich message; `message` is what is sent when Telegram does not accept that. */
+  /**
+   * With a card it goes out as a rich message; `message` is what is sent when Telegram does not accept that.
+   * Returns the id of the sent message. `replyTo` is the message this one answers.
+   */
   static async sendMessage(
     botToken: string,
     chatId: string,
@@ -46,8 +43,9 @@ export class TelegramProvider {
     baseUrl?: string,
     serviceId?: string,
     serviceUrl?: string,
-    card?: AlertCard
-  ): Promise<void> {
+    card?: AlertCard,
+    replyTo?: number
+  ): Promise<number | undefined> {
     const rows: { text: string; url: string }[][] = [];
     const web = (url?: string) => /^https?:\/\//i.test(url ?? '');
     const site = baseUrl?.replace(/\/$/, '');
@@ -67,9 +65,9 @@ export class TelegramProvider {
       const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, ...content, ...(rows.length && { reply_markup: { inline_keyboard: rows } }) }),
+        body: JSON.stringify({ chat_id: chatId, ...content, ...(replyTo && { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } }), ...(rows.length && { reply_markup: { inline_keyboard: rows } }) }),
       });
-      if (response.ok) return;
+      if (response.ok) return (await response.json().catch(() => undefined) as { result?: { message_id?: number } } | undefined)?.result?.message_id;
       failure = `${response.status} - ${await response.text()}`;
       // Only a refused format is worth another try, not a wrong token or chat.
       if (![400, 404].includes(response.status) || /chat not found/i.test(failure)) break;

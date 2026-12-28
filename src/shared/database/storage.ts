@@ -52,9 +52,15 @@ const NODE_WATCH = `CREATE TABLE IF NOT EXISTS node_watch (
 const NODE_VOTES = `CREATE TABLE IF NOT EXISTS node_votes (
   node_id TEXT PRIMARY KEY, at INTEGER NOT NULL, votes TEXT NOT NULL) WITHOUT ROWID`;
 
+// The Telegram message that told about an outage still going on, so the recovery can answer it. Deleted with the recovery.
+const ALERT_MESSAGES = `CREATE TABLE IF NOT EXISTS alert_messages (
+  service_id TEXT NOT NULL, chat_id TEXT NOT NULL, message_id INTEGER NOT NULL,
+  PRIMARY KEY (service_id, chat_id)) WITHOUT ROWID`;
+
 const TABLES = {
   check_slots: SLOTS, check_failures: FAILURES, incident_updates: UPDATES, incident_services: AFFECTED, push_subscribers: PUSH,
   nodes: NODES, node_hours: NODE_HOURS, node_long: NODE_LONG, node_watch: NODE_WATCH, node_votes: NODE_VOTES,
+  alert_messages: ALERT_MESSAGES,
 };
 
 // One-time move of the old per-check table; DROP avoids paying a written row per deleted check.

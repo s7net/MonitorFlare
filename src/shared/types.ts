@@ -157,6 +157,8 @@ export interface SystemSettings {
   reminderMinutes?: number;
   /** Alert only when two more checks, 20 seconds apart, fail as well. */
   confirmDown?: boolean;
+  /** Language of what is added to the alert text; the panel saves its own. */
+  alertLang?: 'fa' | 'en';
   /** A sign-in button on the public pages; it tells every visitor where the panel is. */
   showLogin?: boolean;
   globalpingToken?: string;

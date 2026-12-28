@@ -61,7 +61,7 @@ const RULES: [methods: string, path: RegExp, need: Need][] = [
 // JavaScript, which run for every visitor, the owner too.
 const FIELDS: Record<string, Area> = {
   serviceAppearance: 'services', checkInterval: 'services', workersPlan: 'services',
-  downTemplate: 'templates', recoveryTemplate: 'templates', confirmDown: 'templates', reminderMinutes: 'templates',
+  downTemplate: 'templates', recoveryTemplate: 'templates', confirmDown: 'templates', alertLang: 'templates', reminderMinutes: 'templates',
   baseUrl: 'appearance', brandName: 'appearance', brandNameFa: 'appearance', brandLogoUrl: 'appearance',
   brandColor: 'appearance', faviconUrl: 'appearance', globalpingToken: 'appearance',
 };

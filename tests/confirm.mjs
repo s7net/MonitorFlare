@@ -8,13 +8,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A Worker with `services` ({ id: answers }); answers are the statuses of its checks, the last one repeating. */
 async function start(services, settings = {}, fields = {}) {
-  const hits = {}, alerts = [];
+  const hits = {}, alerts = [], telegram = [];
   const mf = new Miniflare({
     modules: [{ type: 'ESModule', path: 'index.js', contents: script }], compatibilityDate: '2024-09-23', compatibilityFlags: ['nodejs_compat_v2'],
     d1Databases: ['DB'], bindings: { ADMIN_PASSWORD: 'local-test-only' },
     async outboundService(request) {
       const { hostname } = new URL(request.url);
       if (hostname === 'hook.example') { const b = await request.text(); alerts.push(b); return new Response('ok'); }
+      if (hostname === 'api.telegram.org') {
+        telegram.push(await request.json());
+        return Response.json({ ok: true, result: { message_id: 40 + telegram.length } });
+      }
       const id = hostname.split('.')[0];
       hits[id] = [...(hits[id] ?? []), Date.now()];
       return new Response('', { status: services[id][Math.min(hits[id].length, services[id].length) - 1] });
@@ -32,7 +36,7 @@ async function start(services, settings = {}, fields = {}) {
   ]);
   const worker = await mf.getWorker();
   return {
-    hits, db, mf,
+    hits, db, mf, telegram,
     cron: () => worker.scheduled({ cron: '* * * * *' }),
     alerts: (id) => alerts.filter((a) => a.includes(`name-${id}.`)).length,
     row: (id) => db.prepare('SELECT last_status AS status, consecutive_fails AS fails FROM services WHERE id = ?').bind(id).first(),
@@ -97,6 +101,29 @@ async function off() {
   await w.mf.dispose();
 }
 
-await Promise.all([confirmations(), overlap(), full(), off()]);
+// The recovery answers the message that told about the outage, and its id is not kept after that.
+async function replies() {
+  const custom = 'My own text {{service_name}}';
+  const w = await start({ flap: [500, 500, 200, 500, 200] }, { confirm_down: 'false', reminder_minutes: '15', down_template: custom });
+  await w.db.prepare(`INSERT INTO notifications(id,type,config,enabled,created_at) VALUES ('t','telegram','{"botToken":"1:x","chatId":"-100"}',1,unixepoch())`).run();
+  const kept = async () => (await w.db.prepare('SELECT chat_id, message_id FROM alert_messages').all()).results;
+  const down = (minutes) => w.db.prepare('UPDATE services SET last_checked_at = unixepoch() - ?').bind(minutes * 60).run();
+  await w.cron();
+  assert.deepEqual(await kept(), [{ chat_id: '-100', message_id: 41 }]);
+  await down(15);
+  await w.cron();
+  assert.equal(w.telegram.length, 2);
+  assert.equal(w.telegram[1].text, '🔁 *هنوز قطع است* (۱۵ دقیقه)\n\nMy own text name-flap.');
+  assert.deepEqual(await kept(), [{ chat_id: '-100', message_id: 41 }]);
+  await w.cron();
+  assert.deepEqual(w.telegram.map((m) => m.reply_parameters?.message_id), [undefined, undefined, 41]);
+  assert.deepEqual(await kept(), []);
+  await w.cron();
+  await w.cron();
+  assert.equal(w.telegram[4].reply_parameters.message_id, 44);
+  await w.mf.dispose();
+}
+
+await Promise.all([confirmations(), overlap(), full(), off(), replies()]);
 console.log('Confirmation checks passed');
 process.exit(0);

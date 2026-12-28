@@ -124,6 +124,7 @@ export interface Settings extends PublicSettings {
   corsProxyUrl?: string;
   reminderMinutes?: number;
   confirmDown?: boolean;
+  alertLang?: 'fa' | 'en';
   showLogin?: boolean;
   /** Hours an unused sign-in lasts. */
   sessionHours?: number;

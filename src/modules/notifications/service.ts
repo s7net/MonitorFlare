@@ -1,7 +1,7 @@
 import type { NotificationRepository } from './repository';
 import type { Service, Env, SlackConfig, SystemSettings } from '@/shared/types';
-import { TelegramProvider, faDuration, type AlertCard } from './providers/telegram';
-import { DEFAULT_SETTINGS } from '../settings/repository';
+import { TelegramProvider, type AlertCard } from './providers/telegram';
+import { faDuration, isReadyMade, stillDown } from '@/shared/alert-text';
 import { downSince } from '@/shared/outage';
 import { SlackProvider } from './providers/slack';
 import { DiscordProvider } from './providers/discord';
@@ -48,20 +48,24 @@ export class NotificationService {
     service: Service,
     details: { responseTime: number; statusCode?: number; error?: string; region?: string },
     template: string,
-    baseUrl: string
+    baseUrl: string,
+    /** Set on a reminder: how long the service has been down. */
+    minutesDown?: number
   ): Promise<void> {
     try {
-      const timeStr = new Date().toLocaleString('en-US', {
+      const en = this.settings?.alertLang === 'en';
+      const reminder = minutesDown === undefined ? undefined : stillDown(en ? 'en' : 'fa', minutesDown);
+      const timeStr = new Date().toLocaleString(en ? 'en-US' : 'fa-IR', {
         timeZone: 'Asia/Tehran',
         dateStyle: 'medium',
         timeStyle: 'medium',
       });
 
-      const messageText = this.compileTemplate(template, {
+      const messageText = (reminder ? `${reminder.title}\n\n` : '') + this.compileTemplate(template, {
         service_name: service.name,
-        service_url: service.showUrl ? service.url : 'Hidden',
+        service_url: service.showUrl ? service.url : en ? 'Hidden' : 'پنهان',
         time: timeStr,
-        status_code: details.statusCode || (alertType === 'down' ? 'Failed' : 200),
+        status_code: details.statusCode || (alertType === 'down' ? (en ? 'Failed' : 'بدون پاسخ') : 200),
         error: details.error || 'N/A',
         response_time: details.responseTime,
         check_type: service.checkType.toUpperCase(),
@@ -69,7 +73,7 @@ export class NotificationService {
       });
 
       // Someone's own template is sent as they wrote it; the built-in ones become a Telegram card.
-      const builtIn = [DEFAULT_SETTINGS.downTemplate, DEFAULT_SETTINGS.recoveryTemplate, SSL_TEMPLATE].some((d) => template.trim().endsWith(d.trim()));
+      const builtIn = template === SSL_TEMPLATE || isReadyMade(template);
       const wasDown = service.lastStatus === 'unhealthy' ? Math.max(0, Math.floor((Date.now() - downSince(service)) / 60_000)) : 0;
       const ssl = template === SSL_TEMPLATE;
       const card: AlertCard | undefined = builtIn ? {
@@ -84,26 +88,28 @@ export class NotificationService {
         region: details.region,
         brand: brandOf(this.settings),
       } : undefined;
+      // The card and the message have it in their first line; the other destinations get it with the error.
+      if (reminder) details = { ...details, error: `${reminder.plain} ${details.error ?? ''}`.trim() };
 
       // The service's own destinations; when all of them were deleted it alerts everywhere again, never nowhere.
       const all = await this.repository.getAllNotifications();
       const chosen = all.filter((n) => this.settings?.alertTargets?.[service.id]?.includes(n.id));
       const dbNotifications = (chosen.length ? chosen : all).filter((n) => n.enabled);
       let sentCount = 0;
+      const outages = this.outageMessages(service.id);
+      const answers = alertType === 'recovery' ? await outages.read() : new Map<string, number>();
+      const telegram = async (botToken: string, chatId: string) => {
+        const id = await TelegramProvider.sendMessage(botToken, chatId, messageText, baseUrl, service.id,
+          service.showUrl ? service.url : undefined, card, answers.get(String(chatId)));
+        // A reminder is only kept when the first message is not known.
+        if (id && alertType === 'down' && !ssl) await outages.save(chatId, id, !reminder);
+      };
 
       // Send to registered integrations in database
       for (const notif of dbNotifications) {
         try {
           if (notif.type === 'telegram' && notif.config?.botToken && notif.config?.chatId) {
-            await TelegramProvider.sendMessage(
-              notif.config.botToken,
-              notif.config.chatId,
-              messageText,
-              baseUrl,
-              service.id,
-              service.showUrl ? service.url : undefined,
-              card
-            );
+            await telegram(notif.config.botToken, notif.config.chatId);
             sentCount++;
           } else if (notif.type === 'slack' && notif.config?.webhookUrl) {
             await SlackProvider.send(
@@ -155,23 +161,29 @@ export class NotificationService {
 
       if (botToken && chatId && sentCount === 0) {
         try {
-          await TelegramProvider.sendMessage(
-            botToken,
-            chatId,
-            messageText,
-            baseUrl,
-            service.id,
-            service.showUrl ? service.url : undefined,
-            card
-          );
+          await telegram(botToken, chatId);
           console.log('[NOTIFICATION] Sent alert via environment TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID');
         } catch (err) {
           console.error('[NOTIFICATION] Failed to send alert via env telegram secrets:', err);
         }
       }
+      if (answers.size) await outages.forget();
     } catch (error) {
       console.error('[NOTIFICATION] Error in sendAlert:', error);
     }
+  }
+
+  /** The Telegram messages about a service's outage. An alert goes out even when the database does not answer. */
+  private outageMessages(serviceId: string) {
+    const db = this.env?.DB;
+    const failed = (err: unknown) => { console.error('[NOTIFICATION] Outage message id:', err); };
+    return {
+      read: async () => new Map((await db?.prepare('SELECT chat_id, message_id FROM alert_messages WHERE service_id = ?').bind(serviceId)
+        .all<{ chat_id: string; message_id: number }>().catch(failed))?.results.map((r) => [r.chat_id, r.message_id])),
+      save: (chatId: string, messageId: number, replace: boolean) => db?.prepare(`INSERT OR ${replace ? 'REPLACE' : 'IGNORE'} INTO alert_messages VALUES (?, ?, ?)`)
+        .bind(serviceId, String(chatId), messageId).run().catch(failed),
+      forget: () => db?.prepare('DELETE FROM alert_messages WHERE service_id = ?').bind(serviceId).run().catch(failed),
+    };
   }
 
   /** News about a server, to every enabled destination. */

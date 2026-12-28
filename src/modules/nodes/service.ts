@@ -1,7 +1,7 @@
 import { connect } from 'cloudflare:sockets';
 import { ValidationError } from '@/shared/errors';
 import { tcpTarget } from '@/shared/validation';
-import { faDuration } from '../notifications/providers/telegram';
+import { faDuration } from '@/shared/alert-text';
 import { COL, COLUMNS, FIRST_COLUMNS, METRICS, average, isPercent, type Metric, type NodeInfo, type Point } from '@/shared/node-metrics';
 import { AgentsService, parseVotes, type Votes } from './agents';
 import type { NotificationService } from '../notifications/service';

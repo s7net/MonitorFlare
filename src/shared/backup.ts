@@ -16,5 +16,16 @@ export const BACKUP_TABLES = {
 export type BackupTable = keyof typeof BACKUP_TABLES;
 
 export interface TableRows { columns: string[]; rows: unknown[][] }
-export interface BackupFile { version: string; exportedAt: string; history: boolean; tables: Partial<Record<BackupTable, TableRows>> }
+/** A large backup is several files with the same `exportedAt`; each can be restored by itself, and `last` is on the final one. */
+export interface BackupFile { version: string; exportedAt: string; history: boolean; part?: number; last?: boolean; tables: Partial<Record<BackupTable, TableRows>> }
+/** Where the next file of a backup goes on from. */
+export interface BackupCursor { at: string; part: number; table: BackupTable; after?: unknown[] }
 export const BACKUP_VERSION = '4.0.0';
+
+/** The shortest and longest time between two automatic backups, in minutes. */
+export const BACKUP_MINUTES = { min: 30, max: 90 * 1440 };
+/** The interval is stored in days; whole minutes within the limits, and a day when it is not a number. */
+export const cleanBackupDays = (days: unknown): number => {
+  const minutes = Math.round(Number(days) * 1440);
+  return days && !isNaN(minutes) ? Math.min(BACKUP_MINUTES.max, Math.max(BACKUP_MINUTES.min, minutes)) / 1440 : 1;
+};

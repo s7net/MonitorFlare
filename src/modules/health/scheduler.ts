@@ -12,7 +12,8 @@ import { listWindows } from '../maintenance';
 import { AgentsService } from '../nodes/agents';
 import { NodesService } from '../nodes/service';
 import { checkCertificates } from './ssl';
-import { claimPeriodic } from '@/shared/kv';
+import { claimPeriodic, getSetting, setSetting } from '@/shared/kv';
+import type { BackupCursor } from '@/shared/backup';
 import { CHECK_BUDGET, SSL_REQUESTS, checkCost, planRounds } from '@/shared/budget';
 
 const HOUR = 60 * 60 * 1000;
@@ -111,15 +112,32 @@ export class HealthScheduler {
     // Check auto-backup to Telegram if enabled
     if (settings.autoBackupTelegram) {
       try {
-        const lastBackup = settings.lastBackupAt ? new Date(settings.lastBackupAt).getTime() : 0;
-        const intervalMs = settings.autoBackupIntervalDays * 24 * 60 * 60 * 1000;
-        const now = Date.now();
+        const DB = this.env.DB;
+        const send = async (from: BackupCursor | null, history: boolean) => {
+          const next = await notificationService.sendBackupToTelegram('auto', from, history);
+          await setSetting(DB, 'backup_next', next ? JSON.stringify(next) : '');
+          if (history && !next) await setSetting(DB, 'backup_history_at', String(Date.parse(from?.at ?? new Date().toISOString())));
+        };
+        const pending = JSON.parse((await getSetting(DB, 'backup_next')) || 'null') as (BackupCursor & { tries?: number }) | null;
+        if (pending) {
+          // One file a run. Counted before it is sent, so one that ends the run is not tried forever.
+          const { tries = 0, ...from } = pending;
+          await setSetting(DB, 'backup_next', tries < 2 ? JSON.stringify({ ...from, tries: tries + 1 }) : '');
+          await send(from, true);
+        } else {
+          const lastBackup = settings.lastBackupAt ? new Date(settings.lastBackupAt).getTime() : 0;
+          // Runs do not start at the same second of a minute, so half a minute early counts as due.
+          const intervalMs = settings.autoBackupIntervalDays * 24 * HOUR - 30_000;
+          const now = Date.now();
 
-        // One that fails is tried again after an hour, not every minute.
-        if (now - lastBackup >= intervalMs && (await claimPeriodic(this.env.DB, 'backup_last_try', HOUR))) {
-          console.log('[CRON] Triggering scheduled Telegram system backup...');
-          await notificationService.sendBackupToTelegram(`monitorflare-auto-backup-${new Date().toISOString().slice(0, 10)}.json`);
-          await settingsRepo.updateSettings({ lastBackupAt: new Date().toISOString() });
+          // One that fails waits an hour, or its own interval when that is shorter, instead of trying every minute.
+          if (now - lastBackup >= intervalMs && (await claimPeriodic(DB, 'backup_last_try', Math.min(HOUR, intervalMs)))) {
+            console.log('[CRON] Triggering scheduled Telegram system backup...');
+            // The free plan reads 5 million rows a day. The history is about 3000 for each service, and gets a fifth of that.
+            const historyMs = settings.workersPlan === 'paid' ? 0 : ((all.length * 3000) / 1_000_000) * 24 * HOUR - 30_000;
+            await send(null, now - Number((await getSetting(DB, 'backup_history_at')) || 0) >= historyMs);
+            await settingsRepo.updateSettings({ lastBackupAt: new Date().toISOString() });
+          }
         }
       } catch (err) {
         console.error('[CRON] Error during scheduled auto-backup:', err);

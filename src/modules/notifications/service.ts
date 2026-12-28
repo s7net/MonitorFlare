@@ -3,7 +3,8 @@ import type { Service, Env, SlackConfig, SystemSettings } from '@/shared/types';
 import { TelegramProvider } from './providers/telegram';
 import { composeAlert, sampleAlert } from '@/shared/alert-text';
 import { downSince } from '@/shared/outage';
-import { backupFile } from '../settings/backup';
+import { backupLimits, backupPart } from '../settings/backup';
+import type { BackupCursor } from '@/shared/backup';
 import { SlackProvider } from './providers/slack';
 import { DiscordProvider } from './providers/discord';
 import { CustomWebhookProvider } from './providers/webhook';
@@ -247,12 +248,17 @@ export class NotificationService {
     return { botToken, chatId };
   }
 
-  async sendBackupToTelegram(filename: string): Promise<void> {
+  /** Sends one file and gives where the next goes on from, or null after the last. */
+  async sendBackupToTelegram(kind: 'auto' | 'manual', from: BackupCursor | null, history: boolean): Promise<BackupCursor | null> {
     const { botToken, chatId } = await this.backupTarget();
-    // The history would take more time than a run may use on the free plan, and the checks share that run.
-    const { json, history } = await backupFile(this.env!.DB, this.settings?.workersPlan === 'paid');
-    await TelegramProvider.sendDocument(botToken, chatId, json, filename,
-      `📦 پشتیبان ${brandOf(this.settings)}` + (history ? '' : '\nتاریخچه‌ی نمودارها در این فایل نیست؛ فایل کامل را از پنل دانلود کنید.'));
+    const { json, at, part, next } = await backupPart(this.env!.DB, from, history, backupLimits(this.settings?.workersPlan === 'paid'));
+    const several = part > 1 || next;
+    await TelegramProvider.sendDocument(botToken, chatId, json,
+      `monitorflare-${kind}-backup-${at.slice(0, 16).replace(':', '-')}${several ? `-part-${part}` : ''}.json`,
+      [`📦 پشتیبان ${brandOf(this.settings)}`,
+        several && `بخش ${part.toLocaleString('fa-IR')}${next ? '' : ' (آخرین بخش)\nبرای بازیابی، همه‌ی بخش‌ها را با هم انتخاب کنید.'}`,
+        !history && 'تاریخچه‌ی نمودارها با یکی از پشتیبان‌های بعدی می‌آید.'].filter(Boolean).join('\n'));
+    return next;
   }
 
   /** Only says that the bot reaches the backup chat; it holds nothing of the backup. */

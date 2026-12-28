@@ -1,10 +1,10 @@
-import { BACKUP_TABLES, BACKUP_VERSION, type BackupTable, type TableRows } from '@/shared/backup';
+import { BACKUP_TABLES, BACKUP_VERSION, type BackupCursor, type BackupTable, type TableRows } from '@/shared/backup';
 import { STAGES } from '../incidents/updates';
 
 // How the owner signs in stays with the installation: it is not in the file, and an older file that has it does not change it.
 const SIGN_IN = ['admin_username', 'admin_password_hash', 'totp_enabled', 'totp_secret', 'admin_panel_path', 'session_secret', 'passkey:*'];
 // Worked out again by themselves, or only true for the moment they were written.
-const PASSING = ['second-step:*', 'login-fail:*', 'cache:*', 'check_buffer', 'last_backup_at'];
+const PASSING = ['second-step:*', 'login-fail:*', 'cache:*', 'check_buffer', 'last_backup_at', 'backup_*'];
 const kept = (key: string) => [...SIGN_IN, ...PASSING].map((name) => `${key} NOT GLOB '${name}'`).join(' AND ');
 
 /** The next page of a table after the row with key `after`; `next` is the key to go on from. */
@@ -17,35 +17,63 @@ export async function readTable(db: D1Database, table: BackupTable, after?: unkn
   return { columns: columns ?? [], rows, next: last ? key.map((k) => last[columns.indexOf(k)]) : null };
 }
 
-// Telegram takes files up to 50 MB from a bot.
-const LARGEST = 45_000_000;
+/** A page of a history table as ready JSON text. The database writes it, which takes the Worker a third of the time rows do. */
+async function historyPage(db: D1Database, table: BackupTable, columns: string[], after?: unknown[]): Promise<{ text: string; next: unknown[] | null }> {
+  const { key, page } = BACKUP_TABLES[table];
+  const row = await db.prepare(`SELECT json_group_array(json_array(${columns.join(', ')})) AS text, json_group_array(json_array(${key.join(', ')})) FILTER (WHERE row_no = ${page}) AS last
+    FROM (SELECT *, row_number() OVER () AS row_no FROM (SELECT * FROM ${table} ${after ? `WHERE (${key.join(', ')}) > (${key.map(() => '?').join(', ')})` : ''} ORDER BY ${key.join(', ')} LIMIT ${page}))`)
+    .bind(...(after ?? [])).first<{ text: string; last: string }>();
+  return { text: row!.text.slice(1, -1), next: JSON.parse(row!.last)[0] ?? null };
+}
 
-/** The whole file as text. History that does not fit is left out, and `history` says so. */
-export async function backupFile(db: D1Database, history: boolean): Promise<{ json: string; history: boolean }> {
-  const read = async (names: BackupTable[], room: number) => {
-    const parts: string[] = [];
-    for (const name of names) {
-      let columns: string[] = [], after: unknown[] | undefined;
-      const pages: string[] = [];
-      do {
+/** How much one file and one run may take. Telegram takes 50 MB from a bot; the free plan allows about 10 ms of work and 50 queries. */
+export const backupLimits = (paid: boolean) => (paid ? { size: 40_000_000, pages: 500 } : { size: 2_000_000, pages: 8 });
+
+/** The next file of a backup, as text. The first has everything but the history, then as much of that as fits; `next` asks for the rest. */
+export async function backupPart(db: D1Database, from: BackupCursor | null, history: boolean, { size, pages } = backupLimits(false)) {
+  const at = from?.at ?? new Date().toISOString(), part = from?.part ?? 1;
+  const all = Object.keys(BACKUP_TABLES) as BackupTable[];
+  const names = from ? all.slice(all.indexOf(from.table)) : all.filter((n) => history || !BACKUP_TABLES[n].history);
+  const columnsOf: Partial<Record<string, string[]>> = {};
+  if (history) {
+    const { results } = await db.prepare(`SELECT m.name AS name, json_group_array(c.name) AS columns FROM sqlite_master m, pragma_table_info(m.name) c
+      WHERE m.name IN (${all.filter((n) => BACKUP_TABLES[n].history).map((n) => `'${n}'`).join(', ')}) GROUP BY m.name`).all<{ name: string; columns: string }>();
+    for (const r of results) columnsOf[r.name] = JSON.parse(r.columns);
+  }
+  const tables: string[] = [];
+  let next: BackupCursor | null = null;
+  for (const name of names) {
+    const past = BACKUP_TABLES[name].history;
+    let after = from?.table === name ? from.after : undefined;
+    let columns = columnsOf[name];
+    const texts: string[] = [];
+    do {
+      if (past && (size <= 0 || pages-- <= 0)) { next = { at, part: part + 1, table: name, after }; break; }
+      let text: string, following: unknown[] | null;
+      if (past) ({ text, next: following } = await historyPage(db, name, columns!, after));
+      else {
         const page = await readTable(db, name, after);
         columns = page.columns;
-        if (page.rows.length) pages.push(JSON.stringify(page.rows).slice(1, -1));
-        room -= pages.at(-1)?.length ?? 0;
-        if (room < 0) return undefined;
-        after = page.next ?? undefined;
-      } while (after);
-      parts.push(`"${name}":{"columns":${JSON.stringify(columns)},"rows":[${pages.join(',\n')}]}`);
-    }
-    return parts;
-  };
-  const names = Object.keys(BACKUP_TABLES) as BackupTable[];
-  const core = (await read(names.filter((n) => !BACKUP_TABLES[n].history), Infinity))!;
-  const past = history ? await read(names.filter((n) => BACKUP_TABLES[n].history), LARGEST - core.join().length) : undefined;
-  return {
-    json: `{"version":"${BACKUP_VERSION}","exportedAt":"${new Date().toISOString()}","history":${!!past},"tables":{\n${[...core, ...(past ?? [])].join(',\n')}\n}}`,
-    history: !!past,
-  };
+        text = JSON.stringify(page.rows).slice(1, -1);
+        following = page.next;
+      }
+      if (text) texts.push(text);
+      size -= text.length;
+      after = following ?? undefined;
+    } while (after);
+    if (texts.length || !next) tables.push(`"${name}":{"columns":${JSON.stringify(columns)},"rows":[${texts.join(',\n')}]}`);
+    if (next) break;
+  }
+  return { at, part, next, json: `{"version":"${BACKUP_VERSION}","exportedAt":"${at}","history":${history},"part":${part},"last":${!next},"tables":{\n${tables.join(',\n')}\n}}` };
+}
+
+/** A cursor that came from outside, or undefined when it is not one. */
+export function readCursor(value: any): BackupCursor | undefined {
+  const { at, part, table, after } = value ?? {};
+  if (typeof at !== 'string' || isNaN(Date.parse(at)) || !Number.isInteger(part) || part < 2) return undefined;
+  if (!Object.hasOwn(BACKUP_TABLES, table) || !BACKUP_TABLES[table as BackupTable].history) return undefined;
+  if (after !== undefined && !(Array.isArray(after) && after.length === BACKUP_TABLES[table as BackupTable].key.length)) return undefined;
+  return { at: new Date(at).toISOString(), part, table, after };
 }
 
 // What a service or server is doing now is not taken from the file: an old state would send a false alert.

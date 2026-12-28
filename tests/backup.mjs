@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { Miniflare, Response } from 'miniflare';
-import { BACKUP_TABLES } from '../src/shared/backup.ts';
+import { BACKUP_TABLES, cleanBackupDays } from '../src/shared/backup.ts';
 
 const script = readFileSync(process.argv[2], 'utf8');
 const names = Object.keys(BACKUP_TABLES);
@@ -132,18 +132,76 @@ assert.deepEqual([last().bot, last().chat_id], ['botown:x', '-9']);
 const failed = await a.call('/admin/backup/telegram', { test: true, botToken: 'bad:x' });
 assert.ok(failed.status === 502 && /401/.test(failed.body.error));
 await a.call('/admin/settings', { autoBackupBotToken: 'own:x', autoBackupChatId: '-9', autoBackupTelegram: true }, 'PUT');
-const sent = async () => { const file = JSON.parse(await last().document.text()); return [last().bot, last().chat_id, file.history, file.tables.services.rows.length, file.tables.check_slots?.rows.length]; };
-assert.equal((await a.call('/admin/backup/telegram', {})).status, 200);
-assert.deepEqual(await sent(), ['botown:x', '-9', false, 3, undefined]);
-await a.call('/admin/settings', { workersPlan: 'paid' }, 'PUT');
+// Everything comes, the history too: in files a free plan run can make, together the same rows as read page by page.
+const files = () => Promise.all(a.telegram.filter((m) => m.method === 'sendDocument').map(async (m) => ({ to: [m.bot, m.chat_id].join(), name: m.document.name, size: m.document.size, ...JSON.parse(await m.document.text()) })));
+const whole = (parts, label) => {
+  assert.deepEqual(parts.map((f) => [f.to, f.part, f.last, f.exportedAt]), parts.map((_, i) => ['botown:x,-9', i + 1, i === parts.length - 1, parts[0].exportedAt]), label);
+  for (const name of names) {
+    if (name === 'settings') continue;
+    const got = parts.flatMap((f) => (f.tables[name] ? [f.tables[name]] : []));
+    assert.deepEqual(got[0].columns, tables[name].columns, label + name);
+    assert.deepEqual(got.flatMap((t) => t.rows), tables[name].rows, label + name);
+  }
+};
+const manual = async () => {
+  a.telegram.length = 0;
+  let next = null;
+  do {
+    const { status, body } = await a.call('/admin/backup/telegram', { next });
+    assert.equal(status, 200, JSON.stringify(body));
+    next = body.next;
+  } while (next);
+  return files();
+};
+const small = await manual();
+whole(small, 'manual ');
+// More rows than one free file holds.
+await run(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 20000) INSERT INTO check_failures(service_id,timestamp,id,response_time,error) SELECT 's2', ? + i / 7, 'g' || i, i, '],["خطا" ' || i || printf('%.60c', 'x') FROM n`, now - 9000);
+tables.check_failures.rows = (await a.rows('check_failures')).map((r) => tables.check_failures.columns.map((c) => r[c]));
+const large = await manual();
+assert.ok(large.length >= 2 && large.every((f) => f.size < 3_000_000), large.map((f) => f.size).join());
+assert.ok(large[1].name.endsWith('-part-2.json'));
+whole(large, 'large ');
+for (const next of [{}, { at: 'x', part: 2, table: 'check_slots' }, { at: '2026-01-01', part: 2, table: 'services' }, { at: '2026-01-01', part: 2, table: 'check_slots', after: [1] }]) {
+  assert.equal((await a.call('/admin/backup/telegram', { next })).status, 400, JSON.stringify(next));
+}
+// By itself: one file a minute until the last, and the next backup so soon has no history.
+const tick = () => a.worker.scheduled({ cron: '* * * * *' });
 await a.db.prepare("DELETE FROM settings WHERE key = 'last_backup_at'").run();
 a.telegram.length = 0;
-await a.worker.scheduled({ cron: '* * * * *' });
-const documents = a.telegram.filter((m) => m.method === 'sendDocument');
-assert.equal(documents.length, 1);
-a.telegram.push(documents[0]);
-assert.deepEqual((await sent()).slice(0, 4), ['botown:x', '-9', true, 3]);
-assert.ok((await sent())[4] > 8000);
+for (let i = 0; i <= large.length; i++) await tick();
+const auto = await files();
+// The runs themselves change states and may add checks, so only what is old is counted here.
+assert.deepEqual(auto.map((f) => [f.to, f.part, f.last, f.exportedAt]), auto.map((_, i) => ['botown:x,-9', i + 1, i === auto.length - 1, auto[0].exportedAt]));
+assert.equal(auto.length, large.length);
+const count = (name) => auto.flatMap((f) => f.tables[name]?.rows ?? []).length;
+assert.deepEqual([count('check_slots') >= 8640, count('check_failures') >= 27000, count('node_long') >= 450, count('services')], [true, true, true, 3]);
+// A file that cannot be sent is tried three times and then given up.
+await a.db.prepare("UPDATE settings SET value = ? WHERE key = 'backup_next'").bind(JSON.stringify({ at: new Date().toISOString(), part: 2, table: 'check_slots' })).run();
+await a.call('/admin/settings', { autoBackupBotToken: 'bad:x' }, 'PUT');
+a.telegram.length = 0;
+for (let i = 0; i < 5; i++) await tick();
+assert.equal(a.telegram.filter((m) => m.method === 'sendDocument').length, 3);
+await a.call('/admin/settings', { autoBackupBotToken: 'own:x' }, 'PUT');
+// The interval is free from half an hour up, and a run a few seconds early still counts.
+assert.deepEqual([1 / 48, 0.001, 0, 'x', 0.0625, 9999].map(cleanBackupDays), [1 / 48, 1 / 48, 1, 1, 0.0625, 90]);
+const { body: { settings: short } } = await a.call('/admin/settings', { autoBackupIntervalDays: 0.001 }, 'PUT');
+assert.equal(short.autoBackupIntervalDays, 1 / 48);
+const backups = async (secondsAgo) => {
+  await a.db.prepare("UPDATE settings SET value = ? WHERE key = 'last_backup_at'").bind(new Date(Date.now() - secondsAgo * 1000).toISOString()).run();
+  await a.db.prepare("UPDATE settings SET value = ? WHERE key = 'backup_last_try'").bind(String(Date.now() - secondsAgo * 1000)).run();
+  a.telegram.length = 0;
+  await a.worker.scheduled({ cron: '* * * * *' });
+  return a.telegram.filter((m) => m.method === 'sendDocument').length;
+};
+assert.deepEqual([await backups(1700), await backups(1785)], [0, 1]);
+const [quick] = await files();
+assert.deepEqual([quick.history, quick.last, quick.tables.services.rows.length, quick.tables.check_slots], [false, true, 3, undefined]);
+// The paid plan sends it all in one file every time.
+await a.call('/admin/settings', { workersPlan: 'paid' }, 'PUT');
+await backups(1785);
+const paid = await files();
+assert.deepEqual([paid.length, paid[0].history, paid[0].tables.check_failures.rows.length], [1, true, 27000]);
 
 // Editing the alerts integration keeps the old backup chat, and its form can be tried before it is saved.
 await a.call('/notifications/n1', { config: { chatId: '-5' } }, 'PATCH');

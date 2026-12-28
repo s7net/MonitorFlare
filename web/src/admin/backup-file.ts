@@ -27,12 +27,19 @@ export async function downloadBackup(onStep: (percent: number) => void): Promise
 
 const PART = 400_000;
 
-/** Sends a backup back in parts, what matters most first and the history last. */
-export async function restoreBackup(data: any, onStep: (percent: number) => void): Promise<void> {
-  if (!data?.tables) return void await api('/api/admin/restore', { method: 'POST', json: data });
+/** Sends the current state to the backup chat, one file for each request. */
+export async function sendBackup(form: { botToken?: string; chatId?: string }): Promise<void> {
+  let next: unknown = null;
+  do ({ next } = await api<{ next: unknown }>('/api/admin/backup/telegram', { method: 'POST', json: { ...form, next } }));
+  while (next);
+}
+
+/** Sends the files of a backup back in parts, what matters most first and the history last. */
+export async function restoreBackup(files: any[], onStep: (percent: number) => void): Promise<void> {
+  if (!files[0]?.tables) return void await api('/api/admin/restore', { method: 'POST', json: files[0] });
   const parts: { name: BackupTable; columns: string[]; rows: unknown[][] }[] = [];
-  for (const name of Object.keys(BACKUP_TABLES) as BackupTable[]) {
-    const table: TableRows | undefined = data.tables[name];
+  for (const name of Object.keys(BACKUP_TABLES) as BackupTable[]) for (const { tables } of files) {
+    const table: TableRows | undefined = tables[name];
     let size = PART;
     for (const row of table?.rows ?? []) {
       const length = JSON.stringify(row).length;
@@ -48,9 +55,18 @@ export async function restoreBackup(data: any, onStep: (percent: number) => void
   }
 }
 
-/** What the person is about to restore, in numbers. Works for files from before version 4 too. */
-export function describeBackup(data: any) {
-  if (!data || typeof data !== 'object' || (!data.tables && !data.services && !data.settings)) return undefined;
-  const count = (name: BackupTable): number => data.tables?.[name]?.rows?.length ?? (Array.isArray(data[name]) ? data[name].length : 0);
-  return { at: data.exportedAt as string | undefined, old: !data.tables, history: !!data.history, services: count('services'), notifications: count('notifications'), incidents: count('incidents'), nodes: count('nodes') };
+/** What the person is about to restore, in numbers. Works for a file from before version 4 too. */
+export function describeBackup(files: any[]) {
+  if (!files.length || files.some((f) => !f || typeof f !== 'object' || (!f.tables && !f.services && !f.settings))) throw new Error('Invalid backup file structure');
+  const [{ exportedAt }] = files;
+  if (files.length > 1 && files.some((f) => !f.tables || f.exportedAt !== exportedAt)) throw new Error('Choose the files of one backup.');
+  const count = (name: BackupTable): number => files.reduce((sum, f) => sum + (f.tables?.[name]?.rows?.length ?? (Array.isArray(f[name]) ? f[name].length : 0)), 0);
+  // A backup of one file has no part number, or is part 1 and the last.
+  const numbers = new Set(files.map((f) => f.part ?? 1));
+  const end = files.find((f) => f.last !== false)?.part ?? 1;
+  return {
+    at: exportedAt as string | undefined, old: !files[0].tables, history: files.some((f) => f.history),
+    missing: files.every((f) => f.last === false) || numbers.size < end,
+    services: count('services'), notifications: count('notifications'), incidents: count('incidents'), nodes: count('nodes'),
+  };
 }

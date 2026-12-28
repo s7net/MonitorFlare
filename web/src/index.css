@@ -145,17 +145,9 @@ body:has(.mf-admin) button[class*="emphasis-bg"] > span[aria-hidden] { display: 
 }
 [dir="rtl"] .mf-admin aside > div.fixed { left: auto; right: 0; }
 
-/* Kumo stacks toasts up from the bottom corner; here they drop down from under the profile button in the header. */
-.fixed.end-4.bottom-4 { top: 4rem; bottom: auto; inset-inline-end: 1rem; }
-[data-kumo-swipe-direction] {
-  top: 0; bottom: auto; transform-origin: top;
-  --offset-y: calc(var(--toast-offset-y) + var(--toast-index) * var(--gap) + var(--toast-swipe-movement-y));
-}
-[data-kumo-swipe-direction]:not([data-starting-style], [data-ending-style]) {
-  transform: translateX(var(--toast-swipe-movement-x)) translateY(calc(var(--toast-swipe-movement-y) + var(--toast-index) * var(--peek) + var(--shrink) * var(--height))) scale(var(--scale));
-}
-[data-kumo-swipe-direction][data-expanded]:not([data-starting-style], [data-ending-style]) { transform: translateX(var(--toast-swipe-movement-x)) translateY(var(--offset-y)); }
-[data-kumo-swipe-direction]:is([data-starting-style], [data-ending-style]:not([data-swipe-direction])) { transform: translateY(-1.5rem); opacity: 0; }
+/* Messages come up from the bottom left in both languages, above the bar of buttons where a form has one. */
+.fixed.end-4.bottom-4 { inset-inline: auto; left: 1rem; }
+:root:has(.sticky.bottom-0.z-10) .fixed.end-4.bottom-4 { bottom: 5.5rem; }
 /* Collapsed sidebar: Kumo nudges each icon 3px left to centre it in LTR; in Persian the nudge goes right. */
 [dir="rtl"] .mf-admin aside[data-state="collapsed"] a[data-sidebar="menu-button"] > div { translate: 3px 0 !important; }
 /* The services table is laid out left to right for English names; Persian cell text keeps its own order. */

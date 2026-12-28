@@ -4,6 +4,7 @@ import type { Database } from '@/shared/database';
 import { settings } from '@/shared/database/schema';
 import type { SystemSettings } from '@/shared/types';
 import { cleanSessionHours } from '@/shared/session';
+import { cleanBackupDays } from '@/shared/backup';
 
 function parseStringList(raw?: string): string[] {
   try {
@@ -84,7 +85,7 @@ export class SettingsRepository {
       showLogin: map.get('show_login') === 'true',
       workersPlan: map.get('workers_plan') === 'paid' ? 'paid' : 'free',
       autoBackupTelegram: map.get('auto_backup_telegram') === 'true' || map.get('auto_backup_telegram') === '1',
-      autoBackupIntervalDays: parseFloat(map.get('auto_backup_interval_days') || '1'),
+      autoBackupIntervalDays: cleanBackupDays(map.get('auto_backup_interval_days')),
       autoBackupBotToken: map.get('auto_backup_bot_token') || '',
       autoBackupChatId: map.get('auto_backup_chat_id') || '',
       lastBackupAt: map.get('last_backup_at') || null,

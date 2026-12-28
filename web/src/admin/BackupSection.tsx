@@ -8,20 +8,28 @@ import { ConfirmButton, PageHeader, Section, useToast, NOT_A_PASSWORD } from './
 import { isFa, t, tItems } from '../i18n';
 import { num } from '../format';
 import type { Notification } from '../types';
-import { describeBackup, downloadBackup, restoreBackup } from './backup-file';
+import { BACKUP_MINUTES } from '../../../src/shared/backup';
+import { describeBackup, downloadBackup, restoreBackup, sendBackup } from './backup-file';
 
+// In minutes.
 const INTERVALS = {
-  '0.25': t('Every 6 hours'),
-  '0.5': t('Every 12 hours'),
-  '1': t('Every day'),
-  '3': t('Every 3 days'),
-  '7': t('Every week'),
+  '30': t('Every half hour'),
+  '60': t('Every hour'),
+  '360': t('Every 6 hours'),
+  '720': t('Every 12 hours'),
+  '1440': t('Every day'),
+  '10080': t('Every week'),
+  custom: t('Custom'),
 };
+const UNITS = { '1': t('Minutes'), '60': t('Hours'), '1440': t('Days') };
 
 export function BackupSection({ settings, save, reload }: SettingsProps) {
   const toast = useToast();
   const [auto, setAuto] = useState(Boolean(settings.autoBackupTelegram));
-  const [interval, setIntervalDays] = useState(String(settings.autoBackupIntervalDays ?? 1));
+  const savedMinutes = Math.round((settings.autoBackupIntervalDays || 1) * 1440);
+  const [choice, setChoice] = useState(String(savedMinutes) in INTERVALS ? String(savedMinutes) : 'custom');
+  const [unit, setUnit] = useState(savedMinutes % 1440 === 0 ? '1440' : savedMinutes % 60 === 0 ? '60' : '1');
+  const [amount, setAmount] = useState(String(savedMinutes / Number(unit)));
   const [botToken, setBotToken] = useState('');
   const savedToken = settings.autoBackupBotTokenEnd;
   const [chatId, setChatId] = useState(settings.autoBackupChatId || '');
@@ -34,7 +42,7 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
     const saved = await save(
       {
         autoBackupTelegram: auto,
-        autoBackupIntervalDays: parseFloat(interval) || 1,
+        autoBackupIntervalDays: (choice === 'custom' ? Number(amount) * Number(unit) : Number(choice)) / 1440,
         ...(botToken.trim() && { autoBackupBotToken: botToken.trim() }),
         autoBackupChatId: chatId.trim(),
       },
@@ -57,7 +65,9 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
   const send = async (what: 'test' | 'file') => {
     setSending(what);
     try {
-      await api('/api/admin/backup/telegram', { method: 'POST', json: { botToken: botToken.trim(), chatId: chatId.trim(), test: what === 'test' } });
+      const form = { botToken: botToken.trim(), chatId: chatId.trim() };
+      if (what === 'file') await sendBackup(form);
+      else await api('/api/admin/backup/telegram', { method: 'POST', json: { ...form, test: true } });
       toast.success(t(what === 'test' ? 'Test message sent to the backup chat' : 'Backup sent to Telegram'));
       if (what === 'file') reload();
     } catch (err) {
@@ -82,15 +92,14 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
     }
   };
 
-  const [file, setFile] = useState<{ name: string; data: any } | null>(null);
-  const about = file && describeBackup(file.data);
-  const choose = async (chosen?: File) => {
-    if (!chosen) return;
+  const [file, setFile] = useState<{ name: string; data: any[]; about: ReturnType<typeof describeBackup> } | null>(null);
+  const about = file?.about;
+  const choose = async (chosen: File[]) => {
+    if (!chosen.length) return;
     setSaved(false);
     try {
-      const data = JSON.parse(await chosen.text());
-      if (!describeBackup(data)) throw new Error('Invalid backup file structure');
-      setFile({ name: chosen.name, data });
+      const data = await Promise.all(chosen.map(async (f) => JSON.parse(await f.text())));
+      setFile({ name: chosen.length > 1 ? (isFa ? `${num(chosen.length)} فایل` : `${chosen.length} files`) : chosen[0].name, data, about: describeBackup(data) });
     } catch (err) {
       setFile(null);
       toast.error(t('This file cannot be restored'), err instanceof SyntaxError ? t('The file is not valid JSON.') : errorMessage(err));
@@ -101,7 +110,7 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
     if (!file) return;
     setRestoring(0);
     // The downloaded copy is there either way, so an installation without a Telegram bot can go on.
-    const copy = await api('/api/admin/backup/telegram', { method: 'POST', json: {} }).then(() => '', errorMessage);
+    const copy = await sendBackup({}).then(() => '', errorMessage);
     if (copy) toast.error(t('The copy for Telegram was not sent'), copy);
     try {
       await restoreBackup(file.data, setRestoring);
@@ -175,18 +184,26 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
             </div>
             <Switch label={t('Send a backup automatically')} checked={auto} onCheckedChange={(v) => setAuto(Boolean(v))} />
             {auto && (
-              <div className="md:w-1/2 md:pe-2">
-                <Select label={t('Frequency')} value={interval} onValueChange={(v) => setIntervalDays((v as string) ?? '1')} items={tItems(INTERVALS)} />
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                <Select label={t('Frequency')} value={choice} onValueChange={(v) => setChoice(String(v ?? '1440'))} items={tItems(INTERVALS)} />
+                {choice === 'custom' && (
+                  <div className="grid grid-cols-2 items-start gap-4">
+                    <Input label={t('Every')} type="number" inputMode="decimal" dir="ltr" required step="any"
+                      min={BACKUP_MINUTES.min / Number(unit)} max={BACKUP_MINUTES.max / Number(unit)}
+                      value={amount} onChange={(e) => setAmount(e.target.value)} description={t('At least half an hour')} />
+                    <Select label={t('Unit')} value={unit} onValueChange={(v) => setUnit(String(v ?? '60'))} items={tItems(UNITS)} />
+                  </div>
+                )}
               </div>
             )}
             <Text variant="secondary" size="sm">{t('Last Telegram backup')}: {formatTime(settings.lastBackupAt)}</Text>
-            {settings.workersPlan !== 'paid' && <Text variant="secondary" size="sm">{t('On the free Workers plan the Telegram file has everything except the 30 days of chart history. The downloaded file has that too.')}</Text>}
+            {settings.workersPlan !== 'paid' && <Text variant="secondary" size="sm">{t('The chart history is included. When it is large, the backup comes in several files, and with short intervals the history comes with only some of the backups.')}</Text>}
           </Section>
         </form>
 
         <Section
           title={t('Restore')}
-          description={t('Items with the same ID are replaced and the others stay. Your username, password, two-step sign-in and panel address do not change.')}
+          description={t('Items with the same ID are replaced and the others stay. Your username, password, two-step sign-in and panel address do not change. If the backup is several files, choose all of them.')}
           footer={file && about ? (
             <ConfirmButton
               variant="destructive"
@@ -201,7 +218,7 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
             </ConfirmButton>
           ) : undefined}
         >
-          <input ref={fileInput} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-label={t('Choose file')} onChange={(e) => choose(e.target.files?.[0])} />
+          <input ref={fileInput} type="file" multiple accept=".json,application/json" className="sr-only" tabIndex={-1} aria-label={t('Choose file')} onChange={(e) => choose([...(e.target.files ?? [])])} />
           <div className="flex flex-wrap items-center gap-3">
             <Button icon={<UploadSimpleIcon />} disabled={restoring !== null} onClick={() => fileInput.current?.click()}>{t('Choose file')}</Button>
             <Text variant="secondary"><bdi>{file ? file.name : t('No file chosen')}</bdi></Text>
@@ -215,6 +232,7 @@ export function BackupSection({ settings, save, reload }: SettingsProps) {
                 <div key={name} className="flex items-center justify-between gap-3 bg-kumo-base px-3.5 py-2.5"><dt className="text-kumo-subtle">{t(name)}</dt><dd>{value}</dd></div>
               ))}
             </dl>
+            {about.missing && <Text variant="secondary" size="sm">{t('Some files of this backup are not chosen. Choose all of them together, or go on with only these.')}</Text>}
             {about.old && <Text variant="secondary" size="sm">{t('This file is from an older version, which did not save servers, team accounts, maintenance or history.')}</Text>}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-kumo-line bg-kumo-fill/40 px-4 py-3">
               <div className="grid gap-0.5">

@@ -6,8 +6,8 @@ import { createDatabase } from '@/shared/database';
 import { SettingsRepository } from './repository';
 import { MonitoringRepository } from '../monitoring/repository';
 import { NotificationRepository } from '../notifications/repository';
-import { backupFile, oldBackupTables, readTable, restoreTables } from './backup';
-import { BACKUP_TABLES, type BackupTable } from '@/shared/backup';
+import { backupPart, readCursor, oldBackupTables, readTable, restoreTables } from './backup';
+import { BACKUP_TABLES, cleanBackupDays, type BackupTable } from '@/shared/backup';
 import { NotificationService } from '../notifications/service';
 import { AuthService } from '../auth/service';
 import { settingsAllowed } from '../auth/access';
@@ -59,6 +59,7 @@ function writable(body: unknown) {
   if ('workersPlan' in copy) copy.workersPlan = copy.workersPlan === 'paid' ? 'paid' : 'free';
   if ('globalpingToken' in copy) copy.globalpingToken = String(copy.globalpingToken ?? '').trim();
   if ('sessionHours' in copy) copy.sessionHours = cleanSessionHours(copy.sessionHours);
+  if ('autoBackupIntervalDays' in copy) copy.autoBackupIntervalDays = cleanBackupDays(copy.autoBackupIntervalDays);
   if ('confirmDown' in copy) copy.confirmDown = Boolean(copy.confirmDown);
   if ('alertLang' in copy) copy.alertLang = copy.alertLang === 'en' ? 'en' : 'fa';
   if ('showLogin' in copy) copy.showLogin = Boolean(copy.showLogin);
@@ -269,7 +270,7 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       if (from !== undefined && !(Array.isArray(from) && from.length === key.length)) return ResponseHelper.error('Invalid page', 400);
       return Response.json(await readTable(env.DB, table as BackupTable, from as unknown[] | undefined), { headers: { 'Cache-Control': 'no-store' } });
     }
-    const { json } = await backupFile(env.DB, false);
+    const { json } = await backupPart(env.DB, null, false);
     return new Response(json, {
       headers: {
         'Content-Type': 'application/json',
@@ -311,7 +312,10 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
     if (!isAdmin) return ResponseHelper.error('Unauthorized', 401);
 
     // The form's buttons send its unsaved bot token and chat ID; empty fields use the saved ones.
-    const { botToken, chatId, test } = (body ?? {}) as { botToken?: string; chatId?: string; test?: boolean };
+    const { botToken, chatId, test, next } = (body ?? {}) as { botToken?: string; chatId?: string; test?: boolean; next?: unknown };
+    // One file for each request; the panel asks again with `next` until there is none.
+    const from = next ? readCursor(next) : null;
+    if (from === undefined) return ResponseHelper.error('Invalid page', 400);
     const settings = await settingsRepo.getAllSettings();
     const sender = new NotificationService(notificationRepo, env, {
       ...settings,
@@ -323,12 +327,13 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
         await sender.sendBackupTest();
         return { success: true };
       }
-      await sender.sendBackupToTelegram(`monitorflare-manual-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      const following = await sender.sendBackupToTelegram('manual', from, true);
+      if (following) return { success: true, next: following };
     } catch (err) {
       return ResponseHelper.error(err instanceof Error ? err.message : 'Unknown error', 502);
     }
     await settingsRepo.updateSettings({ lastBackupAt: new Date().toISOString() });
-    return { success: true, message: 'Backup file sent to Telegram backup chat' };
+    return { success: true, next: null };
   })
 
   // Admin: 1-Click System Update (Runs 100% server-side inside Worker, NO CORS Proxy needed!)

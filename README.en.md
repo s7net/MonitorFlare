@@ -33,3 +33,5 @@ To install from a terminal, follow the [guide](docs/guide.en.md). It also covers
 Found a bug? [Open an issue](https://github.com/s7net/MonitorFlare/issues).
 
 License: MIT
+
+This fork is maintained by [AmirHossein Soleimani (s7net)](https://s7net.ir).

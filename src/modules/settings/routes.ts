@@ -6,6 +6,7 @@ import { createDatabase } from '@/shared/database';
 import { SettingsRepository } from './repository';
 import { MonitoringRepository } from '../monitoring/repository';
 import { NotificationRepository } from '../notifications/repository';
+import { BackupBot } from './backup-bot';
 import { backupPart, readCursor, oldBackupTables, readTable, restoreTables } from './backup';
 import { BACKUP_TABLES, cleanBackupDays, type BackupTable } from '@/shared/backup';
 import { NotificationService } from '../notifications/service';
@@ -74,6 +75,11 @@ async function saveSettings(repo: SettingsRepository, body: unknown, env: Env) {
   if (env.CF_API_TOKEN?.trim()) delete patch.cfApiToken;
   const updated = await repo.updateSettings(patch);
   return { success: true, settings: withoutSecrets(updated, env) };
+}
+
+async function backupBot(env: Env, settingsRepo: SettingsRepository, notificationRepo: NotificationRepository) {
+  const settings = await settingsRepo.getAllSettings();
+  return new BackupBot(env, new NotificationService(notificationRepo, env, settings), settings.workersPlan === 'paid');
 }
 
 // The release check downloads the whole bundle (~2 MB), so keep the answer for a minute.
@@ -304,6 +310,31 @@ export const settingsRoutes = new Elysia({ prefix: '/api' })
       return ResponseHelper.error(err instanceof Error ? err.message : 'Unknown error', 400);
     }
     return { success: true, message: 'System restored successfully' };
+  })
+
+  // Owner: whether the backup bot answers, and turning that on or off.
+  .get('/admin/backup/bot', async ({ headers, settingsRepo, notificationRepo, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    return { on: await (await backupBot(env, settingsRepo, notificationRepo)).isOn() };
+  })
+  .post('/admin/backup/bot', async ({ headers, body, request, settingsRepo, notificationRepo, authService, env }) => {
+    if (!(await authService.verifyCookie(headers.cookie))) return ResponseHelper.error('Unauthorized', 401);
+    const on = Boolean((body as { on?: unknown } | null)?.on);
+    const bot = await backupBot(env, settingsRepo, notificationRepo);
+    try { await (on ? bot.turnOn(new URL(request.url).origin) : bot.turnOff()); }
+    catch (err) { return ResponseHelper.error(err instanceof Error ? err.message : 'Unknown error', 502); }
+    return { on };
+  })
+  // Telegram: a button that was pressed or a file that was sent to the backup bot. It carries the secret given to Telegram.
+  .post('/telegram/backup', async ({ headers, body, settingsRepo, notificationRepo, env }) => {
+    try {
+      const bot = await backupBot(env, settingsRepo, notificationRepo);
+      if (!(await bot.receive(headers['x-telegram-bot-api-secret-token'], body))) return ResponseHelper.error('Unauthorized', 401);
+    } catch (err) {
+      // Anything but 200 makes Telegram send the same again and again.
+      console.error('[BACKUP] Telegram update failed:', err);
+    }
+    return { ok: true };
   })
 
   // Admin: Manually trigger Telegram backup

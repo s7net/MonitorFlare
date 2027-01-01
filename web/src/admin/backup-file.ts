@@ -1,26 +1,29 @@
 import { api } from '../api';
-import { BACKUP_TABLES, BACKUP_VERSION, type BackupFile, type BackupTable, type TableRows } from '../../../src/shared/backup';
+import { BACKUP_TABLES, BACKUP_VERSION, type BackupTable, type TableRows } from '../../../src/shared/backup';
 
 /** Everything the installation keeps, read table by table; one request for all of it is too much for the free plan. */
 export async function downloadBackup(onStep: (percent: number) => void): Promise<void> {
   const names = Object.keys(BACKUP_TABLES) as BackupTable[];
-  const tables: BackupFile['tables'] = {};
+  // The same shape as the files in Telegram, a page of rows on each line, so the bot can restore this one too.
+  const tables: string[] = [];
   for (const [i, name] of names.entries()) {
     onStep(Math.round((i / names.length) * 100));
-    const all: TableRows = { columns: [], rows: [] };
+    let columns: string[] = [];
+    const pages: string[] = [];
     let after: unknown[] | null = null;
     do {
       const page: TableRows & { next: unknown[] | null } = await api(`/api/admin/backup?table=${name}${after ? `&after=${encodeURIComponent(JSON.stringify(after))}` : ''}`);
-      all.columns = page.columns;
-      for (const row of page.rows) all.rows.push(row);
+      columns = page.columns;
+      if (page.rows.length) pages.push(JSON.stringify(page.rows).slice(1, -1));
       after = page.next;
     } while (after);
-    tables[name] = all;
+    tables.push(`"${name}":{"columns":${JSON.stringify(columns)},"rows":[${pages.join(',\n')}]}`);
   }
-  const file: BackupFile = { version: BACKUP_VERSION, exportedAt: new Date().toISOString(), history: true, tables };
+  const exportedAt = new Date().toISOString();
+  const file = `{"version":"${BACKUP_VERSION}","exportedAt":"${exportedAt}","history":true,"tables":{\n${tables.join(',\n')}\n}}`;
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));
-  link.download = `monitorflare-backup-${file.exportedAt.slice(0, 16).replace(':', '-')}.json`;
+  link.href = URL.createObjectURL(new Blob([file], { type: 'application/json' }));
+  link.download = `monitorflare-backup-${exportedAt.slice(0, 16).replace(':', '-')}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
@@ -62,11 +65,13 @@ export function describeBackup(files: any[]) {
   if (files.length > 1 && files.some((f) => !f.tables || f.exportedAt !== exportedAt)) throw new Error('Choose the files of one backup.');
   const count = (name: BackupTable): number => files.reduce((sum, f) => sum + (f.tables?.[name]?.rows?.length ?? (Array.isArray(f[name]) ? f[name].length : 0)), 0);
   // A backup of one file has no part number, or is part 1 and the last.
-  const numbers = new Set(files.map((f) => f.part ?? 1));
-  const end = files.find((f) => f.last !== false)?.part ?? 1;
+  const numbers = files.map((f): number => f.part ?? 1);
+  const last = files.find((f) => f.last !== false);
+  const end: number = last ? last.part ?? 1 : Math.max(...numbers);
   return {
     at: exportedAt as string | undefined, old: !files[0].tables, history: files.some((f) => f.history),
-    missing: files.every((f) => f.last === false) || numbers.size < end,
+    /** Parts that are not here, and whether there are more after the last one that is. */
+    lack: Array.from({ length: end }, (_, i) => i + 1).filter((n) => !numbers.includes(n)), more: !last,
     services: count('services'), notifications: count('notifications'), incidents: count('incidents'), nodes: count('nodes'),
   };
 }

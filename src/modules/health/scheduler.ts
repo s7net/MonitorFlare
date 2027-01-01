@@ -12,6 +12,7 @@ import { listWindows } from '../maintenance';
 import { AgentsService } from '../nodes/agents';
 import { NodesService } from '../nodes/service';
 import { checkCertificates } from './ssl';
+import { BackupBot } from '../settings/backup-bot';
 import { claimPeriodic, getSetting, setSetting } from '@/shared/kv';
 import type { BackupCursor } from '@/shared/backup';
 import { CHECK_BUDGET, SSL_REQUESTS, checkCost, planRounds } from '@/shared/budget';
@@ -108,6 +109,9 @@ export class HealthScheduler {
     } catch (err) {
       console.error('[CRON] Servers failed:', err);
     }
+
+    // The rest of a restore that was started in Telegram.
+    await new BackupBot(this.env, notificationService, settings.workersPlan === 'paid').step().catch((err) => console.error('[CRON] Restore failed:', err));
 
     // Check auto-backup to Telegram if enabled
     if (settings.autoBackupTelegram) {

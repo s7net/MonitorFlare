@@ -95,16 +95,19 @@ export class TelegramProvider {
     }
   }
 
+  /** Returns the id the same bot can download the file with. */
   static async sendDocument(
     botToken: string,
     chatId: string,
     documentContent: string,
     filename: string = 'monitorflare-backup.json',
-    caption: string = '📦 MonitorFlare System Backup'
-  ): Promise<void> {
+    caption: string = '📦 MonitorFlare System Backup',
+    buttons?: object[][]
+  ): Promise<string | undefined> {
     const formData = new FormData();
     formData.append('chat_id', chatId);
     formData.append('caption', caption);
+    if (buttons) formData.append('reply_markup', JSON.stringify({ inline_keyboard: buttons }));
 
     const file = new File([documentContent], filename, { type: 'application/json' });
     formData.append('document', file);
@@ -118,5 +121,6 @@ export class TelegramProvider {
       const errorText = await response.text();
       throw new Error(`Telegram sendDocument error: ${response.status} - ${errorText}`);
     }
+    return (await response.json().catch(() => undefined) as { result?: { document?: { file_id?: string } } } | undefined)?.result?.document?.file_id;
   }
 }

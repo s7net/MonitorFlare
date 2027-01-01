@@ -4,6 +4,7 @@ import { TelegramProvider } from './providers/telegram';
 import { composeAlert, sampleAlert } from '@/shared/alert-text';
 import { downSince } from '@/shared/outage';
 import { backupLimits, backupPart } from '../settings/backup';
+import { backupButtons, rememberBackup, type BackupKind } from '../settings/backup-bot';
 import type { BackupCursor } from '@/shared/backup';
 import { NO_ALERTS, alertsTo } from '@/shared/alert-targets';
 import { SlackProvider } from './providers/slack';
@@ -235,7 +236,7 @@ export class NotificationService {
   }
 
   /** The bot and chat of the backup section; what is empty there comes from the Worker's secrets or the Telegram integration. */
-  private async backupTarget(): Promise<{ botToken: string; chatId: string }> {
+  async backupTarget(): Promise<{ botToken: string; chatId: string }> {
     let botToken = this.settings?.autoBackupBotToken || this.env?.TELEGRAM_BOT_TOKEN;
     let chatId = this.settings?.autoBackupChatId || this.env?.TELEGRAM_BACKUP_CHAT_ID || this.env?.TELEGRAM_CHAT_ID;
     for (const { type, config } of await this.repository.getEnabledNotifications()) {
@@ -249,15 +250,18 @@ export class NotificationService {
   }
 
   /** Sends one file and gives where the next goes on from, or null after the last. */
-  async sendBackupToTelegram(kind: 'auto' | 'manual', from: BackupCursor | null, history: boolean): Promise<BackupCursor | null> {
+  async sendBackupToTelegram(kind: BackupKind, from: BackupCursor | null, history: boolean): Promise<BackupCursor | null> {
     const { botToken, chatId } = await this.backupTarget();
     const { json, at, part, next } = await backupPart(this.env!.DB, from, history, backupLimits(this.settings?.workersPlan === 'paid'));
     const several = part > 1 || next;
-    await TelegramProvider.sendDocument(botToken, chatId, json,
+    const file = await TelegramProvider.sendDocument(botToken, chatId, json,
       `monitorflare-${kind}-backup-${at.slice(0, 16).replace(':', '-')}${several ? `-part-${part}` : ''}.json`,
-      [`📦 پشتیبان ${brandOf(this.settings)}`,
+      [`📦 پشتیبان ${brandOf(this.settings)}${kind === 'copy' ? ' (وضعیت پیش از بازیابی)' : ''}`,
         several && `بخش ${part.toLocaleString('fa-IR')}${next ? '' : ' (آخرین بخش)\nبرای بازیابی، همه‌ی بخش‌ها را با هم انتخاب کنید.'}`,
-        !history && 'تاریخچه‌ی نمودارها با یکی از پشتیبان‌های بعدی می‌آید.'].filter(Boolean).join('\n'));
+        !history && kind !== 'copy' && 'تاریخچه‌ی نمودارها با یکی از پشتیبان‌های بعدی می‌آید.'].filter(Boolean).join('\n'),
+      next ? undefined : await backupButtons(this.env!.DB, botToken, at));
+    // The file is already sent, so a list that is not written must not send it again.
+    if (file) await rememberBackup(this.env!.DB, botToken, kind, history, at, { part, last: !next, id: file }).catch((err) => console.error('[BACKUP] List failed:', err));
     return next;
   }
 

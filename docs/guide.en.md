@@ -87,6 +87,12 @@ If you set `SESSION_SECRET` yourself, changing the password does not sign out ot
 
 Add `?label=API` to a badge to change its text.
 
+## Restore from Telegram
+
+In "Backup and restore", save the bot and chat, then turn on "Restore from Telegram". The bot lists the last 10 backups with `/backups` and also restores files you send it. If a backup has several parts, send all of them. Before every restore, a copy of the current state goes to the same chat.
+
+On the free plan one file is restored each minute. The bot only answers in the backup chat, and in a group only to its admins. To send files in a group, make the bot an admin. Restore files over 20 MB and backups from old versions in the panel.
+
 ## Update
 
 - **Panel:** open **Updates**. The Worker downloads the latest build from the installer repository and replaces its own code. Data and settings are kept.

@@ -7,6 +7,11 @@ import { BACKUP_TABLES, cleanBackupDays } from '../src/shared/backup.ts';
 const script = readFileSync(process.argv[2], 'utf8');
 const names = Object.keys(BACKUP_TABLES);
 
+// What a bot sent or was sent can be downloaded again, as from Telegram.
+const stored = new Map();
+let storedCount = 0;
+const store = (text) => { const id = 'f' + storedCount++; stored.set(id, text); return id; };
+
 async function start(password) {
   const telegram = [];
   const mf = new Miniflare({
@@ -15,9 +20,16 @@ async function start(password) {
     async outboundService(request) {
       const { hostname, pathname } = new URL(request.url);
       if (hostname !== 'api.telegram.org') return new Response('ok');
+      if (pathname.startsWith('/file/')) return new Response(stored.get(pathname.split('/').at(-1)) ?? '', { status: stored.has(pathname.split('/').at(-1)) ? 200 : 404 });
       const [, bot, method] = pathname.split('/');
       const body = method === 'sendDocument' ? Object.fromEntries(await request.formData()) : await request.json();
       telegram.push({ bot, method, ...body });
+      const answers = {
+        getFile: () => ({ file_path: 'documents/' + body.file_id }), getWebhookInfo: () => ({ url: bot === 'bottaken:x' ? 'https://other.example/hook' : '' }),
+        getChatMember: () => ({ status: body.user_id === 1 ? 'administrator' : 'member' }),
+        sendDocument: async () => ({ message_id: 1, document: { file_id: store(await body.document.text()) } }),
+      };
+      if (bot !== 'botbad:x' && answers[method]) return Response.json({ ok: true, result: await answers[method]() });
       return bot === 'botbad:x' ? Response.json({ description: 'Unauthorized' }, { status: 401 }) : Response.json({ ok: true, result: { message_id: 1 } });
     },
   });
@@ -210,6 +222,107 @@ assert.equal((await a.call('/notifications/test', { id: 'n1', type: 'telegram', 
 assert.deepEqual([last().bot, last().chat_id], ['botalert:x', '-7']);
 assert.equal((await a.call('/notifications/test', { type: 'telegram', config: { chatId: '-7' } })).status, 400);
 assert.equal((await a.call('/notifications/test', { type: 'slack', config: { webhookUrl: 'nope' } })).status, 400);
+// Restoring from Telegram: nothing is heard until it is turned on, and then only from Telegram and the backup chat.
+await a.call('/admin/settings', { workersPlan: 'free', autoBackupTelegram: false }, 'PUT');
+let secret;
+const hook = async (target, update, key = secret) => {
+  target.telegram.length = 0;
+  const r = await target.mf.dispatchFetch('http://localhost/api/telegram/backup', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': key ?? '' }, body: JSON.stringify(update) });
+  return [r.status, target.telegram.filter((m) => m.text).at(-1)];
+};
+const chat = { id: -9, type: 'supergroup' };
+const press = (data, id = 1, where = chat) => ({ callback_query: { id: 'q', from: { id }, data, message: { message_id: 7, chat: where } } });
+const write = (text, id = 1, where = chat) => ({ message: { message_id: 8, from: { id }, chat: where, text } });
+const turnOn = async (target) => {
+  target.telegram.length = 0;
+  assert.deepEqual((await target.call('/admin/backup/bot', { on: true })).body, { on: true });
+  const set = target.telegram.find((m) => m.method === 'setWebhook');
+  assert.ok(set.url.endsWith('/api/telegram/backup') && set.secret_token.length === 64);
+  secret = set.secret_token;
+};
+assert.equal((await hook(a, write('/backups')))[0], 401);
+assert.equal((await a.call('/admin/backup/bot', { on: true }, 'POST', '')).status, 401);
+await a.call('/admin/settings', { autoBackupBotToken: 'taken:x' }, 'PUT');
+assert.match((await a.call('/admin/backup/bot', { on: true })).body.error, /another program/);
+await a.call('/admin/settings', { autoBackupBotToken: 'own:x' }, 'PUT');
+await turnOn(a);
+assert.deepEqual((await a.call('/admin/backup/bot')).body, { on: true });
+assert.equal((await hook(a, write('/backups'), 'wrong'))[0], 401);
+assert.deepEqual(await hook(a, write('/backups', 1, { id: -8, type: 'private' })), [200, undefined]);
+assert.equal((await hook(a, write('hello')))[1], undefined);
+assert.equal((await hook(a, write('/backups', 2)))[1], undefined);
+assert.match((await hook(a, press('list', 2)))[1].text, /فقط مدیر/);
+
+// The list has the last ten, and a backup in several files is one of them.
+const parts = await manual();
+assert.ok(parts.length >= 2);
+const buttonsOf = (m) => m.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+const sentDocs = a.telegram.filter((m) => m.method === 'sendDocument');
+assert.deepEqual(sentDocs.map((m) => Boolean(m.reply_markup)), parts.map((_, i) => i === parts.length - 1));
+for (let i = 0; i < 9; i++) await a.db.prepare("UPDATE settings SET value = json_insert(value, '$[#]', json_object('at', ?, 'bot', 'own', 'kind', 'auto', 'history', json('false'), 'parts', json('[{\"part\":1,\"last\":true,\"id\":\"x\"}]'))) WHERE key = 'backup_files'").bind(i + 1).run();
+await manual();
+const [, menu] = await hook(a, write('/backups@my_bot'));
+assert.equal(menu.reply_markup.inline_keyboard.length, 10);
+const pick = buttonsOf(menu)[0];
+const [, question] = await hook(a, press(pick));
+assert.equal(question.method, 'editMessageText');
+const go = buttonsOf(question)[0];
+assert.ok(go.startsWith('go:l:') && go.length <= 64);
+
+// One file in each run, after a copy of the current state; pressing twice starts one restore.
+await run("UPDATE services SET name = 'changed', last_status = 'healthy' WHERE id = 's1'");
+await run("DELETE FROM check_failures WHERE service_id = 's2'");
+await run("DELETE FROM check_slots");
+await hook(a, press(go, 2));
+assert.equal(await a.db.prepare("SELECT 1 FROM settings WHERE key = 'backup_restore'").first(), null);
+await hook(a, press(go));
+const copy = a.telegram.find((m) => m.method === 'sendDocument');
+assert.match(await copy.document.text(), /"changed"/);
+await hook(a, press(go));
+assert.equal(a.telegram.filter((m) => m.method === 'sendDocument').length, 0);
+assert.equal((await a.db.prepare("SELECT name FROM services WHERE id = 's1'").first()).name, 'سرویس "یک"');
+let runs = 0;
+while (await a.db.prepare("SELECT 1 FROM settings WHERE key = 'backup_restore'").first()) { await tick(); assert.ok(++runs < 10); }
+assert.equal(runs, parts.length - 1);
+assert.match(a.telegram.filter((m) => m.text).at(-1).text, /تمام شد/);
+const held = async (target) => [(await target.rows('check_failures')).filter((r) => /^[fg]\d+$/.test(r.id)).length, (await target.rows('check_slots')).length >= 8640];
+assert.deepEqual(await held(a), [27000, true]);
+const errors = (await a.rows('check_failures')).filter((r) => r.id === 'g5')[0].error;
+assert.ok(errors.startsWith('],["خطا" 5'));
+
+// Files sent to the bot of another installation, out of order, and one saved from the panel.
+await b.call('/admin/settings', { autoBackupBotToken: 'two:x', autoBackupChatId: '5' }, 'PUT');
+await turnOn(b);
+const mine = { id: 5, type: 'private' };
+const send = async (text) => (await hook(b, { message: { message_id: 9, chat: mine, from: { id: 3 }, document: { file_id: store(text), file_size: 100 } } }))[1];
+const texts = await Promise.all(sentDocs.map((m) => m.document.text()));
+for (const text of texts.slice(1).reverse()) assert.match((await send(text)).text, /بخش ۱/);
+const all = await send(texts[0]);
+assert.match(all.text, /کامل رسید/);
+await b.db.prepare('DELETE FROM check_failures').run();
+await hook(b, press(buttonsOf((await hook(b, press(buttonsOf(all)[0], 3, mine)))[1])[0], 3, mine));
+for (runs = 0; await b.db.prepare("SELECT 1 FROM settings WHERE key = 'backup_restore'").first(); runs++) { assert.ok(runs < 10); await b.worker.scheduled({ cron: '* * * * *' }); }
+assert.deepEqual(await held(b), [27000, true]);
+assert.deepEqual((await b.db.prepare("SELECT value FROM settings WHERE key LIKE 'auto_backup_%' AND (key LIKE '%token' OR key LIKE '%chat_id') ORDER BY key").all()).results.map((r) => r.value), ['two:x', '5']);
+assert.equal(await b.db.prepare("SELECT 1 FROM settings WHERE key GLOB 'backup_inbox:*'").first(), null);
+assert.match((await send('{"hello":1}')).text, /نیست/);
+// Rows that are not split into lines, as in a file saved by an earlier version of the panel.
+const plain = await send(JSON.stringify({ version: '4.0.0', exportedAt: '2026-12-01T00:00:00.000Z', history: true, tables: { services: { columns: ['id', 'name', 'url', 'created_at'], rows: [['p1', 'plain', 'https://p', 1]] } } }));
+await hook(b, press(buttonsOf(plain)[0].replace('pick', 'go'), 3, mine));
+assert.equal((await b.db.prepare("SELECT name FROM services WHERE id = 'p1'").first()).name, 'plain');
+// A file that is gone is tried three times; then the restore ends and says so.
+const broken = await send(texts[0].replace(/"exportedAt":"[^"]+"/, '"exportedAt":"2026-12-02T00:00:00.000Z"').replace('"last":false', '"last":true'));
+stored.delete('f' + (storedCount - 1));
+await hook(b, press(buttonsOf(broken)[0].replace('pick', 'go'), 3, mine));
+for (runs = 0; await b.db.prepare("SELECT 1 FROM settings WHERE key = 'backup_restore'").first(); runs++) { assert.ok(runs < 5); await b.worker.scheduled({ cron: '* * * * *' }); }
+assert.equal(runs, 2);
+assert.match(b.telegram.filter((m) => m.text).at(-1).text, /متوقف شد/);
+// Another bot in the settings does not answer until it is turned on again.
+await b.call('/admin/settings', { autoBackupBotToken: 'three:x' }, 'PUT');
+assert.deepEqual((await b.call('/admin/backup/bot')).body, { on: false });
+assert.equal((await hook(b, write('/backups', 3, mine)))[1], undefined);
+assert.deepEqual((await a.call('/admin/backup/bot', { on: false })).body, { on: false });
+assert.equal(a.telegram.at(-1).method, 'deleteWebhook');
 console.log('Backup checks passed');
 await Promise.all([a.mf.dispose(), b.mf.dispose()]);
 process.exit(0);

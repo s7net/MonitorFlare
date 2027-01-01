@@ -26,8 +26,8 @@ async function historyPage(db: D1Database, table: BackupTable, columns: string[]
   return { text: row!.text.slice(1, -1), next: JSON.parse(row!.last)[0] ?? null };
 }
 
-/** How much one file and one run may take. Telegram takes 50 MB from a bot; the free plan allows about 10 ms of work and 50 queries. */
-export const backupLimits = (paid: boolean) => (paid ? { size: 40_000_000, pages: 500 } : { size: 2_000_000, pages: 8 });
+/** How much one file and one run may take. Telegram gives a bot back at most 20 MB, and a Persian letter is two bytes; the free plan allows about 10 ms of work and 50 queries. */
+export const backupLimits = (paid: boolean) => (paid ? { size: 9_000_000, pages: 500 } : { size: 2_000_000, pages: 8 });
 
 /** The next file of a backup, as text. The first has everything but the history, then as much of that as fits; `next` asks for the rest. */
 export async function backupPart(db: D1Database, from: BackupCursor | null, history: boolean, { size, pages } = backupLimits(false)) {
@@ -93,13 +93,54 @@ const LIVE: Partial<Record<BackupTable, Record<string, (value: string, now: (col
   },
 };
 
+/** Rows as the JSON text they have in the file, without the brackets around them. */
+interface TableText { columns: string[]; texts: string[] }
+
+/** The tables of a file. Ours have a page of rows on each line, which goes to the database as it is: parsing it is too much work for the free plan. */
+export function readBackupText(text: string): Partial<Record<string, TableRows | TableText>> {
+  const start = text.indexOf('"tables":{\n');
+  const tables: Record<string, TableText> = {};
+  let open: TableText | undefined;
+  for (let line of start < 0 ? [] : text.slice(start + 11).split('\n')) {
+    if (line === '}}') return tables;
+    const head = /^"(\w+)":\{"columns":(\[[^\]]*\]),"rows":\[/.exec(line);
+    if (head) { open = tables[head[1]] = { columns: JSON.parse(head[2]), texts: [] }; line = line.slice(head[0].length); }
+    if (!open) break;
+    // A row ends with ], so only the end of a table has ]}.
+    const end = /\]\},?$/.exec(line);
+    const rows = line.slice(0, end ? end.index : line.endsWith(',') ? -1 : undefined);
+    if (rows) open.texts.push(rows);
+    if (end) open = undefined;
+  }
+  const data = JSON.parse(text);
+  if (!data?.tables || typeof data.tables !== 'object') throw new Error('Invalid backup file structure');
+  return data.tables;
+}
+
+// D1 takes at most 2 MB in one value; a letter is up to three bytes.
+const VALUE = 600_000;
+function inPieces(rows: unknown[][]): string[] {
+  const pieces: string[] = [];
+  let part: string[] = [], size = 0;
+  const flush = () => { if (part.length) pieces.push(part.join(',')); part = []; size = 0; };
+  for (const row of rows) {
+    const text = JSON.stringify(row);
+    if (size + text.length > VALUE) flush();
+    part.push(text);
+    size += text.length;
+  }
+  flush();
+  return pieces;
+}
+
 /** Writes rows of a backup; one with the same key is replaced and the others stay. Can be given a file in parts. */
-export async function restoreTables(db: D1Database, tables: Partial<Record<string, TableRows>>): Promise<void> {
-  const statements: D1PreparedStatement[] = [];
+export async function restoreTables(db: D1Database, tables: Partial<Record<string, TableRows | TableText>>): Promise<void> {
+  let statements: D1PreparedStatement[] = [], size = 0, written = false;
   for (const name of Object.keys(BACKUP_TABLES) as BackupTable[]) {
     const data = tables[name];
-    if (!data?.rows?.length) continue;
-    if (!Array.isArray(data.columns) || !Array.isArray(data.rows) || !data.rows.every(Array.isArray)) throw new Error('Invalid backup file structure');
+    if (!data || !('texts' in data ? data.texts : data.rows)?.length) continue;
+    if (!Array.isArray(data.columns) || (!('texts' in data) && (!Array.isArray(data.rows) || !data.rows.every(Array.isArray)))) throw new Error('Invalid backup file structure');
+    const pieces = 'texts' in data ? data.texts.flatMap((t) => (t.length > VALUE ? inPieces(JSON.parse(`[${t}]`)) : t)) : inPieces(data.rows);
     // Only columns this database has, so the names below never come from the file.
     const { results } = await db.prepare(`SELECT name FROM pragma_table_info('${name}')`).all<{ name: string }>();
     const columns = results.map((r) => r.name).filter((c) => data.columns.includes(c));
@@ -110,18 +151,15 @@ export async function restoreTables(db: D1Database, tables: Partial<Record<strin
     // REPLACE also fills a missing value with the column's default.
     const sql = `INSERT OR REPLACE INTO ${name} (${columns.join(', ')}) SELECT ${columns.map((c) => LIVE[name]?.[c]?.(value(c), now) ?? value(c)).join(', ')}
       FROM json_each(?) j ${name === 'settings' ? 'WHERE ' + kept(value('key')) : ''}`;
-    // D1 takes at most 2 MB in one value; a letter is up to three bytes.
-    let part: string[] = [], size = 0;
-    const flush = () => { if (part.length) statements.push(db.prepare(sql).bind(`[${part.join(',')}]`)); part = []; size = 0; };
-    for (const row of data.rows) {
-      const text = JSON.stringify(row);
-      if (size + text.length > 600_000) flush();
-      part.push(text);
-      size += text.length;
+    for (const piece of pieces) {
+      // A large file is written in turns, each by itself; doing one again changes nothing.
+      if (size + piece.length > 3_000_000) { await db.batch(statements); statements = []; size = 0; }
+      statements.push(db.prepare(sql).bind(`[${piece}]`));
+      size += piece.length;
+      written = true;
     }
-    flush();
   }
-  if (!statements.length) return;
+  if (!written) return;
   await db.batch([...statements, db.prepare("DELETE FROM settings WHERE key GLOB 'cache:*'")]);
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Banner, Empty, Loader } from '@cloudflare/kumo';
+import { Empty, Loader, Notice } from '../components/Basics';
 import { IncidentCard } from '../components/Incidents';
 import { ArrowLeftIcon, ClockCounterClockwiseIcon, GaugeIcon, MegaphoneIcon, PulseIcon, SignInIcon, WrenchIcon } from '@phosphor-icons/react';
 import { api, boot, poll } from '../api';
@@ -144,7 +144,7 @@ export function StatusPage() {
           </div>
         )}
 
-        {failed && <Banner variant="alert" title={t('Refresh failed')} />}
+        {failed && <Notice>{t('Refresh failed')}</Notice>}
         {services === null ? (!failed &&
           <div className="flex justify-center py-20">
             <Loader />

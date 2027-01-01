@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Empty, Loader, Table, Text } from '@cloudflare/kumo';
+import { Empty, Loader } from '../components/Basics';
 import { ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, boot, poll } from '../api';
 import type { CheckHistory, HealthCheck, Service } from '../types';
@@ -140,8 +140,8 @@ export function ServicePage() {
                   <h1 className="min-w-0 break-words text-2xl font-semibold leading-tight tracking-tight sm:text-4xl">{service.name}</h1>
                   {service.groupName && <span className="rounded-md bg-kumo-base/70 px-2.5 py-1 text-sm font-medium text-kumo-default">{service.groupName}</span>}
                 </div>
-                {service.displayUrl && <p className="max-w-full truncate font-mono text-sm text-kumo-subtle sm:text-base">{service.displayUrl}</p>}
-                <p dir="auto" className="justify-self-start text-sm text-kumo-subtle sm:text-base">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</p>
+                {service.displayUrl && <p className="max-w-full truncate font-mono text-sm text-kumo-default opacity-75 sm:text-base">{service.displayUrl}</p>}
+                <p dir="auto" className="justify-self-start text-sm text-kumo-default opacity-75 sm:text-base">{phrases.lastChecked(timeAgo(service.lastCheckedAt))}</p>
               </div>
               <StatusPill status={service.lastStatus} />
             </div>
@@ -172,7 +172,7 @@ export function ServicePage() {
             <section className="grid gap-3">
               <h2 className="text-lg font-semibold">{t('Recent outages')}</h2>
               {outages.length === 0 ? (
-                <Text variant="secondary">{t('No outages in the recorded history.')}</Text>
+                <p className="text-kumo-subtle">{t('No outages in the recorded history.')}</p>
               ) : (
                 <ul className="divide-y divide-kumo-line rounded-xl border border-kumo-line">
                   {outages.slice(0, 10).map((o) => (

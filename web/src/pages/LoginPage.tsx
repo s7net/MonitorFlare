@@ -3,7 +3,8 @@ import { Banner, Button, Input } from '@cloudflare/kumo';
 import { ArrowLeftIcon, ArrowRightIcon, FingerprintIcon, PulseIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { api, boot, errorMessage, setAuthCookie } from '../api';
 import { browserSupportsWebAuthn, startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { LangToggle, ThemeToggle, cachedBrand, type Brand } from '../components/common';
+import { cachedBrand, type Brand } from '../components/common';
+import { LangButton, ThemeButton } from '../components/Toggles';
 import { CodeInput } from '../components/CodeInput';
 import { UptimeWall } from '../components/StatusTools';
 import { isFa, t } from '../i18n';
@@ -33,8 +34,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             <span className="truncate text-base font-semibold">{(isFa && brand?.brandNameFa?.trim()) || brand?.brandName || ''}</span>
           </a>
           <div className="-me-2 flex shrink-0">
-            <LangToggle />
-            <ThemeToggle />
+            <LangButton />
+            <ThemeButton />
           </div>
         </header>
         <main className="flex flex-1 items-center justify-center pt-6 pb-24">

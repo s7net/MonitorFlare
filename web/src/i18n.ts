@@ -1,4 +1,3 @@
-import { FA_ADMIN } from './i18n-admin';
 
 // Every page defaults to Persian; the choice is shared by the status page and the admin panel.
 const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem('mf-lang');
@@ -19,15 +18,14 @@ if (typeof document !== 'undefined') {
     const name = (isFa && b?.brandNameFa?.trim()) || b?.brandName;
     if (name) document.title = document.title.replace('MonitorFlare', name);
   } catch { /* no cached brand */ }
-  // Estedad everywhere (it has Latin glyphs too); one variable file covers every weight.
-  const font = document.createElement('style');
-  font.textContent = `@font-face { font-family: Estedad; font-weight: 100 900; font-display: swap;
-    src: url('https://cdn.jsdelivr.net/gh/aminabedi68/Estedad@8.5/fonts/Estedad%5Bwght%5D.woff2') format('woff2'); }`;
-  document.head.appendChild(font);
 }
 
+/** The panel's words, which the public pages do not download. */
+let more: Record<string, string> = {};
+export const addWords = (words: Record<string, string>) => { more = words; };
+
 /** Persian for an English interface string; English (or anything missing) passes through. */
-export const t = (text: string) => (isFa ? FA[text] ?? FA_ADMIN[text] ?? text : text);
+export const t = (text: string) => (isFa ? FA[text] ?? more[text] ?? text : text);
 
 /** Confirmation title for deleting a named item; the name is isolated so mixed scripts read right. */
 export const confirmDelete = (name: string) => isFa ? `«\u2068${name}\u2069» حذف شود؟` : `Delete “\u2068${name}\u2069”?`;
@@ -86,6 +84,7 @@ const FA: Record<string, string> = {
   'Recent outages': 'اختلال‌های اخیر', 'No outages in the recorded history.': 'در بازه ثبت‌شده اختلالی نبوده است.', 'From': 'از', 'until now': 'تا این لحظه', 'to': 'تا',
   'You will get new announcements even with this page closed.': 'از این به بعد اطلاعیه‌های جدید حتی با بسته بودن این صفحه هم به شما اطلاع داده می‌شود.',
   'Get a notification for new announcements and status changes.': 'برای اطلاعیه‌های جدید و تغییر وضعیت سرویس‌ها اعلان بگیرید.',
+  'Loading': 'در حال بارگذاری',
   'Previous': 'قبلی', 'Next': 'بعدی', 'Pages': 'صفحه‌ها',
   'Updated': 'به‌روزشده', 'Last checked': 'آخرین بررسی',
   'Alerts enabled': 'هشدارها فعال شد',

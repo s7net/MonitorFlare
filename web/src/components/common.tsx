@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Badge, Button, Tooltip } from '@cloudflare/kumo';
 import { CaretLeftIcon, CaretRightIcon, DesktopIcon, MoonIcon, SunIcon, TranslateIcon } from '@phosphor-icons/react';
-import type { HealthCheck, Service } from '../types';
+import type { HealthCheck } from '../types';
 import { useTheme, type ThemeMode } from '../theme';
 import { locale, ms, num, phrases } from '../format';
 import { isFa, setLang, t } from '../i18n';
@@ -9,7 +8,6 @@ import { isFa, setLang, t } from '../i18n';
 const NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dark: 'system' };
 const ICON = { system: DesktopIcon, light: SunIcon, dark: MoonIcon };
 
-/** Switches between Persian and English; the label names the other language in that language. */
 /** Brand from the last visit, so a refresh doesn't flash the default name and logo before settings load. */
 export interface Brand { brandName: string; brandNameFa?: string; brandLogoUrl?: string; brandColor?: string }
 export function cachedBrand(): Brand | null {
@@ -19,45 +17,22 @@ export function rememberBrand(s: Brand) {
   localStorage.setItem('mf-brand', JSON.stringify({ brandName: s.brandName, brandNameFa: s.brandNameFa, brandLogoUrl: s.brandLogoUrl, brandColor: s.brandColor }));
 }
 
-export function LangToggle({ className }: { className?: string }) {
-  const label = isFa ? 'English' : 'فارسی';
-  const onClick = () => setLang(isFa ? 'en' : 'fa');
-  if (className) return <button type="button" className={className} onClick={onClick} title={label} aria-label={label}><TranslateIcon size={16} /></button>;
-  return <Button variant="ghost" shape="square" icon={<TranslateIcon size={16} />} aria-label={label} title={label} onClick={onClick} />;
+/** Switches between Persian and English; the label names the other language in that language. */
+export const langLabel = isFa ? 'English' : 'فارسی';
+export const switchLang = () => setLang(isFa ? 'en' : 'fa');
+
+export function LangToggle({ className }: { className: string }) {
+  return <button type="button" className={className} onClick={switchLang} title={langLabel} aria-label={langLabel}><TranslateIcon size={16} /></button>;
 }
 
-export function ThemeToggle({ filled = false, className }: { filled?: boolean; className?: string }) {
+export function useThemeToggle() {
   const [mode, setMode] = useTheme();
-  const Icon = ICON[mode];
-  if (className) return (
-    <button type="button" className={className} title={`Theme: ${mode}`} aria-label={`Theme: ${mode}. Switch to ${NEXT[mode]}`} onClick={() => setMode(NEXT[mode])}>
-      <Icon size={16} />
-    </button>
-  );
-  return (
-    <Tooltip
-      content={`Theme: ${mode}`}
-      render={
-        <Button
-          variant="ghost"
-          shape="square"
-          icon={filled ? <Icon size={20} weight="fill" className="size-5 text-kumo-default" /> : <Icon size={16} />}
-          aria-label={`Theme: ${mode}. Switch to ${NEXT[mode]}`}
-          onClick={() => setMode(NEXT[mode])}
-        />
-      }
-    />
-  );
+  return { Icon: ICON[mode], title: `Theme: ${mode}`, label: `Theme: ${mode}. Switch to ${NEXT[mode]}`, onClick: () => setMode(NEXT[mode]) };
 }
 
-export function StatusBadge({ status }: { status?: Service['lastStatus'] }) {
-  if (!status) return <Badge variant="neutral" appearance="dot">{t('Pending')}</Badge>;
-  if (status === 'maintenance') return <Badge variant="info" appearance="dot">{t('Maintenance')}</Badge>;
-  return status === 'healthy' ? (
-    <Badge variant="success" appearance="dot">{t('Operational')}</Badge>
-  ) : (
-    <Badge variant="error" appearance="dot">{t('Down')}</Badge>
-  );
+export function ThemeToggle({ className }: { className: string }) {
+  const { Icon, title, label, onClick } = useThemeToggle();
+  return <button type="button" className={className} title={title} aria-label={label} onClick={onClick}><Icon size={16} /></button>;
 }
 
 const timestampFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
@@ -77,27 +52,46 @@ export function timeAgo(value?: string | number | Date | null) {
   return phrases.ago(Math.round(seconds / 86400), 'd');
 }
 
+/** A strip of bars as one control: click a bar or move with the arrow keys; `text` describes the chosen one. */
+export function BarStrip({ label, count, selected, onSelect, text, className, children }: {
+  label: string; count: number; selected: number | null; onSelect: (i: number | null) => void; text: (i: number) => string; className: string; children: React.ReactNode;
+}) {
+  const at = selected ?? count - 1;
+  const MOVE: Record<string, number | null> = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: count - 1, Escape: null };
+  return (
+    <div role="slider" tabIndex={0} dir="ltr" aria-label={label} aria-valuemin={0} aria-valuemax={count - 1} aria-valuenow={at} aria-valuetext={text(at)}
+      className={`${className} rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current`}
+      onKeyDown={(e) => {
+        if (!(e.key in MOVE)) return;
+        e.preventDefault();
+        const next = MOVE[e.key];
+        onSelect(next === null ? null : Math.max(0, Math.min(count - 1, next)));
+      }}>
+      {children}
+    </div>
+  );
+}
+
 /** One bar per check (or quarter-hour), oldest on the left; empty slots pad to `slots` so rows line up. */
 export function UptimeBars({ checks, slots = 90 }: { checks: HealthCheck[]; slots?: number }) {
   const [selected, select] = useState<string>();
-  const current = checks.find(c => c.id === selected);
   const recent = checks.slice(0, slots).reverse();
+  const index = recent.findIndex((c) => c.id === selected);
   const padding = Math.max(0, slots - recent.length);
+  const text = (c?: HealthCheck) => (c ? `${formatTime(c.timestamp)} · ${c.status} · ${ms(c.responseTime)}${c.error ? ` · ${c.error}` : ''}` : t('No data'));
   return (
     <>
-    <div dir="ltr" className="flex h-8 items-stretch gap-px">
+    <BarStrip label={t('Last 24 hours')} count={Math.max(1, recent.length)} selected={index < 0 ? null : index} text={(i) => text(recent[i])}
+      onSelect={(i) => select(i === null ? undefined : recent[i]?.id)} className="flex h-8 items-stretch gap-px">
       {Array.from({ length: padding }, (_, i) => (
         <span key={`p${i}`} className="flex-1 rounded-sm bg-kumo-fill" />
       ))}
       {recent.map((c) => (
-        <button type="button" onClick={() => select(selected === c.id ? undefined : c.id)}
-          key={c.id}
-          title={`${formatTime(c.timestamp)} · ${c.status} · ${ms(c.responseTime)}${c.error ? ` · ${c.error}` : ''}`}
-          className={`flex-1 rounded-sm ${c.status === 'healthy' ? 'bg-[#129578]' : 'bg-kumo-danger'}`}
-        />
+        <span key={c.id} title={text(c)} onClick={() => select(selected === c.id ? undefined : c.id)}
+          className={`flex-1 cursor-pointer rounded-sm ${c.status === 'healthy' ? 'bg-[#129578]' : 'bg-kumo-danger'} ${selected === c.id ? 'outline-2 outline-offset-1 outline-current' : ''}`} />
       ))}
-    </div>
-    {current && <p role="status" className="mt-2 text-xs">{formatTime(current.timestamp)} · {current.status} · {ms(current.responseTime)} {current.error}</p>}
+    </BarStrip>
+    {index >= 0 && <p role="status" className="mt-2 text-xs">{text(recent[index])}</p>}
     </>
   );
 }
@@ -116,7 +110,7 @@ export function LatencyChart({ checks }: { checks: HealthCheck[] }) {
   const line = points.map((c, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(c.responseTime).toFixed(1)}`).join(' ');
   return (
     <div className="grid gap-1.5" dir="ltr">
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-40 w-full" aria-label={t('Response time chart')}>
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" className="h-40 w-full" aria-label={t('Response time chart')}>
         <path d={`${line} L${width},${height} L0,${height} Z`} className="fill-[#129578]/10" />
         <path d={line} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={2} className="stroke-[#129578]" />
         {points.map((c, i) =>

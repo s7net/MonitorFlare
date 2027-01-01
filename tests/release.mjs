@@ -537,13 +537,27 @@ try {
   for (const path of ['/admin', '/admin/login', '/incidents/x', '/monitoring/%ZZ']) assert.deepEqual(await missing(path, 'text/html'), [404, page404], path);
   for (const [path, accept] of [['/nothing-here', '*/*'], ['/api/nothing', 'text/html']]) assert.deepEqual(await missing(path, accept), [404, '404 Not Found']);
   // Page files are cached for good only under their own build's version.
-  const ui = (await (await fetch('/')).text()).match(/app\.css\?v=(\w+)/)[1];
-  for (const file of ['app.js', 'app.css']) {
+  const ui = (await (await fetch('/')).text()).match(/public\.css\?v=(\w+)/)[1];
+  for (const file of ['app.js', 'app.css', 'public.js', 'public.css']) {
     const own = await fetch('/_app/' + file + '?v=' + ui);
     assert.ok(own.headers.get('cache-control').includes('immutable'));
     assert.equal(own.headers.get('x-mf-ui'), ui);
     assert.ok((await own.text()).includes(ui));
     assert.equal((await fetch('/_app/' + file + '?v=newer')).headers.get('cache-control'), 'no-store');
+  }
+  // The font comes from the Worker itself, and no page needs another site to draw its text.
+  const home = await (await fetch('/')).text();
+  const fontFiles = [...home.matchAll(/url\('([^']+)'\)/g)].map((m) => m[1]);
+  assert.equal(fontFiles.length, 2);
+  for (const file of fontFiles) {
+    const font = await fetch(file);
+    assert.ok(file.startsWith('/_app/') && font.headers.get('cache-control').includes('immutable'));
+    assert.equal(Buffer.from(await font.arrayBuffer()).toString('latin1', 0, 4), 'wOF2');
+  }
+  // Visitors never download the panel, and the sign-in page is never built from the visitors' files.
+  for (const [path, own, other] of [['/', 'public', 'app'], ['/nothing-here', 'public', 'app'], ['/hidden-panel/login', 'app', 'public']]) {
+    const html = await (await fetch(path, { headers: { accept: 'text/html' } })).text();
+    assert.ok(html.includes(`/_app/${own}.js?v=${ui}`) && !html.includes(`/_app/${other}.`), path);
   }
   await put('/admin/settings', { baseUrl: 'Status.Example.com/' });
   assert.equal((await admin()).baseUrl, 'https://status.example.com');

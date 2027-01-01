@@ -3,7 +3,7 @@ import { BellIcon, BellRingingIcon, CaretDownIcon, RssIcon } from '@phosphor-ico
 import { api, poll } from '../api';
 import { ms, num, percent, phrases } from '../format';
 import type { PublicSettings, Service } from '../types';
-import { formatTime, timeAgo } from './common';
+import { BarStrip, formatTime, timeAgo } from './common';
 import { t } from '../i18n';
 
 interface Bucket { service: string; slot: number; total: number; healthy: number }
@@ -15,6 +15,16 @@ function cachedHistory(days: number): History | undefined {
 }
 function rememberHistory(days: number, h: History) {
   try { sessionStorage.setItem('mf-uptime-' + days, JSON.stringify(h)); } catch { /* storage full or blocked */ }
+}
+
+/** The strip at the top and the list below show the same numbers, so they share one request. */
+const loading = new Map<number, Promise<History>>();
+function loadHistory(days: number): Promise<History> {
+  const running = loading.get(days) ?? api<History>('/api/uptime?days=' + days)
+    .then((h) => { rememberHistory(days, h); return h; })
+    .finally(() => loading.delete(days));
+  loading.set(days, running);
+  return running;
 }
 
 /** Lost only when a refresh really failed; the time since the last one says nothing, as a hidden tab does not refresh. */
@@ -139,18 +149,16 @@ function Row({ s, history, settings, compact }: { compact: boolean; s: Service; 
         </button>
       </div>
     </div>
-    {history && <div dir="ltr" className="flex h-7 gap-[2px]">
+    {history && <BarStrip label={`${t('Uptime')} ${s.name}`} count={history.slots} selected={selected} onSelect={setSelected} text={detail} className="flex h-7 gap-[2px]">
       {Array.from({ length: history.slots }, (_, i) => {
         const b = buckets.get(i) ?? (i === history.slots - 1 ? liveBucket([s]) : undefined);
-        const label = detail(i);
-        return <button type="button" key={i}
+        return <span key={i}
           className={`mf-bar min-w-0 flex-1 cursor-pointer rounded-[2px] ${barColor(b)} ${i < history.slots - MOBILE_BARS ? 'max-sm:hidden' : ''} ${selected === i ? 'outline-2 outline-offset-1 outline-current' : ''}`}
-          style={{ animationDelay: `${Math.min(i * 6, 400)}ms` }}
-          aria-label={label} aria-pressed={selected === i} title={label}
+          title={detail(i)}
           onClick={() => setSelected(i === selected ? null : i)} />;
       })}
-    </div>}
-    {selected !== null && history && <p role="status" className="mf-fade font-mono text-xs text-kumo-subtle">{detail(selected)}</p>}
+    </BarStrip>}
+    {selected !== null && history && <p role="status" dir="auto" className="justify-self-start mf-fade font-mono text-xs text-kumo-subtle">{detail(selected)}</p>}
     {open && (
       <dl className="mf-fade flex flex-wrap gap-x-6 gap-y-1 text-xs text-kumo-subtle">
         {!compact && s.latency != null && s.lastStatus === 'healthy' && <div className="flex gap-1.5"><dt>{t('Response')}</dt><dd className="text-kumo-default">{ms(s.latency)}</dd></div>}
@@ -191,7 +199,7 @@ function barColor(b?: Bucket) {
 
 export function groupState(list: Service[]): [string, string] {
   const down = list.filter(s => s.lastStatus === 'unhealthy').length;
-  if (down) return [down === list.length ? t('Down') : phrases.down(down), 'text-[#e5000e]'];
+  if (down) return [down === list.length ? t('Down') : phrases.down(down), 'text-kumo-danger'];
   if (list.some(s => s.lastStatus === 'maintenance')) return [t('Maintenance'), 'text-kumo-info'];
   return [phrases.services(list.length), ''];
 }
@@ -213,7 +221,7 @@ function Group({ subgroup, name, list, history, days, children, nested }: { subg
   if (subgroup) return <div>
     <button type="button" onClick={toggle} aria-expanded={open}
       className="flex w-full cursor-pointer items-center justify-between gap-3 bg-kumo-fill/40 px-4 py-2 text-start text-sm font-medium text-kumo-subtle transition-colors hover:bg-kumo-fill/70 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5">
-      <span className="flex min-w-0 items-center gap-2">{caret}<span className="truncate text-kumo-default">{name}</span><span className="font-normal">{num(list.length)}</span></span>
+      <span className="flex min-w-0 items-center gap-2">{caret}<span className="truncate text-kumo-default">{name}</span><span className="font-normal text-kumo-default opacity-75">{num(list.length)}</span></span>
       {tone && <span className={`shrink-0 font-normal ${tone}`}>{label}</span>}
     </button>
     {open && <div className="divide-y divide-kumo-line border-t border-kumo-line">{children}{nested}</div>}
@@ -246,7 +254,7 @@ export function OverallUptime({ services, children }: { services: Service[]; chi
   const [history, setHistory] = useState<History | undefined>(() => cachedHistory(1));
   useEffect(() => {
     let active = true;
-    const load = () => api<History>('/api/uptime?days=1').then(h => { if (active) { setHistory(h); rememberHistory(1, h); } }).catch(() => {});
+    const load = () => loadHistory(1).then(h => { if (active) setHistory(h); }).catch(() => {});
     const stop = poll(load, 5 * 60_000);
     return () => { active = false; stop(); };
   }, []);
@@ -266,12 +274,12 @@ export function OverallUptime({ services, children }: { services: Service[]; chi
       </div>}
     </div>
     <div className="grid gap-2">
-      <div dir="ltr" className="flex h-10 gap-[3px]">
+      <div dir="ltr" role="img" aria-label={t('Uptime, last 24 hours') + (total ? ' · ' + percent(healthy * 100 / total) : '')} className="flex h-10 gap-[3px]">
         {Array.from({ length: history?.slots ?? 96 }, (_, i) => {
           const b = slots.get(i) ?? (history && i === history.slots - 1 ? liveBucket(services) : undefined);
           const start = history ? history.from + i * history.width : 0;
           const label = history ? formatTime(start * 1000) + ' · ' + (b ? percent(100 * b.healthy / b.total) : t('No data')) : '';
-          return <span key={i} title={label} aria-label={label}
+          return <span key={i} title={label}
             className={`min-w-0 flex-1 rounded-[2px] ${history ? barColor(b) : 'bg-kumo-fill'} ${i < (history?.slots ?? 96) - MOBILE_BARS ? 'max-sm:hidden' : ''}`} />;
         })}
       </div>
@@ -360,8 +368,8 @@ export function ServiceList({ services, settings, compact }: { compact: boolean;
     setHistory(cachedHistory(days));
     async function load() {
       try {
-        const data = await api<History>('/api/uptime?days=' + days);
-        if (active) { setHistory(data); rememberHistory(days, data); setFailed(false); }
+        const data = await loadHistory(days);
+        if (active) { setHistory(data); setFailed(false); }
       } catch { if (active) setFailed(true); }
     }
     const stop = poll(load, 5 * 60_000);

@@ -1,0 +1,223 @@
+html, body, #root { min-height: 100%; }
+body { background: var(--color-kumo-canvas, var(--color-kumo-base)); }
+
+.mf-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: .45rem .75rem;
+  border: 1px solid var(--color-kumo-line);
+  border-radius: .55rem;
+  background: var(--color-kumo-base);
+  font-size: .875rem;
+}
+button.mf-control { cursor: pointer; }
+.mf-control[aria-pressed=true], .mf-control:focus-visible {
+  border-color: var(--mf-brand, #6366f1);
+  background: color-mix(in srgb, var(--mf-brand, #6366f1) 10%, var(--color-kumo-base));
+}
+@media (max-width: 639px) {
+  .mf-heat { border-spacing: 1px 3px; font-size: 10px; }
+  .mf-heat thead th:nth-child(even) { color: transparent; }
+  .mf-heat td div { width: 100%; aspect-ratio: auto; height: 14px; }
+}
+
+@media (hover: hover) {
+  .mf-row:hover, .mf-group-heading:hover, .mf-control:hover {
+    background-color: color-mix(in srgb, currentColor 5%, var(--color-kumo-base));
+  }
+  .mf-bar:hover { outline: 1px solid currentColor; outline-offset: 1px; }
+}
+
+/* Soft motion for the public pages; nothing moves for people who ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .mf-fade { animation: mf-fade .45s cubic-bezier(.22,1,.36,1) both; }
+  /* Bars don't animate in: on every refresh that read as the services being checked again. */
+  .mf-bar {
+    transform-origin: bottom;
+    transition: transform .2s ease, filter .2s ease;
+  }
+  .mf-bar:hover { transform: scaleY(1.12); filter: brightness(1.08); }
+  main > * { animation: mf-fade .5s cubic-bezier(.22,1,.36,1) both; }
+  /* Forms with a password must never start invisible: Bitwarden skips fields it first sees while they fade in. */
+  .mf-admin main > * { animation-name: mf-rise; }
+  main > *:nth-child(2) { animation-delay: 60ms; }
+  main > *:nth-child(3) { animation-delay: 120ms; }
+  main > *:nth-child(4) { animation-delay: 180ms; }
+}
+@keyframes mf-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes mf-rise { from { transform: translateY(6px); } to { transform: none; } }
+@keyframes mf-grow { from { opacity: 0; transform: scaleY(.3); } to { opacity: 1; transform: none; } }
+
+[data-sidebar="sidebar"][data-state="collapsed"] .mf-sidebar-brand {
+  justify-content: center;
+  padding-inline: 0;
+}
+[data-sidebar="sidebar"][data-state="collapsed"] .mf-sidebar-brand > span {
+  display: none;
+}
+
+/* Sharp, extended look: square corners everywhere, wide display type, tracked mono labels. */
+/* Crisp, not square: every corner radius is capped small; round dots stay round. */
+:root {
+  --radius-xs: 2px; --radius-sm: 3px; --radius-md: 4px; --radius-lg: 5px;
+  --radius-xl: 6px; --radius-2xl: 8px; --radius-3xl: 8px; --radius-4xl: 8px;
+  --font-sans: Estedad, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: Estedad, ui-monospace, monospace;
+}
+/* No equal-width digits (tnum): in Estedad they also spread out slashes and gaps, as in "https:/ /" and "IR 2". */
+body, .font-mono, h1, h2, .mf-display {
+  font-family: Estedad, ui-sans-serif, system-ui, sans-serif;
+}
+h1, .mf-display { font-weight: 600; letter-spacing: 0; }
+h2 { font-weight: 500; letter-spacing: 0; }
+:root:lang(en) th, .mf-label:lang(en) {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--color-kumo-subtle);
+}
+
+/* Admin: calm tables with hairline borders and quiet headers. */
+.mf-admin main table th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-kumo-subtle);
+  background: color-mix(in srgb, var(--color-kumo-fill) 35%, transparent);
+  border-color: var(--color-kumo-line);
+}
+.mf-admin main table td { border-color: var(--color-kumo-line); }
+.mf-admin main div:has(> table) {
+  box-shadow: none;
+  border-radius: var(--radius-xl);
+}
+
+/* Admin, Vercel-like: soft grey sidebar, near-black primary buttons, flat cards. */
+.mf-admin aside > div:first-child { background: #fafafa; }
+[data-mode="dark"] .mf-admin aside > div:first-child { background: #0a0a0a; }
+body:has(.mf-admin) button[class*="emphasis-bg"] { background: #171717 !important; --tw-ring-color: #171717 !important; }
+[data-mode="dark"] body:has(.mf-admin) button[class*="emphasis-bg"] { background: #ededed !important; --tw-ring-color: #ededed !important; }
+/* Kumo's !text-white lives in the utilities layer, where a layered !important beats any unlayered rule. */
+@layer utilities {
+  [data-mode="dark"] body:has(.mf-admin) button[class*="emphasis-bg"] { color: #0a0a0a !important; }
+}
+/* Sidebar, Vercel-like: quiet muted rows, a small gap between them, and a clear active row. */
+.mf-admin aside [data-sidebar="menu"] { gap: 2px; }
+.mf-admin aside [data-sidebar="group"] { padding-block: 0; }
+.mf-admin aside [data-sidebar="group-label"] {
+  font-size: 12px; font-weight: 500; letter-spacing: 0; padding-block: 0;
+  color: color-mix(in srgb, var(--text-color-kumo-default, currentColor) 45%, transparent);
+}
+.mf-admin aside a[data-sidebar="menu-button"] {
+  position: relative; height: 34px; border-radius: 8px; font-size: 14px; font-weight: 400;
+  color: color-mix(in srgb, var(--text-color-kumo-default, currentColor) 68%, transparent);
+  transition: background-color .15s ease, color .15s ease;
+}
+.mf-admin aside a[data-sidebar="menu-button"] svg { width: 18px; height: 18px; opacity: .8; }
+.mf-admin aside a[data-sidebar="menu-button"]:hover {
+  color: var(--text-color-kumo-default, currentColor);
+  background: color-mix(in srgb, var(--text-color-kumo-default, currentColor) 5%, transparent);
+}
+.mf-admin aside a[data-sidebar="menu-button"][data-active="true"] {
+  color: var(--text-color-kumo-default, currentColor); font-weight: 500;
+  background: color-mix(in srgb, var(--text-color-kumo-default, currentColor) 8%, transparent);
+}
+.mf-admin aside a[data-sidebar="menu-button"][data-active="true"] svg { opacity: 1; }
+.mf-admin aside a[data-sidebar="menu-button"][data-active="true"]::before {
+  content: ""; position: absolute; inset-block: 9px; inset-inline-start: -8px; width: 2px; border-radius: 2px;
+  background: var(--text-color-kumo-default, currentColor);
+}
+.mf-admin aside[data-state="collapsed"] a[data-sidebar="menu-button"][data-active="true"]::before { display: none; }
+.mf-admin main [class*="shadow-xs"]:not(button) { box-shadow: none; }
+/* Kumo paints the primary button with a gradient layer; flatten it. */
+body:has(.mf-admin) button[class*="emphasis-bg"] > span[aria-hidden] { display: none; }
+
+/* Kumo pins the collapsed sidebar to the left; in Persian it belongs on the right. */
+[dir="rtl"] .mf-admin aside > div:first-child {
+  border-right-width: 0;
+  border-left: 1px solid var(--color-kumo-line);
+}
+[dir="rtl"] .mf-admin aside > div.fixed { left: auto; right: 0; }
+
+/* Messages come up from the bottom left in both languages, above the bar of buttons where a form has one. */
+.fixed.end-4.bottom-4 { inset-inline: auto; left: 1rem; }
+:root:has(.sticky.bottom-0.z-10) .fixed.end-4.bottom-4 { bottom: 5.5rem; }
+/* Collapsed sidebar: Kumo nudges each icon 3px left to centre it in LTR; in Persian the nudge goes right. */
+[dir="rtl"] .mf-admin aside[data-state="collapsed"] a[data-sidebar="menu-button"] > div { translate: 3px 0 !important; }
+/* The services table is laid out left to right for English names; Persian cell text keeps its own order. */
+.mf-admin [dir="ltr"] td :is(span, p) { unicode-bidi: plaintext; }
+.mf-admin [dir="ltr"] th { text-align: left; }
+
+/* Live status dots: a double beat, like a pulse. */
+@keyframes mf-beat {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  12% { transform: scale(1.45); }
+  24% { transform: scale(1); opacity: .7; }
+  36% { transform: scale(1.25); opacity: 1; }
+  50% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mf-beat { animation: mf-beat 1.6s ease-in-out infinite; }
+}
+/* Addresses, numbers and JSON read in a Latin face: Estedad spaces out slashes and colons. */
+input[dir="ltr"], textarea[dir="ltr"] { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* The service form has a label column, so its dialog is wider. */
+@media (min-width: 768px) { [role="dialog"]:has(#service-form) { width: min(68rem, calc(100vw - 2rem)); max-width: none; } }
+#service-form button[aria-haspopup] { width: 100%; justify-content: space-between; }
+
+/* Selects in admin forms fill their column, like the inputs beside them. */
+.mf-admin main form button[aria-haspopup] { width: 100%; justify-content: space-between; }
+/* The sidebar header lines up with the top bar (56px), so their bottom borders meet. */
+.mf-admin aside [data-sidebar="header"] { box-sizing: border-box; height: 56px; min-height: 56px; padding-block: 0; display: flex; align-items: center; }
+
+/* Tokens are typed left to right; the label stays in the page direction. */
+.ltr-field input { direction: ltr; text-align: left; }
+/* dir="auto" counts an empty field as left to right, which puts the cursor on the wrong side in Persian. */
+[dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown,
+/* English values whose hint is a Persian sentence. */
+[dir="rtl"] :is(input.words-hint, .words-hint input):placeholder-shown { direction: rtl; text-align: right; }
+/* Addresses read left to right in Persian too. */
+input[type="url"] { direction: ltr; text-align: left; }
+
+/* The server dashboard: one grid of equal panels; red only for a number over its limit. */
+.mf-dash {
+  --g-tip: light-dark(#fff, #1a1a1a); --g-grid: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .09)); --g-track: light-dark(#f0f0ef, #1c1c1c);
+  --g-calm: light-dark(#3f3f3d, #dcdbd7); --g-flare: light-dark(#d9540b, #ff7a2f); --g-steel: light-dark(#8095a8, #7990a5);
+  --g-teal: light-dark(#0f8f80, #45b8a8); --g-red: light-dark(#cf2030, #f5424f);
+}
+.mf-panel {
+  display: flex; flex-direction: column; gap: .5rem; min-width: 0; padding: 1.125rem 1.25rem 1.25rem;
+  border: 1px solid var(--color-kumo-line); border-radius: .75rem; background: var(--color-kumo-base);
+}
+
+/* The update a link points at: a tint behind it and a wave drawn under its status, both in the status color. Both leave after a few seconds. */
+.mf-linked { opacity: 0; animation: mf-linked 5s ease-in-out .3s; }
+.mf-wave { position: relative; }
+.mf-wave::after {
+  content: ""; position: absolute; inset-inline: 0; top: calc(100% - 2px); height: 6px; background: currentColor; opacity: 0;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3Q3 -1 6 3T12 3' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E") repeat-x;
+  animation: mf-wave-leave 5s linear .3s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mf-wave::after { animation: mf-wave-leave 5s linear .3s, mf-wave .9s cubic-bezier(.22,1,.36,1) .3s backwards; }
+}
+@keyframes mf-linked { 0%, 100% { opacity: 0; } 10%, 75% { opacity: .12; } }
+@keyframes mf-wave-leave { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes mf-wave { from { inset-inline-end: 100%; } }
+
+/* Alert template editor: variables, and the message as Telegram shows it. */
+.mf-var { color: #0f766e; background: rgb(20 184 166 / .12); border-radius: 3px; }
+.mf-var-bad { color: #b91c1c; background: rgb(239 68 68 / .14); border-radius: 3px; }
+[data-mode="dark"] .mf-var { color: #5eead4; }
+[data-mode="dark"] .mf-var-bad { color: #fca5a5; }
+.mf-tg { --tg-link: #2678b6; --tg-bubble: #fff; --tg-button: rgb(255 255 255 / .6); background: #cfdce6; color: #111; }
+[data-mode="dark"] .mf-tg { --tg-link: #6ab3f3; --tg-bubble: #182533; --tg-button: rgb(106 179 243 / .16); background: #0e1621; color: #f1f5f9; }
+.mf-tg code { color: var(--tg-link); unicode-bidi: isolate; }
+.mf-tg-card { display: grid; gap: 8px; }
+.mf-tg-card h3 { font-size: 17px; font-weight: 600; }
+.mf-tg-card blockquote { border-inline-start: 3px solid var(--tg-link); background: color-mix(in srgb, var(--tg-link) 10%, transparent); border-radius: 4px; padding: 4px 10px; font-size: 14px; }
+.mf-tg-card table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.mf-tg-card td { padding: 4px 8px; background: none; border: 0; text-align: start; }
+.mf-tg-card tr:nth-child(odd) { background: color-mix(in srgb, var(--tg-link) 8%, transparent); }

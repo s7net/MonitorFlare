@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Empty, Loader, Text } from '@cloudflare/kumo';
+import { Empty, Loader } from '../components/Basics';
 import { MegaphoneIcon, ArrowLeftIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { api, boot, poll } from '../api';
 import type { Incident } from '../types';

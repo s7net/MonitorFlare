@@ -2,24 +2,27 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-// One JS + one CSS file with fixed names: embed.mjs inlines them into the Worker bundle.
-export default defineConfig({
+// Fixed names, one file each: embed.mjs inlines them into the Worker bundle. Three runs, see "build" in package.json:
+// the panel (app.js, app.css), the public pages (public.js), then their styles (public.css, made from public.js).
+const INPUT: Record<string, string> = { public: 'src/public.tsx', 'public-css': 'src/public.css' };
+
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   build: {
     outDir: 'dist',
-    emptyOutDir: true,
-    cssCodeSplit: false,
+    emptyOutDir: !INPUT[mode],
+    cssCodeSplit: mode === 'public-css',
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
-      input: 'src/main.tsx',
+      input: INPUT[mode] ?? 'src/main.tsx',
       output: {
-        entryFileNames: 'app.js',
-        assetFileNames: 'app[extname]',
-        inlineDynamicImports: true,
+        entryFileNames: INPUT[mode] ? 'public.js' : 'app.js',
+        assetFileNames: INPUT[mode] ? 'public[extname]' : 'app[extname]',
+        codeSplitting: false,
       },
     },
   },
   server: {
     proxy: { '/api': 'http://localhost:8787' },
   },
-});
+}));

@@ -4,7 +4,7 @@ import { AuthService, type Session } from '../auth/service';
 import { OWNER, findAccount, getAvatar } from '../auth/accounts';
 import { hasPasskey } from '../auth/passkeys';
 import { SettingsRepository } from '../settings/repository';
-import { UI_CSS, UI_JS, UI_VERSION } from './assets.generated';
+import { FONTS, FONT_VERSION, PUBLIC_CSS, PUBLIC_JS, UI_CSS, UI_JS, UI_VERSION } from './assets.generated';
 import { MonitoringRepository } from '../monitoring/repository';
 import { IncidentsRepository } from '../incidents/repository';
 import { badgeState, badgeSvg, incidentsRss } from './feeds';
@@ -15,19 +15,34 @@ type View = 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'passwo
 
 // While Cloudflare rolls out an update, a new page can still get the previous build's script or styles, which
 // browsers then keep for a year. The page checks what it got, and once the right files answer it reloads, one time.
-const HEAL = `addEventListener('load', async () => {
+const heal = (file: string) => `addEventListener('load', async () => {
   const v = '${UI_VERSION}', key = 'mf-ui-' + v;
   if (window.__MF_UI__ === v && getComputedStyle(document.documentElement).getPropertyValue('--mf-ui').includes(v)) return;
   try { if (sessionStorage.getItem(key)) return; } catch (e) { return; }
   for (let i = 0; i < 30; i++) {
-    const fresh = await Promise.all(['js', 'css'].map((ext) => fetch('/_app/app.' + ext + '?v=' + v, { cache: 'reload' })
+    const fresh = await Promise.all(['js', 'css'].map((ext) => fetch('/_app/${file}.' + ext + '?v=' + v, { cache: 'reload' })
       .then(async (r) => { await r.arrayBuffer(); return r.headers.get('x-mf-ui') === v; }).catch(() => false)));
     if (fresh.every(Boolean)) { sessionStorage.setItem(key, '1'); location.reload(); return; }
     await new Promise((r) => setTimeout(r, 2000));
   }
 });`;
 
+// Asked for while the script still downloads, so the page does not wait for one after the other; see api() in web/src/api.ts.
+const EARLY: Partial<Record<View, string[]>> = {
+  status: ['/api/settings', '/api/live', '/api/uptime?days=1'],
+  uptime: ['/api/settings', '/api/live', '/api/uptime?days=1'],
+  incidents: ['/api/settings', '/api/live', '/api/incidents/history'],
+};
+const early = (view: View) => `window.__MF_EARLY__={};for(const u of ${JSON.stringify(EARLY[view] ?? ['/api/settings'])})(__MF_EARLY__[u]=fetch(u)).catch(()=>{});`;
+
 const PRIVATE = new Set<View>(['admin', 'login', 'password']);
+
+// The font keeps its own version, so an update of the panel does not make visitors download it again.
+const fontUrl = (subset: keyof typeof FONTS) => `/_app/${subset}.woff2?v=${FONT_VERSION}`;
+const fontFace = (subset: keyof typeof FONTS, range: string) =>
+  `@font-face{font-family:Estedad;font-weight:100 900;font-display:swap;src:url('${fontUrl(subset)}') format('woff2');unicode-range:${range}}`;
+const FONT_CSS = fontFace('fa', 'U+0600-06FF,U+0750-077F,U+08A0-08FF,U+200C-200E,U+FB50-FDFF,U+FE70-FEFC')
+  + fontFace('la', 'U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-200B,U+200F-206F,U+20AC,U+2122,U+2191,U+2193,U+2212');
 
 /** The header button on public pages: to the panel for someone signed in, to the sign-in page for the others. */
 interface Panel { path: string; signedIn: boolean }
@@ -36,16 +51,21 @@ interface Panel { path: string; signedIn: boolean }
 function shell(view: View, adminPath: string, title: string, id?: string, extra?: { me?: Session; passkey?: boolean; panel?: Panel }) {
   // The panel's address is only told to someone who already opened it, unless the owner shows the sign-in button.
   const boot = JSON.stringify({ view, adminPath: view === 'admin' || view === 'login' ? adminPath : undefined, [view === 'incident' ? 'incidentId' : 'serviceId']: id, build: BUILD_ID, ...extra }).replace(/</g, '\\u003c');
+  // Visitors do not download the panel.
+  const file = PRIVATE.has(view) ? 'app' : 'public';
+  const escaped = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const html = `<!doctype html>
 <html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>
+<title>${escaped}</title>
 <link rel="icon" href="/favicon.ico" />
-<link rel="stylesheet" href="/_app/app.css?v=${UI_VERSION}" />${!PRIVATE.has(view) ? '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
-<script>window.__MF__=${boot};${HEAL}</script>
-<script type="module" src="/_app/app.js?v=${UI_VERSION}"></script>
+<link rel="stylesheet" href="/_app/${file}.css?v=${UI_VERSION}" />
+<link rel="preload" as="font" type="font/woff2" crossorigin href="${fontUrl('fa')}" />
+<style>${FONT_CSS}</style>${!PRIVATE.has(view) ? `\n<meta name="description" content="${escaped}: live status and uptime" />` + '\n<link rel="alternate" type="application/rss+xml" title="Incidents" href="/incidents.rss" />' : ''}
+<script>window.__MF__=${boot};${PRIVATE.has(view) ? '' : early(view)}${heal(file)}</script>
+<script type="module" src="/_app/${file}.js?v=${UI_VERSION}"></script>
 </head>
 <body><div id="root"></div></body>
 </html>`;
@@ -81,6 +101,9 @@ const asset = (body: string, type: string, version: unknown) =>
   new Response(body, { headers: { 'Content-Type': type, 'X-MF-UI': UI_VERSION,
     'Cache-Control': version === UI_VERSION ? 'public, max-age=31536000, immutable' : 'no-store' } });
 
+const script = (js: string, version: unknown) => asset(`window.__MF_UI__='${UI_VERSION}';${js}`, 'text/javascript; charset=utf-8', version);
+const styles = (css: string, version: unknown) => asset(`${css}\n:root{--mf-ui:'${UI_VERSION}'}`, 'text/css; charset=utf-8', version);
+
 const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0a0a0a"/><path d="M6 17h4l4-9 5 16 3.5-7H26" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /** The one icon of every page: the favicon from the settings, else the logo, else the built-in mark. */
@@ -108,8 +131,16 @@ const notFound = (path: string, accept?: string) => (accept?.includes('text/html
   ? shell('notfound', '', 'Page not found') : new Response('404 Not Found', { status: 404 }));
 
 export const uiRoutes = new Elysia({ aot: false })
-  .get('/_app/app.js', ({ query }) => asset(`window.__MF_UI__='${UI_VERSION}';${UI_JS}`, 'text/javascript; charset=utf-8', query.v))
-  .get('/_app/app.css', ({ query }) => asset(`${UI_CSS}\n:root{--mf-ui:'${UI_VERSION}'}`, 'text/css; charset=utf-8', query.v))
+  .get('/_app/:file', ({ params, query, headers, path }) => {
+    const font = params.file === 'fa.woff2' ? FONTS.fa : params.file === 'la.woff2' ? FONTS.la : undefined;
+    if (!font) return notFound(path, headers.accept);
+    return new Response(Uint8Array.from(atob(font), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'font/woff2',
+      'Cache-Control': query.v === FONT_VERSION ? 'public, max-age=31536000, immutable' : 'no-store' } });
+  })
+  .get('/_app/app.js', ({ query }) => script(UI_JS, query.v))
+  .get('/_app/app.css', ({ query }) => styles(UI_CSS, query.v))
+  .get('/_app/public.js', ({ query }) => script(PUBLIC_JS, query.v))
+  .get('/_app/public.css', ({ query }) => styles(PUBLIC_CSS, query.v))
   .get('/favicon.ico', async ({ store }) => {
     const s = await new SettingsRepository(createDatabase((store as unknown as Env).DB)).getAllSettings();
     return favicon((s.faviconUrl || s.brandLogoUrl || '').trim());

@@ -1,0 +1,5 @@
+/* Only the classes the built public script uses, so this one is built after it. */
+@import "@cloudflare/kumo/styles/tailwind";
+@import "tailwindcss" source(none);
+@import "./base.css";
+@source "../dist/public.js";

@@ -18,7 +18,8 @@ import { ArrowSquareOutIcon,
 import { api, boot, canEdit, canSee, errorMessage, isOwner, keepSession } from '../api';
 import type { Area } from '../../../src/shared/access';
 import type { Settings } from '../types';
-import { LangToggle, ThemeToggle, cachedBrand, rememberBrand } from '../components/common';
+import { cachedBrand, rememberBrand } from '../components/common';
+import { LangButton, ThemeButton } from '../components/Toggles';
 import { BackLink, ErrorMessage } from '../pages/ErrorPage';
 import { useToast } from './ui';
 import { GroupsSection } from './GroupsSection';
@@ -238,8 +239,8 @@ export function AdminApp() {
             <span className="truncate font-medium">{t(current.label)}</span>
           </div>
           <div className="flex items-center gap-1">
-            <LangToggle />
-            <ThemeToggle />
+            <LangButton />
+            <ThemeButton />
             <span aria-hidden className="mx-1.5 h-4 w-px bg-kumo-line" />
             <AccountMenu active={active === 'profile'} onSignOut={logout} />
           </div>

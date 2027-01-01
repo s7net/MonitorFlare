@@ -1,5 +1,7 @@
 import { levelOf, type Access, type Area, type Role } from '../../src/shared/access';
 
+declare global { interface Window { __MF_EARLY__?: Record<string, Promise<Response>> } }
+
 export interface Boot {
   view: 'status' | 'uptime' | 'incidents' | 'incident' | 'service' | 'password' | 'notfound' | 'forbidden' | 'login' | 'admin';
   /** Only on the panel and its sign-in page. */
@@ -32,12 +34,15 @@ export class ApiError extends Error {
 // The API mixes plain JSON, { success, data } and { success: false, error }; normalize errors here.
 export async function api<T = any>(path: string, options: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...init } = options;
-  const res = await fetch(path, {
+  // The public pages ask for their data before this script arrives; each answer is used once.
+  const early = json === undefined && !init.method ? window.__MF_EARLY__?.[path] : undefined;
+  if (early) delete window.__MF_EARLY__![path];
+  const res = await (early ?? fetch(path, {
     credentials: 'same-origin',
     ...init,
     headers: json !== undefined ? { 'Content-Type': 'application/json', ...init.headers } : init.headers,
     body: json !== undefined ? JSON.stringify(json) : init.body,
-  });
+  }));
   const text = await res.text();
   let data: any = text;
   try {

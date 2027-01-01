@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Text } from '@cloudflare/kumo';
 import { api, poll } from '../api';
 import { locale, num } from '../format';
 import { t } from '../i18n';
@@ -39,7 +38,7 @@ export function Heatmap({ id }: { id: string }) {
     <section className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <h2 className="text-lg font-semibold">{t('Hourly downtime')}</h2>
-        <Text variant="secondary" size="xs">{t('Last seven days')} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>
+        <p className="text-xs text-kumo-subtle">{t('Last seven days')} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
       </div>
       <div className="grid min-w-0 gap-4 rounded-xl border border-kumo-line p-4 sm:p-5">
           {failed && <p role="alert">{t('Refresh failed')}</p>}
@@ -51,7 +50,7 @@ export function Heatmap({ id }: { id: string }) {
               <span className="-mt-0.5 text-end pe-1 leading-3 text-kumo-subtle">{h % 3 === 0 ? num(h) : ''}</span>
               {days.map(day => {
                 const index = level(counts.get(key(day, h)));
-                return <div key={day.toDateString()} className="h-3 rounded-[2px] bg-kumo-fill" style={{ backgroundColor: levels[index] }}
+                return <div role="img" key={day.toDateString()} className="h-3 rounded-[2px] bg-kumo-fill" style={{ backgroundColor: levels[index] }}
                   aria-label={day.toLocaleDateString(locale, { weekday: 'long' }) + ' ' + num(h) + ' · ' + labels[index]} />;
               })}
             </div>)}
